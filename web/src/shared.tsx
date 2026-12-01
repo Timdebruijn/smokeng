@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
-import { csvCell, parseWindow, rangeWords, refreshMs, windowSearch, zoomOut, type Zoom } from './util'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type AnchorHTMLAttributes, type ReactNode, type RefObject } from 'react'
+import { csvCell, isPlainClick, rangeWords, refreshMs, routeSearch, zoomOut, type Route, parseWindow, windowSearch, type Zoom } from './util'
 import { fmtWhen } from './layout'
 import { errorField, type ErrorForm } from './format'
 
@@ -10,6 +10,30 @@ import { errorField, type ErrorForm } from './format'
  * `run` clears the error, does the mutation, reloads, and answers whether the
  * mutation worked.
  */
+/**
+ * A link to a screen. It has the screen's address, so the browser can open it
+ * in a new tab or copy it; a plain click is kept in the page and goes through
+ * `onGo`, which is what a button here used to do. The overview's address is the
+ * bare path: an empty href would mean the current address, query included.
+ */
+export function NavLink({
+  route,
+  onGo,
+  ...rest
+}: { route: Route; onGo: () => void } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'onClick'>) {
+  return (
+    <a
+      {...rest}
+      href={location.pathname + routeSearch(route)}
+      onClick={(e) => {
+        if (!isPlainClick(e)) return
+        e.preventDefault()
+        onGo()
+      }}
+    />
+  )
+}
+
 /**
  * A ref for a header popover, which hangs from the right edge of its button.
  * That is right while the button sits at the right of the bar. Once the bar

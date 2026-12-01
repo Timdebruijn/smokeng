@@ -32,7 +32,7 @@ import {
   type PlotSeries,
   type Route,
 } from './util'
-import { announce, Announcer, ErrorText, Hint, keepInView, LivePill, ResetZoom, useTimeWindow } from './shared'
+import { announce, Announcer, ErrorText, Hint, keepInView, LivePill, NavLink, ResetZoom, useTimeWindow } from './shared'
 
 type View = Route['view']
 
@@ -339,28 +339,29 @@ function AppHeader({
   return (
     <header className="appbar" ref={headerRef}>
       <div className="appbar-inner">
-        <button className="brand" onClick={() => onView('overview')}>
+        <NavLink className="brand" route={{ view: 'overview', detailId: null }} onGo={() => onView('overview')}>
           {/* The same ribbon as the tab icon: the smoke and its median. */}
           <img className="brand-mark" src="/favicon.svg" alt="" width={28} height={28} />
           <span className="brand-name">
             smoke<span className="brand-ng">ng</span>
           </span>
           {me?.version && <span className="version-tag">{me.version}</span>}
-        </button>
+        </NavLink>
         <nav className="tabs" ref={tabsRef}>
           {views.map((v) => (
-            <button
+            <NavLink
               key={v}
               className={view === v ? 'tab active' : 'tab'}
               aria-current={view === v ? 'page' : undefined}
-              onClick={() => onView(v)}
+              route={{ view: v, detailId: null }}
+              onGo={() => onView(v)}
               // In the phone's scrolling row a browser brings a focused tab
               // into view only when it is wholly outside it: one that is half
               // cut off stays half cut off, with its focus ring.
               onFocus={(e) => e.currentTarget.scrollIntoView({ inline: 'nearest', block: 'nearest' })}
             >
               {v[0].toUpperCase() + v.slice(1)}
-            </button>
+            </NavLink>
           ))}
         </nav>
         <span className="spacer" />
@@ -750,18 +751,23 @@ function Unmeasured({
       <div className="plot-head">
         <span className="dot" style={{ background: 'var(--dim)' }} aria-hidden="true" />
         <Heading>
-          <button className="plot-title link-title" onClick={onOpenDetail}>
+          <NavLink className="plot-title link-title" route={{ view: 'detail', detailId: target.id }} onGo={onOpenDetail}>
             {target.title ?? target.path}
-          </button>
+          </NavLink>
         </Heading>
         <span className="host">
           {target.host} · {target.address_family}
         </span>
         <span className="agent">not enrolled</span>
         <span className="spacer" />
-        <button className="pill" onClick={onOpenDetail} aria-label={`Detail: ${target.title ?? target.path}`}>
+        <NavLink
+          className="pill"
+          route={{ view: 'detail', detailId: target.id }}
+          onGo={onOpenDetail}
+          aria-label={`Detail: ${target.title ?? target.path}`}
+        >
           Detail <span aria-hidden="true">→</span>
-        </button>
+        </NavLink>
       </div>
       {listFailed ? (
         <p className="hint">

@@ -20,7 +20,7 @@ import {
   type Target,
 } from './api'
 import { fmtLoss, fmtUs } from './format'
-import { Stat, StatusDot, ErrorText, LivePill, ResetZoom, downloadCSV, useTimeWindow } from './shared'
+import { Stat, StatusDot, ErrorText, NavLink, LivePill, ResetZoom, downloadCSV, useTimeWindow } from './shared'
 import {
   RANGES,
   agentCannotMeasureNote,
@@ -188,9 +188,9 @@ export default function Detail({
 
   return (
     <section className="detail">
-      <button className="pill" onClick={onBack}>
+      <NavLink className="pill" route={{ view: 'graphs', detailId: null }} onGo={onBack}>
         <span aria-hidden="true">←</span> Back to graphs
-      </button>
+      </NavLink>
 
       <div className="detail-head">
         <StatusDot
@@ -210,9 +210,9 @@ export default function Detail({
           {target.host} · {target.address_family} · {probeType}
         </code>
         <span className="spacer" />
-        <button className="pill" onClick={onEdit}>
+        <NavLink className="pill" route={{ view: 'targets', detailId: null }} onGo={onEdit}>
           Edit in Targets
-        </button>
+        </NavLink>
       </div>
 
       {/* On the page where the graph is actually read, because the number
