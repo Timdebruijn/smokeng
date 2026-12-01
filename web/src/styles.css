@@ -1516,13 +1516,15 @@ html {
 :where(a).link-title,
 :where(a).health-row {
   text-decoration: none;
+  /* All five: the brand's 44px minimum on a phone counted its padding as a
+     button and not as a link, which made the header 12px taller. */
+  box-sizing: border-box;
 }
 
 :where(a).tab,
 :where(a).pill,
 :where(a).link-title {
   display: inline-block;
-  box-sizing: border-box;
   text-align: center;
 }
 
