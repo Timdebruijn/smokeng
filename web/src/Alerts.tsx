@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { announce, ConfirmButton, useAction, useFormError, useLiveRefresh, useParkedFocus, LivePill, StatusDot, ErrorText } from './shared'
-import { afterName, alertKey, alertName, deliveryWarning, seriesLabel } from './util'
+import { afterName, alertKey, alertName, clearingNote, deliveryWarning, seriesLabel } from './util'
 import {
   createAlertRule,
   deleteAlertRule,
@@ -140,6 +140,7 @@ export default function Alerts({ isAdmin }: { isAdmin: boolean }) {
             <tbody>
               {firing.map((a) => {
                 const muted = a.acked || a.silenced
+                const clearing = clearingNote(rules.find((r) => r.id === a.rule_id), a.value)
                 return (
                   <tr key={alertKey(a)} className={muted ? 'disabled-row' : undefined}>
                     <td>
@@ -160,6 +161,7 @@ export default function Alerts({ isAdmin }: { isAdmin: boolean }) {
                     <td>
                       {a.metric} is{' '}
                       {a.metric === 'loss' ? fmtLoss(a.value) : `${a.value.toFixed(2)}${metricUnit(a.metric)}`}
+                      {clearing && <span className="hint small"> · {clearing}</span>}
                     </td>
                     <td className="dim">
                       {a.since ? (

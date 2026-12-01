@@ -387,7 +387,12 @@ evaluated) and `delivering` (transitions are being posted) as separate facts, so
 never has to guess which one is true.
 
 Currently firing alerts are also visible in the UI under **Alerts**, and the count is
-exported to Prometheus as `smokeng_alerts_firing`. If you would rather alert from
+exported to Prometheus as `smokeng_alerts_firing`. The value in that list is the figure of the
+last interval the rule was evaluated on, so a firing alert can sit beside a figure that no longer
+breaks its rule, until `clear_intervals` such intervals have followed one another. The row then
+adds `back within the rule; clears after N intervals like this in a row`. It says so for loss,
+median, p95 and spread, where the figure is compared with the threshold as it is; for shape and
+bimodality rules, which judge it against a baseline, it says nothing extra. If you would rather alert from
 Prometheus, scrape [`/metrics`](operations.md) and skip the webhook entirely.
 
 Webhook delivery is the only notifier implemented. Email and chat integrations are
