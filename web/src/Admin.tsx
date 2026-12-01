@@ -17,13 +17,15 @@ import {
   type TargetPatch,
 } from './api'
 import { ConfirmButton, useAction, useFormError, ErrorText, announce } from './shared'
+import { fmtDuration, parseDuration } from './format'
 import { mayChange, orderedTargets } from './util'
 
 interface SettingDef {
   key: SettingKey
   label: string
   unit?: string
-  kind: 'number' | 'text' | 'choice' | 'agents' | 'bool' | 'series'
+  /** A duration is a number of seconds that is typed and shown with a unit (30d). */
+  kind: 'number' | 'duration' | 'text' | 'choice' | 'agents' | 'bool' | 'series'
   min?: number
   max?: number
   choices?: { value: string; label: string }[]
@@ -37,6 +39,10 @@ interface SettingDef {
 // The bounds and choices here are the ones the server enforces. Stating them
 // twice is deliberate: a value the server will refuse should be refused while
 // the operator is still looking at the field, not after a round trip.
+// Said beside every duration field, in text that stays visible: the format is
+// not guessable, and a placeholder would be gone once something is typed.
+const DURATION_FORMAT = 'e.g. 90s, 5m, 12h, 30d'
+
 const SETTINGS: SettingDef[] = [
   {
     key: 'probe_type',
@@ -51,7 +57,7 @@ const SETTINGS: SettingDef[] = [
       { value: 'irtt', label: 'irtt — UDP session; needs irtt server at the far end' },
     ],
   },
-  { key: 'interval_s', label: 'Interval', unit: 's', kind: 'number', min: 1 },
+  { key: 'interval_s', label: 'Interval', unit: DURATION_FORMAT, kind: 'duration', min: 1 },
   { key: 'pings_per_interval', label: 'Pings per interval', kind: 'number', min: 1 },
   {
     key: 'probe_mode',
@@ -117,12 +123,12 @@ const SETTINGS: SettingDef[] = [
   },
   { key: 'dscp', label: 'DSCP', kind: 'number', min: 0, max: 63, adminOnly: true },
   { key: 'agents', label: 'Agents', kind: 'agents' },
-  { key: 'trace_interval_s', label: 'Path discovery', unit: 's (0 = off)', kind: 'number', min: 0 },
+  { key: 'trace_interval_s', label: 'Path discovery', unit: DURATION_FORMAT + ' · 0 = off', kind: 'duration', min: 0 },
   {
     key: 'retention_s',
     label: 'Retention',
-    unit: 's (0 = forever)',
-    kind: 'number',
+    unit: DURATION_FORMAT + ' · 0 = forever',
+    kind: 'duration',
     min: 0,
     adminOnly: true,
     hint: 'How long to keep this target’s raw measurements. 0 keeps them forever, at full resolution. A positive value deletes whole intervals older than it — never averaging them away, so history before the horizon reads as absent.',
@@ -292,7 +298,7 @@ function validateSetting(
   next: number | string | boolean | null,
 ): string | null {
   if (next === null) return null
-  if (def.kind === 'number') {
+  if (def.kind === 'number' || def.kind === 'duration') {
     const v = Number(next)
     if (!Number.isInteger(v)) return 'must be a whole number'
     if (def.min !== undefined && v < def.min) return `must be at least ${def.min}`
@@ -315,7 +321,7 @@ function validateSetting(
     const span = proposed('pings_per_interval') * proposed('burst_gap_ms')
     const interval = proposed('interval_s') * 1000
     if (span >= interval) {
-      return `${proposed('pings_per_interval')} pings ${proposed('burst_gap_ms')}ms apart take ${span / 1000}s, which does not fit in a ${proposed('interval_s')}s interval`
+      return `${proposed('pings_per_interval')} pings ${proposed('burst_gap_ms')}ms apart take ${span / 1000}s, which does not fit in a ${fmtDuration(proposed('interval_s'))} interval`
     }
   }
   return null
@@ -545,12 +551,13 @@ function SettingRow({
   // hide that the type's default applies. isUnset is the one authority on that
   // question (it reads the server's provenance), so the display and the "not
   // set anywhere" chip below cannot drift apart.
-  const shown = isUnset(value) ? '' : String(value.effective)
+  const shown = isUnset(value) ? '' : def.kind === 'duration' ? fmtDuration(Number(value.effective)) : String(value.effective)
   const [draft, setDraft] = useState(shown)
   const [problem, setProblem] = useState<string | null>(null)
   const id = useId()
   const label = { 'aria-labelledby': `${id}-l` }
-  const describedBy = [def.hint && `${id}-h`, problem && `${id}-e`].filter(Boolean).join(' ') || undefined
+  const duration = def.kind === 'duration'
+  const describedBy = [duration && def.unit && `${id}-u`, def.hint && `${id}-h`, problem && `${id}-e`].filter(Boolean).join(' ') || undefined
   const field = { ...label, 'aria-describedby': describedBy, 'aria-invalid': problem ? true : undefined }
   useEffect(() => {
     setDraft(shown)
@@ -571,6 +578,7 @@ function SettingRow({
   const commit = () => {
     if (draft === shown) return
     // "60.0" for an inherited 60 is not a change; writing it would pin 60 here.
+    // The same for "300s" against an inherited 5m.
     if (def.kind === 'number' && draft.trim() !== '' && Number(draft) === Number(shown)) {
       setDraft(shown)
       return
@@ -578,6 +586,17 @@ function SettingRow({
     if (draft.trim() === '') {
       if (isLocal) void onSet(null)
       else setDraft(shown)
+      return
+    }
+    if (duration) {
+      const seconds = parseDuration(draft)
+      if (seconds === null) {
+        setProblem('not a duration: type a whole number with an optional unit s, m, h, d or w, like 90, 90s, 5m, 12h or 30d')
+      } else if (seconds === Number(value.effective)) {
+        setDraft(shown)
+      } else {
+        set(seconds)
+      }
       return
     }
     set(def.kind === 'number' ? Number(draft) : draft)
@@ -637,12 +656,15 @@ function SettingRow({
               type={def.kind === 'number' ? 'number' : 'text'}
               min={def.min}
               max={def.max}
+              // Letters are part of the answer, so no numeric keypad; and no
+              // capital, correction or spellcheck on a "5m".
+              {...(duration && { inputMode: 'text', autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false, autoComplete: 'off' })}
               onChange={(e) => setDraft(e.target.value)}
               onBlur={commit}
               // Saves without leaving the field, so the keyboard stays where it was.
               onKeyDown={(e) => e.key === 'Enter' && commit()}
             />
-            {def.unit && <span className="unit">{def.unit}</span>}
+            {def.unit && <span id={`${id}-u`} className="unit">{def.unit}</span>}
           </>
         )}
         {def.hint && (

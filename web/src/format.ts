@@ -170,3 +170,23 @@ export function errorField(form: ErrorForm, message: string): string | null {
   const hits = Object.entries(FIELD_ERRORS[form]).filter(([, re]) => re.test(message))
   return hits.length === 1 ? hits[0][0] : null
 }
+
+// Durations in the settings are stored and sent as seconds; the units are only
+// for the person typing or reading. A week is the largest unit because a month
+// is not a fixed number of seconds.
+const DURATION_UNITS: [string, number][] = [['w', 604800], ['d', 86400], ['h', 3600], ['m', 60], ['s', 1]]
+
+/** A whole number with an optional unit (`90`, `5m`, `30 d`) as seconds, or null. A bare number is seconds. */
+export function parseDuration(text: string): number | null {
+  const m = /^(\d+)\s*([smhdw]?)$/i.exec(text.trim())
+  if (!m) return null
+  const seconds = Number(m[1]) * (DURATION_UNITS.find(([u]) => u === m[2].toLowerCase())?.[1] ?? 1)
+  return Number.isSafeInteger(seconds) ? seconds : null
+}
+
+/** Seconds in the largest unit that divides them exactly: 2592000 -> `30d`, 90 -> `90s`, 0 -> `0`. */
+export function fmtDuration(seconds: number): string {
+  if (seconds === 0) return '0'
+  const [unit, size] = DURATION_UNITS.find(([, s]) => seconds % s === 0) ?? ['s', 1]
+  return `${seconds / size}${unit}`
+}

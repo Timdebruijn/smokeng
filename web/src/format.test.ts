@@ -1,6 +1,48 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { chartSummary, compareSummary, errorField, fmtPositions, positionalTitle, replyLines } from './format.ts'
+import { chartSummary, compareSummary, errorField, fmtDuration, fmtPositions, parseDuration, positionalTitle, replyLines } from './format.ts'
+
+test('a duration takes a whole number and an optional unit, and a bare number is seconds', () => {
+  assert.equal(parseDuration('90'), 90)
+  assert.equal(parseDuration('90s'), 90)
+  assert.equal(parseDuration('5m'), 300)
+  assert.equal(parseDuration('12h'), 43200)
+  assert.equal(parseDuration('30d'), 2592000)
+  assert.equal(parseDuration('2w'), 1209600)
+  assert.equal(parseDuration('0'), 0)
+  assert.equal(parseDuration('0d'), 0)
+  assert.equal(parseDuration(' 30 D '), 2592000)
+  assert.equal(parseDuration('5 M'), 300)
+})
+
+test('a duration refuses everything else', () => {
+  for (const bad of ['', ' ', 'm', '-5', '-5m', '1.5h', '1,5h', '+5', '1h30m', '5 min', '5x', '1e3', '0x10', 'abc']) {
+    assert.equal(parseDuration(bad), null, bad)
+  }
+  // Past what a number holds exactly, a silently rounded value would be stored.
+  assert.equal(parseDuration(String(Number.MAX_SAFE_INTEGER)), Number.MAX_SAFE_INTEGER)
+  assert.equal(parseDuration(String(Number.MAX_SAFE_INTEGER + 1)), null)
+  assert.equal(parseDuration('99999999999999w'), null)
+})
+
+test('a duration is shown in the largest unit that divides it exactly', () => {
+  assert.equal(fmtDuration(0), '0')
+  assert.equal(fmtDuration(90), '90s')
+  assert.equal(fmtDuration(300), '5m')
+  assert.equal(fmtDuration(3600), '1h')
+  assert.equal(fmtDuration(86400), '1d')
+  assert.equal(fmtDuration(2592000), '30d')
+  assert.equal(fmtDuration(604800), '1w')
+  assert.equal(fmtDuration(315360000), '3650d')
+  assert.equal(fmtDuration(3601), '3601s')
+})
+
+test('showing a duration and reading it back is stable', () => {
+  for (const s of [0, 1, 59, 60, 90, 300, 3600, 3660, 86400, 604800, 2592000, 315360000]) {
+    assert.equal(parseDuration(fmtDuration(s)), s)
+    assert.equal(fmtDuration(parseDuration(fmtDuration(s))!), fmtDuration(s))
+  }
+})
 
 test('a plot says what it shows: window, typical and highest median, loss', () => {
   const base = { name: 'router v4', when: '10:00 – 11:00' }
