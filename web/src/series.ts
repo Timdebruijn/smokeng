@@ -1,0 +1,53 @@
+/**
+ * The extra per-packet series: one entry per series Go's series.All names, in
+ * the same order. It is a module of its own because arrow.ts builds its column
+ * specs from it and api.ts already imports arrow.ts; api.ts re-exports it.
+ *
+ * A new series is one line in series.All and one entry here.
+ */
+const SERIES = {
+  ipdv_send: {
+    title: 'Jitter towards the target',
+    help:
+      'How much later or earlier each packet reached the far end than the one before it. ' +
+      'Measured as a difference between consecutive packets, so the two clocks need not be ' +
+      'synchronised for it to mean something. Negative means a packet caught up with its predecessor.',
+    signed: true,
+    probeTypes: ['irtt'],
+  },
+  ipdv_receive: {
+    title: 'Jitter on the way back',
+    help:
+      'The same measure in the other direction. The two are separate because the paths are: ' +
+      'a round trip cannot say which half of it got worse.',
+    signed: true,
+    probeTypes: ['irtt'],
+  },
+  server_processing: {
+    title: 'Time held by the far end',
+    help:
+      'How long the target held each packet between receiving it and replying. ' +
+      'Separates a slow peer from a slow path.',
+    signed: false,
+    probeTypes: ['irtt'],
+  },
+} satisfies Record<string, { title: string; help: string; signed: boolean; probeTypes: string[] }>
+
+export type SeriesName = keyof typeof SERIES
+
+/** What each series is, whether its values are signed, and which probe types measure it. */
+export const SERIES_TABLE: Record<SeriesName, { title: string; help: string; signed: boolean; probeTypes: string[] }> = SERIES
+
+/** Series names the API can return, in the order the UI offers them. */
+export const SERIES_NAMES = Object.keys(SERIES) as SeriesName[]
+
+/** What each extra series is, in the words the graph uses. */
+export const SERIES_LABELS: Record<string, { title: string; help: string }> = SERIES
+
+/** The series a probe type can measure, in table order. */
+export function seriesFor(probeType: string): SeriesName[] {
+  return SERIES_NAMES.filter((n) => SERIES[n].probeTypes.includes(probeType))
+}
+
+/** The probe types that measure at least one series, in first-seen order. */
+export const SERIES_PROBE_TYPES = [...new Set(SERIES_NAMES.flatMap((n) => SERIES[n].probeTypes))]
