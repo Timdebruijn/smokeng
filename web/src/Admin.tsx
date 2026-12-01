@@ -3,7 +3,7 @@ import TomlDialog from './TomlDialog'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import {
   SERIES_LABELS,
-  SERIES_NAMES,
+  seriesFor,
   createTarget,
   deleteTarget,
   fetchTargets,
@@ -17,6 +17,7 @@ import {
   type TargetPatch,
 } from './api'
 import { ConfirmButton, useAction, useFormError, ErrorText, announce } from './shared'
+import { SERIES_PROBE_TYPES } from './series'
 import { mayChange, orderedTargets } from './util'
 
 interface SettingDef {
@@ -131,7 +132,7 @@ const SETTINGS: SettingDef[] = [
     key: 'graph_series',
     label: 'Extra graphs',
     kind: 'series',
-    types: ['irtt'],
+    types: SERIES_PROBE_TYPES,
     hint: 'Which of the per-packet distributions measured beside the round trip are drawn. This changes what is shown, never what is kept — everything measured is stored regardless, so switching one on later shows its history rather than starting it from today. Only irtt targets measure any of these, and only where the far end returns timestamps.',
   },
   {
@@ -492,6 +493,7 @@ function TargetDetail({ target, agents, busy, isAdmin, onPatch, onDelete, onAddC
               }
               value={target.settings[s.key] as SettingValue<number | string | boolean>}
               agents={agents}
+              probeType={String(target.settings.probe_type.effective || 'icmp')}
               busy={busy || !mayChange(target, isAdmin, s.adminOnly)}
               root={isRoot}
               validate={(v) => validateSetting(target, s, v)}
@@ -519,6 +521,7 @@ function SettingRow({
   def,
   value,
   agents,
+  probeType,
   busy,
   root,
   validate,
@@ -527,6 +530,8 @@ function SettingRow({
   def: SettingDef
   value: SettingValue<number | string | boolean>
   agents: AgentInfo[]
+  /** The target's effective probe type, which decides which series the picker offers. */
+  probeType: string
   busy: boolean
   /** The root has nothing above it to follow, so it has no Reset. */
   root: boolean
@@ -595,6 +600,7 @@ function SettingRow({
           <SeriesPicker
             {...label}
             selected={String(value.effective)}
+            probeType={probeType}
             disabled={busy}
             onChange={set}
           />
@@ -916,21 +922,24 @@ function AddChildForm({
 function SeriesPicker({
   'aria-labelledby': labelledBy,
   selected,
+  probeType,
   disabled,
   onChange,
 }: {
   'aria-labelledby': string
   selected: string
+  probeType: string
   disabled: boolean
   onChange: (v: string) => void
 }) {
   const all = selected.trim() === 'all'
+  const offered = seriesFor(probeType)
   const chosen = new Set(all ? [] : selected.trim().split(/\s+/).filter(Boolean))
   const toggle = (name: string, on: boolean) => {
     const next = new Set(chosen)
     if (on) next.add(name)
     else next.delete(name)
-    onChange(SERIES_NAMES.filter((n) => next.has(n)).join(' '))
+    onChange(offered.filter((n) => next.has(n)).join(' '))
   }
   return (
     <div className="series-picker" role="group" aria-labelledby={labelledBy}>
@@ -943,7 +952,7 @@ function SeriesPicker({
         />{' '}
         every series that has data
       </label>
-      {SERIES_NAMES.map((n) => (
+      {offered.map((n) => (
         <label key={n} className={all ? 'muted' : undefined}>
           <input
             type="checkbox"
