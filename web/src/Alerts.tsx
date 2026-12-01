@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { announce, ConfirmButton, useAction, useFormError, useLiveRefresh, useParkedFocus, LivePill, StatusDot, ErrorText } from './shared'
+import { announce, ConfirmButton, useAction, useFormError, useLiveRefresh, useParkedFocus, LivePill, StatusDot, ErrorText, TargetLink } from './shared'
 import { afterName, alertKey, alertName, deliveryWarning, seriesLabel } from './util'
 import {
   createAlertRule,
@@ -51,7 +51,7 @@ const metricUnit = (metric: string) =>
   metric === 'bimodality' || metric === 'shape' ? '' : 'ms'
 const REFRESH_MS = 15_000
 
-export default function Alerts({ isAdmin }: { isAdmin: boolean }) {
+export default function Alerts({ isAdmin, onOpenDetail }: { isAdmin: boolean; onOpenDetail: (id: number) => void }) {
   const [rules, setRules] = useState<AlertRule[]>([])
   const [firing, setFiring] = useState<FiringAlert[]>([])
   const [delivering, setDelivering] = useState(true)
@@ -152,7 +152,7 @@ export default function Alerts({ isAdmin }: { isAdmin: boolean }) {
                       </span>
                     </td>
                     <td>
-                      <code>{a.target}</code>
+                      <TargetLink path={a.target} id={a.target_id} onOpen={onOpenDetail} />
                       <span className="hint small" style={{ whiteSpace: 'nowrap' }}>
                         {afterName(seriesLabel(a.agent, a.family))}
                       </span>
@@ -372,7 +372,7 @@ export default function Alerts({ isAdmin }: { isAdmin: boolean }) {
         busy={busy}
       />
 
-      <AlertHistory />
+      <AlertHistory onOpenDetail={onOpenDetail} />
     </>
   )
 }
@@ -741,7 +741,7 @@ function SilenceForm({
  * looked up from the rule as it stands: renaming or re-thresholding a rule
  * must not rewrite what the log says happened.
  */
-function AlertHistory() {
+function AlertHistory({ onOpenDetail }: { onOpenDetail: (id: number) => void }) {
   const [events, setEvents] = useState<AlertEvent[]>([])
   const [loaded, setLoaded] = useState(false)
 
@@ -794,7 +794,7 @@ function AlertHistory() {
                 </td>
                 <td className="hint">{e.describes}</td>
                 <td>
-                  <code>{e.target}</code>
+                  <TargetLink path={e.target} id={e.target_id} onOpen={onOpenDetail} />
                   <span className="hint small">{afterName(e.family)}</span>
                 </td>
                 <td className="mono">{new Date(e.ts * 1000).toLocaleString()}</td>
