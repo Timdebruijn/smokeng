@@ -47,6 +47,12 @@ reference is not touched by an edit: it stays captured and is compared against t
 threshold. Renaming is allowed (a name is unique per node); past events keep the name they were
 recorded under.
 
+A rename or another severity does reach whoever receives the webhook: the rule's name and its
+severity are labels of every alert that is posted. For an alert that is firing at that moment
+the next post carries the new labels, and a receiver such as Alertmanager takes that for a new
+alert: it may notify again, and the alert under the old labels gets no resolve of its own and
+expires there. Change those two on a rule that is quiet, or expect one extra notification.
+
 ## The metrics
 
 | Metric | Unit | What it catches |
