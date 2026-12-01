@@ -57,7 +57,7 @@ The class says who may call a route:
 | `GET /api/v1/measurements` | read | One series, as an Arrow IPC stream. |
 | `GET /api/v1/availability` | read | Uptime and downtime episodes over a window. |
 | `GET /api/v1/paths` | read | Route changes for one series. |
-| `GET /api/v1/agents` | read | Agents, when they were last seen, and whether they report as often as they should (`report_every_s`, `state`: `reporting`, `late`, `silent` or `never`; see [Agents](agents.md#late-and-silent-agents)). |
+| `GET /api/v1/agents` | read | Agents, when they were last seen, and whether they report as often as they should (`report_every_s`, `state`: `reporting`, `late`, `silent` or `never`; see [Agents](agents.md#late-and-silent-agents)), and `cannot_measure`: the sorted probe types of the targets assigned to the agent that it did not announce it can measure, so the master does not send them (absent when there are none; see [Versions](agents.md#versions)). |
 | `GET /api/v1/alert-rules` | read | Alert rules. |
 | `POST /api/v1/alert-rules` | write | Create a rule. |
 | `PATCH /api/v1/alert-rules/{id}` | write | Change a rule. |
@@ -87,7 +87,7 @@ The class says who may call a route:
 | `DELETE /api/v1/grants/{id}` | admin | Remove a grant. |
 | `POST /api/v1/agent/enrol` | signed | Agent enrolment. |
 | `POST /api/v1/ingest` | signed | Agent uploads measurements. |
-| `GET /api/v1/agent/targets` | signed | Agent fetches its assignments. |
+| `GET /api/v1/agent/targets` | signed | Agent fetches its assignments. The `X-Agent-Features` header lists what it can measure (`both`, and `probe-<type>` for a probe type added later); a target needing a word it did not list is left out. |
 | `POST /api/v1/agent/paths` | signed | Agent submits path changes (JSON); see [Agents](agents.md#how-the-protocol-works). |
 
 `{endpoint}` is the target's configured `host:port`, URL-escaped (IPv6 as `%5B%3A%3A1%5D%3A2112`).
