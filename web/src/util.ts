@@ -52,6 +52,15 @@ export const RANGES: { label: string; seconds: number }[] = [
 ]
 
 /**
+ * What a row says when its window holds no interval at all: a target added a
+ * moment ago reports after its first interval, and a blank row says nothing.
+ */
+export function noDataNote(intervalS: number): string {
+  const every = intervalS > 0 ? ` (${rangeWords(intervalS)})` : ''
+  return `no measurements in the last hour; a new target reports after its first interval${every}`
+}
+
+/**
  * 21600 -> "6 hours": the spoken form of a window's length, exact to the
  * second. A RANGES button comes out as one unit; a window reached by zooming
  * out says every unit it has: 4440 -> "1 hour 14 minutes".

@@ -13,6 +13,7 @@ import {
   RANGES,
   relativeTime,
   rangeWords,
+  noDataNote,
   countedFlags,
   countUnacked,
   csvCell,
@@ -366,6 +367,14 @@ test('a route survives the trip through the URL, and junk lands on the overview'
   assert.deepEqual(parseRoute('?view=graphs&target=3'), { view: 'detail', detailId: 3 })
   for (const junk of ['?view=signin', '?view=detail', '?target=abc', '?target=0', '?target=-3', '?target=1.5', '?target=1e21', '?target=1abc', '?target=', '?x=1'])
     assert.deepEqual(parseRoute(junk), { view: 'overview', detailId: null }, junk)
+})
+
+test('noDataNote says why a new target is blank, and how long it takes', () => {
+  assert.equal(
+    noDataNote(60),
+    'no measurements in the last hour; a new target reports after its first interval (1 minute)',
+  )
+  assert.equal(noDataNote(0), 'no measurements in the last hour; a new target reports after its first interval')
 })
 
 test('rangeWords speaks a range button', () => {

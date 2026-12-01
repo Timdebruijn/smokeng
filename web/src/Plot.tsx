@@ -254,6 +254,9 @@ export default function Plot({
   const [quality, setQuality] = useState<Badge[]>([])
   const [rowCount, setRowCount] = useState(0)
   const [hasRows, setHasRows] = useState(false)
+  // Fetched fine and nothing in the window; `hasRows` alone is also false while
+  // loading and after an error. The summary already says so for a screen reader.
+  const [empty, setEmpty] = useState(false)
   const [summary, setSummary] = useState('')
   // Set only when the measurements fetch itself failed — not when it
   // succeeded with zero rows, which is a legitimate (and different) thing to
@@ -445,6 +448,7 @@ export default function Plot({
         }
         rowsRef.current = rows
         setHasRows(n > 0)
+        setEmpty(n === 0)
         let intervals = n
         if (rows.pooled) intervals = rows.pooled.rounds.reduce((a, b) => a + b, 0)
         setSummary(
@@ -502,6 +506,7 @@ export default function Plot({
         // a wrong-but-plausible-looking plot.
         rowsRef.current = null
         setHasRows(false)
+        setEmpty(false)
         setRowCount(0)
         setQuality([])
         setFetchError(e.message)
@@ -687,6 +692,7 @@ export default function Plot({
         />
         <canvas ref={overlayRef} className="overlay" aria-hidden="true" style={{ width: '100%', height: PLOT_HEIGHT }} />
         <div ref={liveRef} className="visually-hidden" aria-live="polite" />
+        {empty && <p className="series-note">No measurements in this window.</p>}
         <span id={hintId} hidden>
           Use the arrow keys to move the cursor through the values, Enter to zoom in around it; Escape clears it.
         </span>

@@ -170,7 +170,12 @@ export default function App() {
       {/* Keyed by what is shown, so after a failure the next screen starts clean. */}
       <ErrorBoundary key={view === 'detail' ? `detail-${detailId}` : view} what={view === 'detail' ? 'this target' : `the ${view} screen`}>
       {view === 'overview' ? (
-        <Overview family={family} onOpenDetail={openDetail} />
+        <Overview
+          family={family}
+          onOpenDetail={openDetail}
+          canEdit={isAdmin}
+          onOpenTargets={() => setView('targets')}
+        />
       ) : view === 'detail' && detailId !== null ? (
         <DetailRoute
           targetId={detailId}
@@ -654,8 +659,8 @@ function Graphs({ family, onOpenDetail }: { family: FamilyChoice; onOpenDetail: 
         {error && <ErrorText>{error}</ErrorText>}
         {!error && leaves.length === 0 && (
           <p className="hint">
-            No targets yet — add them under <strong>Targets</strong>, or import a SmokePing config
-            with <code>smokeng config import-smokeping</code>.
+            No targets yet — add them under <strong>Targets</strong>, or import a TOML file there.
+            A SmokePing config imports with <code>smokeng config import-smokeping</code>.
           </p>
         )}
         {!error && leaves.length > 0 && shown.length === 0 && (

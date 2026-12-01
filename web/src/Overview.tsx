@@ -18,6 +18,7 @@ import {
   countedFlags,
   agentQuietNote,
   seriesNotes,
+  noDataNote,
   isV6,
   groupRows,
   STATUS_COLOR,
@@ -82,9 +83,14 @@ interface Row {
 export default function Overview({
   family,
   onOpenDetail,
+  canEdit,
+  onOpenTargets,
 }: {
   family: FamilyChoice
   onOpenDetail: (id: number) => void
+  // Whether this user may add targets, and the way to the screen that does it.
+  canEdit: boolean
+  onOpenTargets: () => void
 }) {
   // Every series, whatever the family filter says: the filter is applied to
   // what is drawn, so changing it shows the other rows at once instead of the
@@ -152,7 +158,12 @@ export default function Overview({
               // Read without columns, so interval by interval: one row is one interval.
               const at = (ts: number) =>
                 new Date(ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-              const notes = seriesNotes(s, x.target.settings.probe_type.effective, at, isV6(x.family, x.target))
+              const notes = [
+                // An empty window is not a problem to flag, but a blank row says
+                // nothing; a target added a minute ago looks exactly like this.
+                ...(s.ts.length === 0 ? [noDataNote(Number(x.target.settings.interval_s.effective))] : []),
+                ...seriesNotes(s, x.target.settings.probe_type.effective, at, isV6(x.family, x.target)),
+              ]
               return { ...x, ...summarise(s), notes: quiet ? [quiet, ...notes] : notes, spark: sparkOf(s) }
             } catch {
               // Not "no data": nothing was learned about the series at all. A
@@ -189,6 +200,9 @@ export default function Overview({
   }, [refreshTick])
 
   const rows = all && all.filter((r) => showsFamily(family, r.target, r.family))
+  // A series nothing was sent on has loss 0 only because there was nothing to
+  // lose; it must not read as a clean worst case.
+  const heard = rows?.filter((r) => r.sent > 0).length ?? 0
   const worst = rows?.reduce((a, r) => Math.max(a, r.loss), 0) ?? 0
   // The userspace pair on tcp, http(s) and irtt is not counted: see countedFlags.
   const counted = (r: { flags: number; target: Target }) =>
@@ -222,7 +236,9 @@ export default function Overview({
           // about something an operator is already handling.
           sub={
             firing.length === 0
-              ? 'all quiet'
+              ? rows && heard === 0
+                ? 'nothing measured yet'
+                : 'all quiet'
               : firing.every((a) => a.acked)
                 ? 'all acknowledged'
                 : `${firing.filter((a) => !a.acked).length} need attention`
@@ -231,8 +247,8 @@ export default function Overview({
         />
         <Stat
           label="Worst loss"
-          value={rows ? fmtLoss(worst) : '—'}
-          sub="in the last hour"
+          value={rows && heard > 0 ? fmtLoss(worst) : '—'}
+          sub={rows && heard === 0 ? 'nothing measured yet' : 'in the last hour'}
           tone={worst > 0 ? 'bad' : undefined}
         />
         <Stat
@@ -253,9 +269,26 @@ export default function Overview({
           {rows === null ? (
             <p className="hint panel-pad">Measuring…</p>
           ) : rows.length === 0 ? (
-            <p className="hint panel-pad">
-              {targetCount > 0 ? 'Every series is hidden by the family filter.' : 'No targets yet.'}
-            </p>
+            <div className="panel-pad">
+              {targetCount > 0 ? (
+                <p className="hint">Every series is hidden by the family filter.</p>
+              ) : (
+                <>
+                  {/* The same ways in as the empty Graphs screen names. */}
+                  <p className="hint">
+                    {canEdit
+                      ? 'No targets yet — add one under Targets, or import a TOML file there.'
+                      : 'No targets yet — someone who may edit targets can add them under Targets.'}{' '}
+                    A SmokePing config imports with <code>smokeng config import-smokeping</code>.
+                  </p>
+                  {canEdit && (
+                    <button className="pill accent" onClick={onOpenTargets}>
+                      Open Targets
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
           ) : (
             <>
               {groups.map((g) => {
@@ -450,7 +483,11 @@ export default function Overview({
               hour, not counting the userspace-timing flag that every tcp, http(s) and irtt probe
               has:
             </p>
-            {flagged === 0 ? (
+            {rows === null ? (
+              <p className="hint small">Measuring…</p>
+            ) : heard === 0 ? (
+              <p className="hint small">Nothing has been measured yet, so nothing can be flagged.</p>
+            ) : flagged === 0 ? (
               <p className="quiet-line">
                 <span className="dot" style={{ background: 'var(--good)' }} aria-hidden="true" />
                 Nothing flagged — every series was measured cleanly.
