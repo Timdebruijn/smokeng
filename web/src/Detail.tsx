@@ -296,7 +296,7 @@ export default function Detail({
           </div>
           <LivePill live={live} onToggle={toggleLive} />
           <PlotHelp version={version}>
-            15m to 30d choose the window. live follows the present. To zoom in, drag on the plot.
+            15m to 30d choose the window. live follows the present. To zoom in, drag on the plot, or press Enter on it when it has the keyboard focus.
           </PlotHelp>
           {zoom && <ResetZoom onReset={() => setZoom(null)} />}
         </div>
