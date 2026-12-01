@@ -686,9 +686,8 @@ export default function Plot({
           Use the arrow keys to move the cursor through the values, Enter to zoom in around it; Escape clears it.
         </span>
       </div>
-      {/* Not on a target's detail, where the tiles above the plot give the
-          window's figures from its pooled distribution: a second median beside
-          them, taken from the rows' medians, would differ and say why nowhere. */}
+      {/* Not on a target's detail, where the tiles above the plot already give
+          the window in figures. */}
       {onOpenDetail && <PlotFigures text={figures} />}
     </section>
   )

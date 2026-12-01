@@ -2,18 +2,22 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { chartFigures, chartSummary, compareSummary, errorField, fmtPositions, positionalTitle, replyLines } from './format.ts'
 
-test('a plot says what it shows: intervals, typical and highest median, loss', () => {
+test('a plot says what it shows: intervals, the range of the median line, loss', () => {
   assert.equal(
     chartFigures({ medians: [1000, 3000, 2000], intervals: 3, sent: [10, 10, 10], received: [10, 9, 10] }),
-    '3 intervals, typical median 2.0ms, highest median 3.0ms, loss 3.3%',
+    '3 intervals, median between 1.0ms and 3.0ms, loss 3.3%',
   )
 })
 
 test('the text alternative of a plot is its name, its window and its figures', () => {
   assert.equal(
     chartSummary('router v4', '10:00 – 11:00', chartFigures({ medians: [1000], intervals: 1, sent: [10], received: [10] })),
-    'router v4, 10:00 – 11:00: 1 interval, typical median 1.0ms, highest median 1.0ms, loss 0.0%.',
+    'router v4, 10:00 – 11:00: 1 interval, median 1.0ms, loss 0.0%.',
   )
+})
+
+test('a median line that reads the same at both ends is one figure, and gaps are not counted', () => {
+  assert.equal(chartFigures({ medians: [1000, NaN, 1004], intervals: 3 }), '3 intervals, median 1.0ms')
 })
 
 test('an empty plot says there is no data, and an all-lost one says no replies', () => {
