@@ -135,7 +135,8 @@ CREATE TABLE agents (                     -- reserved now, used from v0.4
   name      TEXT NOT NULL UNIQUE,
   pubkey    BLOB,                         -- Ed25519, NULL for 'local'
   enabled   INTEGER NOT NULL DEFAULT 1,
-  last_seen INTEGER
+  last_seen INTEGER,
+  features  TEXT                          -- schema v33; X-Agent-Features at the last pull, NULL = never said
 );
 
 CREATE TABLE resolutions (                -- DNS change log, written only on change
@@ -1003,7 +1004,8 @@ horrifying — slaves have no local config at all and *eval Perl code sent by th
 (remote code execution as a design pattern) — and is presumably what the ban is aimed at.
 The proposed narrow version shares none of that: agents poll
 `GET /api/v1/agent/targets` (authenticated with the same Ed25519 request signing; an optional
-`X-Agent-Features` header lists what the agent can measure, today `both`) and
+`X-Agent-Features` header lists what the agent can measure: `both`, and `probe-<type>` for
+each probe type added after the six every agent knows) and
 receive pure data — their assigned targets with resolved effective settings, nothing
 else, never code, pull-only, master remains the single source of truth. Decision
 (2026-08-29): exactly this is allowed; the ban stands for everything beyond it.
@@ -1023,6 +1025,16 @@ setting added later cannot pass by being empty on both sides. Settings that do n
 a measurement (`retention_s`, `graph_series`) are master-side and stay there. What the
 prober produces travels back the same way: measurements in the Arrow batch, path changes
 on their own route (§9a).
+
+**A value an agent cannot read must never stop it.** One node that fails validation fails
+`tree.New` for the whole tree, so one target of a probe type an agent predates once left it
+measuring nothing. Two rules close that. The master sends a target of a later probe type
+(`tree.LaterProbeTypes`) only to an agent that announced its feature word, `probe-<type>`, and
+records what each agent announced (`agents.features`) so the Agents page and the target's page
+can say that an agent cannot measure a type; an agent that has never said is unknown, not unable.
+And an agent validates a target before it stores it, skips and logs one it cannot (once per
+problem), and disables a copy mirrored earlier. The header is unsigned, like `X-Agent-Version`:
+a wrong value only changes what that same agent is sent and shown.
 
 ## 9a. Path correlation (v0.5)
 

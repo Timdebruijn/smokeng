@@ -772,6 +772,12 @@ export interface AgentInfo {
   report_every_s?: number
   /** Whether it has been, with report_every_s: late past two cadences, silent past ten. */
   state?: 'reporting' | 'late' | 'silent' | 'never'
+  /**
+   * The probe types of targets assigned to it that it announced it cannot
+   * measure (it predates them). The master does not send those, so nothing
+   * arrives for them. Absent when there are none, and for the local prober.
+   */
+  cannot_measure?: string[]
 }
 
 export async function fetchAgents(): Promise<AgentInfo[]> {

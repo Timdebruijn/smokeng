@@ -2391,4 +2391,5 @@ dialog.modal-host::backdrop {
    --warn-text: it is text, and has to reach 4.5:1 in both themes. */
 .agent-quiet {
   color: var(--warn-text);
+  overflow-wrap: anywhere;
 }

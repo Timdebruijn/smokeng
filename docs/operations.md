@@ -435,6 +435,22 @@ target as `both` only to such an agent:
 No combination refuses an assignment, so either side may be upgraded first. The master's own
 prober measures both families in every case.
 
+**A target of a later probe type needs both sides to be new.** A probe type added after `icmp`,
+`dns`, `tcp`, `http`, `https` and `irtt` has a feature word, `probe-` followed by the type. An
+agent lists the words it knows in `X-Agent-Features` when it asks for its targets, and the master
+sends a target of such a type only to an agent that listed its word:
+
+| Master | Agent | A target of a later probe type is |
+|---|---|---|
+| new | new | measured |
+| new | old | not sent; the Agents page and the target's page say the agent cannot measure that probe type |
+| old | new | not present: the master does not know the type, so no such target exists |
+| old | old | not present, for the same reason |
+
+No combination drops a target sync: an older agent never receives what it cannot validate, and
+an agent of this version or later skips a target it cannot validate instead of stopping. Either
+side may be upgraded first.
+
 **Path changes need both sides at v0.26.0.** The master asks for them through
 `trace_interval_s` in the assignments, and an agent discovers paths only when its master
 asked. An older master never asks, so a newer agent traces nothing; a newer master asks an

@@ -6,6 +6,7 @@ import (
 
 	"github.com/timdebruijn/smokeng/internal/ingest"
 	"github.com/timdebruijn/smokeng/internal/probe"
+	"github.com/timdebruijn/smokeng/internal/store"
 	"github.com/timdebruijn/smokeng/internal/tree"
 )
 
@@ -25,9 +26,16 @@ const (
 // target without a port) does not count, since it never produces anything to
 // report. An agent that measures nothing has no entry: its silence says nothing.
 //
+// A target of a probe type the agent has announced it cannot measure does not
+// count either: the master does not send it, so the agent never reports it.
+//
 // Only the targets the caller can see count, so the figure tells a scoped
 // caller nothing about targets outside their scope.
-func agentCadences(sc *Scope, targets []tree.Target) (map[string]int64, error) {
+func agentCadences(sc *Scope, targets []tree.Target, agents []store.AgentRecord) (map[string]int64, error) {
+	features := map[string]*string{}
+	for _, a := range agents {
+		features[a.Name] = a.Features
+	}
 	out := map[string]int64{}
 	for i := range targets {
 		n := &targets[i]
@@ -43,6 +51,9 @@ func agentCadences(sc *Scope, targets []tree.Target) (map[string]int64, error) {
 		}
 		every := int64(res.IntervalS.Effective) + int64(ingest.PushEvery/time.Second)
 		for _, name := range strings.Fields(res.Agents.Effective) {
+			if cannotMeasure(features[name], res.ProbeType.Effective) {
+				continue
+			}
 			if cur, ok := out[name]; !ok || every < cur {
 				out[name] = every
 			}
