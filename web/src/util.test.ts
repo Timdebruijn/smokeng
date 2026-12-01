@@ -15,6 +15,7 @@ import {
   relativeTime,
   rangeWords,
   noDataNote,
+  overviewState,
   countedFlags,
   countUnacked,
   csvCell,
@@ -373,9 +374,21 @@ test('a route survives the trip through the URL, and junk lands on the overview'
 test('noDataNote says why a new target is blank, and how long it takes', () => {
   assert.equal(
     noDataNote(60),
-    'no measurements in the last hour; a new target reports after its first interval (1 minute)',
+    'no measurements in the last hour; a target that was just added reports after its first interval (1 minute)',
   )
-  assert.equal(noDataNote(0), 'no measurements in the last hour; a new target reports after its first interval')
+  assert.equal(noDataNote(0), 'no measurements in the last hour; a target that was just added reports after its first interval')
+})
+
+test('overviewState tells nothing measured from nothing shown and nothing read', () => {
+  const ok = { sent: 10, failed: false }
+  const quiet = { sent: 0, failed: false }
+  const failed = { sent: 0, failed: true }
+  assert.equal(overviewState(0, []), 'unmeasured')
+  assert.equal(overviewState(3, []), 'hidden')
+  assert.equal(overviewState(2, [failed, failed]), 'unread')
+  assert.equal(overviewState(2, [quiet, quiet]), 'unmeasured')
+  assert.equal(overviewState(2, [quiet, failed]), 'unmeasured')
+  assert.equal(overviewState(2, [ok, quiet]), 'measured')
 })
 
 test('rangeWords speaks a range button', () => {

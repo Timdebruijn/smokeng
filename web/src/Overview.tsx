@@ -19,6 +19,7 @@ import {
   agentQuietNote,
   seriesNotes,
   noDataNote,
+  overviewState,
   isV6,
   groupRows,
   STATUS_COLOR,
@@ -70,6 +71,8 @@ interface Row {
   // What the flags were, in words, for the row to say beside its square.
   notes: string[]
   spark: number[]
+  // The read itself failed: nothing was learned, which is not "nothing measured".
+  failed: boolean
 }
 
 /**
@@ -147,7 +150,7 @@ export default function Overview({
         const agentById = new Map(agents.map((a: AgentInfo) => [a.id, a]))
         const built = await Promise.all(
           series.map(async (x) => {
-            const none = { median: null, p95: null, loss: 0, sent: 0, received: 0, flags: 0, notes: [], spark: [] }
+            const none = { median: null, p95: null, loss: 0, sent: 0, received: 0, flags: 0, notes: [], spark: [], failed: false }
             if (x.agentId === null) return { ...x, ...none }
             // A silent agent explains a row with no data, and an old one with
             // little; said first, since it is the cause of what follows.
@@ -164,12 +167,12 @@ export default function Overview({
                 ...(s.ts.length === 0 ? [noDataNote(Number(x.target.settings.interval_s.effective))] : []),
                 ...seriesNotes(s, x.target.settings.probe_type.effective, at, isV6(x.family, x.target)),
               ]
-              return { ...x, ...summarise(s), notes: quiet ? [quiet, ...notes] : notes, spark: sparkOf(s) }
+              return { ...x, ...summarise(s), failed: false, notes: quiet ? [quiet, ...notes] : notes, spark: sparkOf(s) }
             } catch {
               // Not "no data": nothing was learned about the series at all. A
               // silent agent stays first, being the likelier cause.
               const unread = 'could not be read'
-              return { ...x, ...none, notes: quiet ? [quiet, unread] : [unread] }
+              return { ...x, ...none, failed: true, notes: quiet ? [quiet, unread] : [unread] }
             }
           }),
         )
@@ -202,7 +205,7 @@ export default function Overview({
   const rows = all && all.filter((r) => showsFamily(family, r.target, r.family))
   // A series nothing was sent on has loss 0 only because there was nothing to
   // lose; it must not read as a clean worst case.
-  const heard = rows?.filter((r) => r.sent > 0).length ?? 0
+  const state = rows && overviewState(targetCount, rows)
   const worst = rows?.reduce((a, r) => Math.max(a, r.loss), 0) ?? 0
   // The userspace pair on tcp, http(s) and irtt is not counted: see countedFlags.
   const counted = (r: { flags: number; target: Target }) =>
@@ -236,7 +239,7 @@ export default function Overview({
           // about something an operator is already handling.
           sub={
             firing.length === 0
-              ? rows && heard === 0
+              ? state === 'unmeasured'
                 ? 'nothing measured'
                 : 'all quiet'
               : firing.every((a) => a.acked)
@@ -247,8 +250,10 @@ export default function Overview({
         />
         <Stat
           label="Worst loss"
-          value={rows && heard > 0 ? fmtLoss(worst) : '—'}
-          sub={rows && heard === 0 ? 'nothing measured' : 'in the last hour'}
+          value={state === 'measured' ? fmtLoss(worst) : '—'}
+          sub={
+            state === 'unmeasured' ? 'nothing measured' : state === 'unread' ? 'could not be read' : 'in the last hour'
+          }
           tone={worst > 0 ? 'bad' : undefined}
         />
         <Stat
@@ -485,7 +490,11 @@ export default function Overview({
             </p>
             {rows === null ? (
               <p className="hint small">Measuring…</p>
-            ) : heard === 0 ? (
+            ) : state === 'hidden' ? (
+              <p className="hint small">No series is shown, so nothing can be flagged.</p>
+            ) : state === 'unread' ? (
+              <p className="hint small">The series could not be read, so their quality is not known.</p>
+            ) : state === 'unmeasured' ? (
               <p className="hint small">Nothing was measured in the last hour, so nothing can be flagged.</p>
             ) : flagged === 0 ? (
               <p className="quiet-line">

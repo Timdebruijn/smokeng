@@ -52,12 +52,30 @@ export const RANGES: { label: string; seconds: number }[] = [
 ]
 
 /**
+ * What the overview can honestly say about its figures. "Nothing measured"
+ * (no targets, or every series read fine and sent nothing) is not "nothing
+ * shown" (the family filter emptied the list) and not "nothing learned" (every
+ * read failed); each needs its own words, and none may read as a clean result.
+ */
+export function overviewState(
+  targets: number,
+  shown: { sent: number; failed: boolean }[],
+): 'unmeasured' | 'hidden' | 'unread' | 'measured' {
+  if (targets === 0) return 'unmeasured'
+  if (shown.length === 0) return 'hidden'
+  if (shown.every((r) => r.failed)) return 'unread'
+  return shown.some((r) => r.sent > 0) ? 'measured' : 'unmeasured'
+}
+
+/**
  * What a row says when its window holds no interval at all: a target added a
- * moment ago reports after its first interval, and a blank row says nothing.
+ * moment ago reports after its first interval, and a blank row says nothing. The
+ * frontend does not know a target's age (Target has no creation time), so the
+ * sentence has to be true of an old target whose agent died as well.
  */
 export function noDataNote(intervalS: number): string {
   const every = intervalS > 0 ? ` (${rangeWords(intervalS)})` : ''
-  return `no measurements in the last hour; a new target reports after its first interval${every}`
+  return `no measurements in the last hour; a target that was just added reports after its first interval${every}`
 }
 
 /**

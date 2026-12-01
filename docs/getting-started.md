@@ -130,8 +130,8 @@ curl -sS -m5 http://127.0.0.1:8080/healthz
 `/healthz` prints `ok` once the process serves HTTP. It says nothing about whether probing
 works. Open <http://127.0.0.1:8080>: the first measurement appears on the overview after one
 interval (60 s with the file above), and the smoke becomes readable after a few. Until then
-each row says that nothing was measured in the last hour and that a new target reports after
-its first interval, and the overview shows no worst loss rather than 0.0%. If the rows stay
+each row says that nothing was measured in the last hour and that a target that was just added
+reports after its first interval, and the overview shows no worst loss rather than 0.0%. If the rows stay
 empty, read `journalctl -u smokeng` and recheck step 2.
 
 ![The overview: cards for series, firing alerts, worst loss and flagged measurements above
