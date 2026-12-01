@@ -89,6 +89,7 @@ export default function Compare({
   const [cursor, setCursor] = useState<number | null>(null)
   const liveRef = useRef<HTMLDivElement>(null)
   const hintId = useId()
+  const summaryId = useId()
   const keyedRef = useRef(false)
   const at = cursor !== null && cursor >= from && cursor <= to ? cursor : null
   const lines = series.map((s) => ({
@@ -328,13 +329,14 @@ export default function Compare({
         tabIndex={0}
         role="group"
         aria-label="Compare pooled medians values"
-        aria-describedby={hintId}
+        aria-describedby={`${summaryId} ${hintId}`}
         onKeyDown={onKey}
         onBlur={onBlur}
       >
         <canvas
           ref={canvasRef}
           className="compare-canvas"
+          id={summaryId}
           role="img"
           aria-label={compareSummary(
             `${fmtWhen(from)} – ${fmtWhen(to)}`,
