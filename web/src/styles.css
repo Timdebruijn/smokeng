@@ -1589,12 +1589,18 @@ html {
 }
 
 .group-toggle::before {
+  /* The empty string after the slash is the glyph's text alternative: the
+     button's name comes from its content, and the caret is not part of it
+     (aria-expanded says whether the group is open). A browser that does not
+     know the slash drops that line and keeps the one before it. */
   content: '▾';
+  content: '▾' / '';
   color: var(--dim);
 }
 
 .group-toggle[aria-expanded='false']::before {
   content: '▸';
+  content: '▸' / '';
 }
 
 .group-toggle:hover {
