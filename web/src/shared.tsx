@@ -497,7 +497,8 @@ export function useTimeWindow(initialRangeS = 3600) {
 export function LivePill({ live, onToggle }: { live: boolean; onToggle: () => void }) {
   return (
     <button className={live ? 'pill active' : 'pill'} aria-pressed={live} onClick={onToggle}>
-      {live ? '● live' : '○ paused'}
+      {/* The dot is decoration: read aloud it is "black circle live". */}
+      <span aria-hidden="true">{live ? '●' : '○'}</span> {live ? 'live' : 'paused'}
     </button>
   )
 }
