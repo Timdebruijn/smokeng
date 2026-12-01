@@ -38,6 +38,7 @@ type HeaderMenu = 'user' | 'a11y' | 'bell' | null
 export default function App() {
   // The screen lives in the URL, so the browser's back and forward buttons walk
   // through the screens, and a reload or a shared link opens the same one.
+  // Not across sign-in: that returns to the bare path, so to the overview.
   const [route, setRoute] = useState(() => parseRoute(location.search))
   // Which target the detail screen is showing. Detail is reached from a plot,
   // never from the tab bar, so it is not one of the tabs.
