@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log"
+	"maps"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -36,6 +37,8 @@ var (
 	irttHMACKeys atomic.Pointer[map[string][]byte] // the merge of the two
 )
 
+func init() { mergeIRTTKeys() } // so irttKeyFor always finds a map
+
 // ParseIRTTKey turns key text into the bytes irtt authenticates with, the way
 // irtt parses `--hmac` itself (decodeHexOrNot): text starting 0x is hex, any
 // other text is its own bytes. An empty key, or bad hex after 0x, is an error.
@@ -58,17 +61,11 @@ func ParseIRTTKey(s string) ([]byte, error) {
 
 // mergeIRTTKeys installs file over db. Caller holds irttKeyMu.
 func mergeIRTTKeys() {
-	if len(irttFileKeys)+len(irttDBKeys) == 0 {
-		irttHMACKeys.Store(nil)
-		return
+	m := maps.Clone(irttDBKeys)
+	if m == nil {
+		m = map[string][]byte{}
 	}
-	m := make(map[string][]byte, len(irttFileKeys)+len(irttDBKeys))
-	for k, v := range irttDBKeys {
-		m[k] = v
-	}
-	for k, v := range irttFileKeys {
-		m[k] = v
-	}
+	maps.Copy(m, irttFileKeys)
 	irttHMACKeys.Store(&m)
 }
 
@@ -98,7 +95,8 @@ func IRTTKeyfileHas(endpoint string) bool {
 	return ok
 }
 
-// IRTTKeyLister is the part of the store RefreshIRTTKeys reads.
+// IRTTKeyLister is the part of the store RefreshIRTTKeys reads, kept narrow so
+// a test can fake it.
 type IRTTKeyLister interface {
 	ListIRTTKeys(ctx context.Context) ([]store.IRTTKey, error)
 }
@@ -129,9 +127,5 @@ func RefreshIRTTKeys(ctx context.Context, st IRTTKeyLister) error {
 
 // irttKeyFor returns the HMAC key for an endpoint, or nil if none is configured.
 func irttKeyFor(endpoint string) []byte {
-	m := irttHMACKeys.Load()
-	if m == nil {
-		return nil
-	}
-	return (*m)[endpoint]
+	return (*irttHMACKeys.Load())[endpoint]
 }

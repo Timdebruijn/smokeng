@@ -69,7 +69,6 @@ type Store interface {
 	ListGrants(ctx context.Context) ([]store.Grant, error)
 	UpsertGrant(ctx context.Context, g *store.Grant) error
 	DeleteGrant(ctx context.Context, id int64) error
-	ListIRTTKeys(ctx context.Context) ([]store.IRTTKey, error)
 	GetIRTTKey(ctx context.Context, endpoint string) (store.IRTTKey, bool, error)
 	PutIRTTKey(ctx context.Context, endpoint, key, by string, now time.Time) error
 	DeleteIRTTKey(ctx context.Context, endpoint string) error

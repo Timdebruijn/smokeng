@@ -469,6 +469,7 @@ function TargetDetail({ target, agents, busy, isAdmin, onPatch, onDelete, onAddC
           for a global admin only: an editor through a grant does not see it. */}
       {isAdmin && !target.is_group && target.host && String(target.settings.probe_type.effective) === 'irtt' && (
         <IrttKeyPanel
+          key={irttEndpoint(target.host, Number(target.settings.probe_port.effective) || 2112)}
           endpoint={irttEndpoint(target.host, Number(target.settings.probe_port.effective) || 2112)}
           agents={String(target.settings.agents.effective)}
         />

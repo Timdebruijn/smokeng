@@ -463,7 +463,7 @@ function Graphs({ family, onOpenDetail }: { family: FamilyChoice; onOpenDetail: 
   const plotGroups = graphGroups(shown, targets)
   // Whether the tree has groups at all, not whether the shown targets happen to
   // span several: hiding one group should not take the other's heading away.
-  const plotsGrouped = graphGroups(leaves, targets).grouped
+  const plotsGrouped = leaves.some((t) => t.path.lastIndexOf('/') > 0)
   const plotFor = (s: PlotSeries, underGroup: boolean) =>
     s.agentId === null ? (
       <Unmeasured

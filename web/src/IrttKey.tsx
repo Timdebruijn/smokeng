@@ -7,10 +7,9 @@ import { announce, ConfirmButton, ErrorText } from './shared'
 // the same server share one key. Only the master's own probes use a key set
 // here; an agent reads its own keyfile.
 
-/** The line to start the server with, quoted for a shell when the key needs it. */
+/** The line to start the server with, the key quoted for a shell. */
 function serverCommand(key: string): string {
-  const arg = /^[A-Za-z0-9._~+/=-]+$/.test(key) ? key : `'${key.replace(/'/g, `'\\''`)}'`
-  return `irtt server --hmac=${arg}`
+  return `irtt server --hmac='${key.replace(/'/g, `'\\''`)}'`
 }
 
 export default function IrttKeyPanel({ endpoint, agents }: { endpoint: string; agents: string }) {
@@ -37,8 +36,6 @@ export default function IrttKeyPanel({ endpoint, agents }: { endpoint: string; a
 
   useEffect(() => {
     let live = true
-    setState(null)
-    setShown(false)
     fetchIrttKey(endpoint).then(
       (k) => live && setState(k),
       (e: Error) => live && setError(e.message),
@@ -48,7 +45,7 @@ export default function IrttKeyPanel({ endpoint, agents }: { endpoint: string; a
     }
   }, [endpoint])
 
-  const act = async (fn: () => Promise<IrttKey | null>, done: string) => {
+  const act = async (fn: () => Promise<IrttKey | void>, done: string) => {
     setBusy(true)
     setError(null)
     refocus.current = true
@@ -186,7 +183,7 @@ export default function IrttKeyPanel({ endpoint, agents }: { endpoint: string; a
                   busy={busy}
                   label="Remove key"
                   subject={endpoint}
-                  onConfirm={() => act(async () => (await deleteIrttKey(endpoint), null), `irtt key removed for ${endpoint}`)}
+                  onConfirm={() => act(async () => { await deleteIrttKey(endpoint) }, `irtt key removed for ${endpoint}`)}
                 />
               )}
             </div>
