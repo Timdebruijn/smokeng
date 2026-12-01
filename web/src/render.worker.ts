@@ -324,6 +324,9 @@ function render(cv: OffscreenCanvas, d: SeriesMsg, view: ViewMsg) {
   // card it is, so the edge is what keeps the line apart from the smoke.
   ctx.save()
   ctx.globalCompositeOperation = 'destination-out'
+  // Opaque: destination-out removes as much as the stroke's alpha, and the
+  // stroke style left over from the grid is almost clear.
+  ctx.strokeStyle = '#000'
   ctx.lineJoin = 'round'
   ctx.lineWidth = 3.25 * dpr
   ctx.stroke(line)
