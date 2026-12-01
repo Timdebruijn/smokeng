@@ -15,9 +15,12 @@ import Plot from './Plot'
 import { fetchAgents, fetchMe, fetchTargets, logout, type AgentInfo, type Me, type Target } from './api'
 import {
   RANGES,
+  TABS,
   filterByFamily,
   fromLocalInput,
+  parseRoute,
   resolveSeries,
+  routeSearch,
   screenTitle,
   seriesKey,
   seriesLabel,
@@ -25,31 +28,52 @@ import {
   toLocalInput,
   type FamilyChoice,
   type PlotSeries,
+  type Route,
 } from './util'
 import { announce, Announcer, ErrorText, Hint, keepInView, LivePill, ResetZoom, useTimeWindow } from './shared'
 
-type View = 'overview' | 'graphs' | 'targets' | 'alerts' | 'agents' | 'access' | 'detail'
+type View = Route['view']
 type HeaderMenu = 'user' | 'a11y' | 'bell' | null
 
 export default function App() {
-  const [view, setView] = useState<View>('overview')
+  // The screen lives in the URL, so the browser's back and forward buttons walk
+  // through the screens, and a reload or a shared link opens the same one.
+  // Not across sign-in: that returns to the bare path, so to the overview.
+  const [route, setRoute] = useState(() => parseRoute(location.search))
+  // Which target the detail screen is showing. Detail is reached from a plot,
+  // never from the tab bar, so it is not one of the tabs.
+  const { detailId } = route
   // One popover at a time. Two open at once overlap in the corner they share,
   // and the one underneath cannot be reached without closing the other.
   const [menu, setMenu] = useState<HeaderMenu>(null)
   const [a11y, toggleA11y] = useA11y()
   const [family, setFamily] = useFamilyChoice()
-  // Which target the detail screen is showing. Detail is reached from a plot,
-  // never from the tab bar, so it is not one of the tabs.
-  const [detailId, setDetailId] = useState<number | null>(null)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [me, setMe] = useState<Me | null>(null)
   // The loaded target's name, reported by DetailRoute: App only has its id.
   const [detailName, setDetailName] = useState<string | null>(null)
-  const openDetail = (id: number) => {
-    setDetailId(id)
-    setDetailName(null)
-    setView('detail')
+  const show = (next: Route, push: boolean) => {
+    if (next.view === route.view && next.detailId === route.detailId) return
+    if (push) history.pushState(null, '', location.pathname + routeSearch(next))
+    if (next.detailId !== route.detailId) setDetailName(null)
+    setRoute(next)
   }
+  const setView = (v: View) => show({ view: v, detailId: null }, true)
+  const openDetail = (id: number) => show({ view: 'detail', detailId: id }, true)
+
+  // Back and forward. Subscribed again on every render so that show compares
+  // against the route on screen now, not the one from the first render.
+  useEffect(() => {
+    const onPop = () => {
+      // Nothing in the page was pressed, so an open popover or palette would
+      // otherwise stay open over the screen that back or forward brings.
+      setMenu(null)
+      setPaletteOpen(false)
+      show(parseRoute(location.search), false)
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  })
 
   useEffect(() => {
     fetchMe()
@@ -62,10 +86,9 @@ export default function App() {
   const isAdmin = me?.role === 'admin'
   const needsLogin = me?.auth_enabled === true && !me.authenticated
   // Grant management is global-admin only, both here and on the server — a
-  // viewer must not even see the tab exists.
-  const views: View[] = isAdmin
-    ? ['overview', 'graphs', 'targets', 'alerts', 'agents', 'access']
-    : ['overview', 'graphs', 'targets', 'alerts', 'agents']
+  // viewer must not even see the tab exists, and a link to it shows the overview.
+  const view: View = route.view === 'access' && !isAdmin ? 'overview' : route.view
+  const views: View[] = TABS.filter((t) => isAdmin || t !== 'access')
 
   // ⌘K / Ctrl-K, the shortcut every tool of this shape has.
   useEffect(() => {
@@ -86,9 +109,11 @@ export default function App() {
   // After a change of screen, not on the first render, put focus at the top of
   // the new screen: the control that was clicked is gone or no longer says
   // where we are. Detail's heading only exists once its target has loaded, so
-  // that moves focus a second time, from main to the heading.
+  // that moves focus a second time, from main to the heading. Keyed on the
+  // screen asked for, not the one shown: a link to the access screen shows it
+  // once the role is known, and that is still the first arrival.
   const arrivedAt = useRef<string | null>(null)
-  const screenKey = `${view}-${detailId}-${detailName !== null}`
+  const screenKey = `${route.view}-${detailId}-${detailName !== null}`
   useEffect(() => {
     if (arrivedAt.current === null || arrivedAt.current === screenKey) {
       arrivedAt.current = screenKey
@@ -104,7 +129,16 @@ export default function App() {
 
   return (
     <>
-      <a className="skip-link" href="#main">
+      {/* Focus is moved here, not by following the link: #main would become a
+          history entry that the back button then crosses with nothing changing. */}
+      <a
+        className="skip-link"
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault()
+          document.getElementById('main')?.focus()
+        }}
+      >
         Skip to content
       </a>
       <AppHeader
@@ -834,18 +868,21 @@ function DetailRoute({
   onEdit: () => void
   onName: (name: string) => void
 }) {
-  const [targets, setTargets] = useState<Target[]>([])
+  // null until the list is in: an id that is not in it is then known to be missing.
+  const [targets, setTargets] = useState<Target[] | null>(null)
   const [agents, setAgents] = useState<AgentInfo[]>([])
   useEffect(() => {
     void fetchTargets().then(setTargets).catch(() => setTargets([]))
     void fetchAgents().then(setAgents).catch(() => setAgents([]))
   }, [])
-  const target = targets.find((t) => t.id === targetId)
+  const target = targets?.find((t) => t.id === targetId)
   const name = target ? (target.title ?? target.path) : null
   useEffect(() => {
     if (name !== null) onName(name)
   }, [name, onName])
-  if (!target) return <p className="hint">Loading…</p>
+  if (targets === null) return <p className="hint">Loading…</p>
+  // A link can outlive its target, and the list can fail to load.
+  if (!target) return <ErrorText>This target could not be loaded. It may have been removed.</ErrorText>
   return <Detail target={target} agents={agents} family={family} onBack={onBack} onEdit={onEdit} />
 }
 

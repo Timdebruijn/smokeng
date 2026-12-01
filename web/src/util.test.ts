@@ -34,6 +34,9 @@ import {
   mayChange,
   parseFamilyChoice,
   resolveSeries,
+  TABS,
+  parseRoute,
+  routeSearch,
   screenTitle,
   seriesKey,
   seriesLabel,
@@ -337,6 +340,21 @@ test('screenTitle names every screen, detail after its target', () => {
   assert.equal(screenTitle('signin'), 'Sign in - smokeng')
   assert.equal(screenTitle('detail', 'core/router'), 'core/router - smokeng')
   assert.equal(screenTitle('detail', null), 'Target - smokeng')
+})
+
+test('a route survives the trip through the URL, and junk lands on the overview', () => {
+  // Spelled out, not taken from TABS: a tab dropped from that list must fail here.
+  const tabs = ['overview', 'graphs', 'targets', 'alerts', 'agents', 'access'] as const
+  assert.deepEqual([...TABS], tabs)
+  for (const view of tabs) assert.deepEqual(parseRoute(routeSearch({ view, detailId: null })), { view, detailId: null })
+  assert.deepEqual(parseRoute(routeSearch({ view: 'detail', detailId: 12 })), { view: 'detail', detailId: 12 })
+  assert.equal(routeSearch({ view: 'overview', detailId: null }), '')
+  assert.equal(routeSearch({ view: 'alerts', detailId: null }), '?view=alerts')
+  assert.equal(routeSearch({ view: 'detail', detailId: 12 }), '?target=12')
+  // A target wins over a view: the detail screen is not a tab.
+  assert.deepEqual(parseRoute('?view=graphs&target=3'), { view: 'detail', detailId: 3 })
+  for (const junk of ['?view=signin', '?view=detail', '?target=abc', '?target=0', '?target=-3', '?target=1.5', '?target=1e21', '?target=1abc', '?target=', '?x=1'])
+    assert.deepEqual(parseRoute(junk), { view: 'overview', detailId: null }, junk)
 })
 
 test('rangeWords speaks a range button', () => {

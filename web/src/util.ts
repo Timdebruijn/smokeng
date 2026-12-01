@@ -245,6 +245,28 @@ export function screenTitle(screen: ScreenName, detailName?: string | null): str
   return `${name} - smokeng`
 }
 
+/** Which screen is shown; detailId is set on the detail screen only. */
+export type Route = { view: Exclude<ScreenName, 'signin'>; detailId: number | null }
+
+/** The screens of the tab bar, in its order. Access is for admins only. */
+export const TABS = ['overview', 'graphs', 'targets', 'alerts', 'agents', 'access'] as const
+
+/** The screen a query string names: ?target=12 is that target's detail screen,
+ *  ?view=graphs a tab. Anything else is the overview, so a stale or mistyped
+ *  link still lands somewhere. */
+export function parseRoute(search: string): Route {
+  const p = new URLSearchParams(search)
+  const id = Number(p.get('target'))
+  if (Number.isSafeInteger(id) && id > 0) return { view: 'detail', detailId: id }
+  return { view: TABS.find((t) => t === p.get('view')) ?? 'overview', detailId: null }
+}
+
+/** The inverse of parseRoute. The overview is the bare path. */
+export function routeSearch(r: Route): string {
+  if (r.detailId !== null) return `?target=${r.detailId}`
+  return r.view === 'overview' ? '' : `?view=${r.view}`
+}
+
 /**
  * Pooled over the whole window, from the samples themselves. With no replies
  * every quantile would otherwise read as 0 — not "unknown", but a specific,
