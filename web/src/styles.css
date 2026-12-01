@@ -437,7 +437,9 @@ main:focus {
   color: var(--dim);
 }
 
-.detail-head {
+/* A node's heading on Targets with the way to its graphs beside it. Not
+   .detail-head: that is the head of a target's detail screen. */
+.pane-head {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;

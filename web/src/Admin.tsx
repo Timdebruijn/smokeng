@@ -361,7 +361,7 @@ function TargetDetail({ target, agents, busy, isAdmin, onOpenDetail, onPatch, on
 
   return (
     <>
-      <div className="detail-head">
+      <div className="pane-head">
         <h2>
           <code>{target.path}</code>
           <span className="dim">{target.is_group ? 'group' : `${target.host} · ${target.address_family}`}</span>
