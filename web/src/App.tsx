@@ -17,7 +17,9 @@ import {
   RANGES,
   filterByFamily,
   fromLocalInput,
+  parseRoute,
   resolveSeries,
+  routeSearch,
   screenTitle,
   seriesKey,
   seriesLabel,
@@ -25,6 +27,7 @@ import {
   toLocalInput,
   type FamilyChoice,
   type PlotSeries,
+  type Route,
 } from './util'
 import { announce, Announcer, ErrorText, Hint, keepInView, LivePill, ResetZoom, useTimeWindow } from './shared'
 
@@ -32,24 +35,37 @@ type View = 'overview' | 'graphs' | 'targets' | 'alerts' | 'agents' | 'access' |
 type HeaderMenu = 'user' | 'a11y' | 'bell' | null
 
 export default function App() {
-  const [view, setView] = useState<View>('overview')
+  // The screen lives in the URL, so the browser's back and forward buttons walk
+  // through the screens, and a reload or a shared link opens the same one.
+  const [route, setRoute] = useState(() => parseRoute(location.search))
+  // Which target the detail screen is showing. Detail is reached from a plot,
+  // never from the tab bar, so it is not one of the tabs.
+  const { detailId } = route
   // One popover at a time. Two open at once overlap in the corner they share,
   // and the one underneath cannot be reached without closing the other.
   const [menu, setMenu] = useState<HeaderMenu>(null)
   const [a11y, toggleA11y] = useA11y()
   const [family, setFamily] = useFamilyChoice()
-  // Which target the detail screen is showing. Detail is reached from a plot,
-  // never from the tab bar, so it is not one of the tabs.
-  const [detailId, setDetailId] = useState<number | null>(null)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [me, setMe] = useState<Me | null>(null)
   // The loaded target's name, reported by DetailRoute: App only has its id.
   const [detailName, setDetailName] = useState<string | null>(null)
-  const openDetail = (id: number) => {
-    setDetailId(id)
-    setDetailName(null)
-    setView('detail')
+  const show = (next: Route, push: boolean) => {
+    if (next.view === route.view && next.detailId === route.detailId) return
+    if (push) history.pushState(null, '', location.pathname + routeSearch(next))
+    if (next.detailId !== route.detailId) setDetailName(null)
+    setRoute(next)
   }
+  const setView = (v: View) => show({ view: v, detailId: null }, true)
+  const openDetail = (id: number) => show({ view: 'detail', detailId: id }, true)
+
+  // Back and forward. Subscribed again on every render so that show compares
+  // against the route on screen now, not the one from the first render.
+  useEffect(() => {
+    const onPop = () => show(parseRoute(location.search), false)
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  })
 
   useEffect(() => {
     fetchMe()
@@ -62,7 +78,8 @@ export default function App() {
   const isAdmin = me?.role === 'admin'
   const needsLogin = me?.auth_enabled === true && !me.authenticated
   // Grant management is global-admin only, both here and on the server — a
-  // viewer must not even see the tab exists.
+  // viewer must not even see the tab exists, also not through a link to it.
+  const view: View = route.view === 'access' && !isAdmin ? 'overview' : route.view
   const views: View[] = isAdmin
     ? ['overview', 'graphs', 'targets', 'alerts', 'agents', 'access']
     : ['overview', 'graphs', 'targets', 'alerts', 'agents']

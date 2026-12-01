@@ -34,6 +34,8 @@ import {
   mayChange,
   parseFamilyChoice,
   resolveSeries,
+  parseRoute,
+  routeSearch,
   screenTitle,
   seriesKey,
   seriesLabel,
@@ -337,6 +339,19 @@ test('screenTitle names every screen, detail after its target', () => {
   assert.equal(screenTitle('signin'), 'Sign in - smokeng')
   assert.equal(screenTitle('detail', 'core/router'), 'core/router - smokeng')
   assert.equal(screenTitle('detail', null), 'Target - smokeng')
+})
+
+test('a route survives the trip through the URL, and junk lands on the overview', () => {
+  const routes = [
+    { view: 'overview', detailId: null },
+    { view: 'graphs', detailId: null },
+    { view: 'access', detailId: null },
+    { view: 'detail', detailId: 12 },
+  ] as const
+  for (const r of routes) assert.deepEqual(parseRoute(routeSearch(r)), r)
+  assert.equal(routeSearch({ view: 'overview', detailId: null }), '')
+  for (const junk of ['?view=signin', '?view=detail', '?target=abc', '?target=0', '?target=1.5', '?x=1'])
+    assert.deepEqual(parseRoute(junk), { view: 'overview', detailId: null }, junk)
 })
 
 test('rangeWords speaks a range button', () => {
