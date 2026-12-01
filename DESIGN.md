@@ -425,6 +425,15 @@ Per series at 1-min intervals: 525 600 rows/yr × ~55 B (blob + key + B-tree ove
 - 300 agents × 50 targets = 15 000 series: ~420 GB/yr and ~250 inserts/s. Writes are fine
   (batched inserts, §6), but a single SQLite file at that size is past its comfort zone.
 
+**The extra series come on top of that, and for some probe types they are most of it.** Each
+is a row of its own in `measurement_series`, keyed by its name. Measured on Linux with two
+databases written side by side for the same 70 intervals of an `http` and an `https` target,
+ten probes an interval, one build with the phase series and one without: 20 480 B more for
+350 series rows, about **58 B a row** (the page size makes that ±12 B). An `http` interval
+therefore stores about 117 B beside its measurement row and an `https` interval about 175 B,
+so such a target takes three to four times what the figure above says; an `irtt` target has
+three series rows as well. Count a series that carries them as three or four.
+
 Practical ceiling for the SQLite backend: **low thousands of series** (~30–60 GB/yr).
 Beyond that, the `Store` interface (§6) is the migration seam — a columnar backend
 (ClickHouse, or DuckDB-over-Parquet partitions) slots in without touching prober or API.
