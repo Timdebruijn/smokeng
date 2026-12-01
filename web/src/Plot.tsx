@@ -24,6 +24,7 @@ import { setCursor, subscribeCursor } from './crosshair'
 import { chartSummary, positionalTitle, replyLines } from './format'
 import { AXIS_W, PLOT_HEIGHT, densityHeight, fmtClock, fmtWhen, inferSpan, rowAt, stepRow } from './layout'
 import { useRenderWorker, useWidth, StatusDot, ErrorText, Hint, downloadCSV } from './shared'
+import { zoomIn } from './util'
 import { csvFileName, roundTripRows } from './seriesCSV'
 
 interface Props {
@@ -577,6 +578,16 @@ export default function Plot({
     const rows = rowsRef.current
     if (!rows) return
     const cur = cursorRef.current
+    if (e.key === 'Enter') {
+      // The keyboard's brush: half the window around the interval under the
+      // cursor (the middle without one), through the same onZoom, which announces.
+      e.preventDefault()
+      const idx = cur === null ? -1 : rowAt(rows.ts, cur)
+      const centre = idx < 0 ? (from + to) / 2 : rows.ts[idx] + ((rows.pooled ? rows.pooled.ends[idx] - rows.ts[idx] : rows.span) / 2)
+      const z = zoomIn(from, to, centre)
+      if (z) onZoom(z.from, z.to)
+      return
+    }
     const next = stepRow(e.key, cur === null ? -1 : rowAt(rows.ts, cur), rows.ts.length)
     if (next === null) return
     e.preventDefault()
@@ -677,7 +688,7 @@ export default function Plot({
         <canvas ref={overlayRef} className="overlay" aria-hidden="true" style={{ width: '100%', height: PLOT_HEIGHT }} />
         <div ref={liveRef} className="visually-hidden" aria-live="polite" />
         <span id={hintId} hidden>
-          Use the arrow keys to move the cursor through the values; Escape clears it.
+          Use the arrow keys to move the cursor through the values, Enter to zoom in around it; Escape clears it.
         </span>
       </div>
     </section>

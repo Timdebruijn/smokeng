@@ -48,6 +48,7 @@ import {
   minMax,
   refreshMs,
   toLocalInput,
+  zoomIn,
   zoomOut,
 } from './util.ts'
 
@@ -117,6 +118,16 @@ test('zooming out doubles the window around its centre, and stays live at the pr
   assert.deepEqual(zoomOut(now - 3600, now, now), { rangeS: 7200 })
   // One whose doubled end stops short of now stays a fixed window.
   assert.deepEqual(zoomOut(now - 10_000, now - 4_000, now), { from: now - 13_000, to: now - 1_000 })
+})
+
+test('zooming in halves the window around the centre and stays inside it', () => {
+  assert.deepEqual(zoomIn(1000, 2000, 1500), { from: 1250, to: 1750 })
+  // At either edge the half slides back inside instead of being cut.
+  assert.deepEqual(zoomIn(1000, 2000, 1000), { from: 1000, to: 1500 })
+  assert.deepEqual(zoomIn(1000, 2000, 2000), { from: 1500, to: 2000 })
+  // Never below what a brush drag can pick, and nothing to do at that width.
+  assert.deepEqual(zoomIn(1000, 1008, 1004), { from: 1001, to: 1006 })
+  assert.equal(zoomIn(1000, 1005, 1002), null)
 })
 
 test('a datetime-local value round-trips to the minute, and nonsense is refused', () => {

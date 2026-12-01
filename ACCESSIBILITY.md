@@ -30,7 +30,7 @@ The round that would cover most of this is written out in [Testing accessibility
 
 ## What the interface provides
 
-- Keyboard use: a skip link, one visible focus ring on every control, and plots whose cursor moves with the arrow keys. The forms for adding a target, a rule, a silence, an agent or a grant take the focus when they open and give it back when they close; a control that removes itself, such as a confirmed delete or "reset zoom", leaves the focus at the start of the screen; a header menu closes when the focus leaves it.
+- Keyboard use: a skip link, one visible focus ring on every control, and plots whose cursor moves with the arrow keys; on a target's plot, Enter zooms in around it. The forms for adding a target, a rule, a silence, an agent or a grant take the focus when they open and give it back when they close; a control that removes itself, such as a confirmed delete or "reset zoom", leaves the focus at the start of the screen; a header menu closes when the focus leaves it.
 - Each screen has its own address, so the browser's back and forward buttons move between screens and a reload stays on the same one. Back and forward put the focus at the start of the screen they bring, as a tab does, and close an open header menu or command palette.
 - What an action did is announced: acknowledging, silencing, saving, creating and deleting, every change of the time window on Graphs and on a target's detail, and the log scale.
 - Structure a screen reader can use: a heading on every screen and on each target's plot on Graphs, lists for repeated rows, and a target tree whose rows say whether they are a group or a target and how deep they sit. Buttons in a row name the rule, agent, token, grant or target they act on.

@@ -615,7 +615,7 @@ function Graphs({ family, onOpenDetail }: { family: FamilyChoice; onOpenDetail: 
           </button>
           <Hint
             className="pill"
-            text="custom: choose the start and the end of the window yourself. zoom out: show twice as much time. compare: draw the medians of the targets shown as lines on one axis."
+            text="custom: choose the start and the end of the window yourself. zoom out: show twice as much time. compare: draw the medians of the targets shown as lines on one axis. To zoom in, drag on a target's plot, or press Enter on one that has the keyboard focus."
           >
             help
           </Hint>
