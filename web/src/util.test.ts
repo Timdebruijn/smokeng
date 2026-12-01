@@ -11,6 +11,7 @@ import {
   agentCannotMeasureNote,
   alertKey,
   alertName,
+  openTargetName,
   RANGES,
   relativeTime,
   rangeWords,
@@ -39,6 +40,12 @@ import {
   parseRoute,
   routeSearch,
   isPlainClick,
+  DEFAULT_RANGE_S,
+  graphsChoicesSearch,
+  nextSearch,
+  parseGraphsChoices,
+  parseWindow,
+  windowSearch,
   screenTitle,
   seriesKey,
   seriesLabel,
@@ -170,6 +177,7 @@ test('an alert is named with its series, and without a trailing comma when it ha
   const a = { rule: 'loss', target: '/Production/web', agent: 'local', family: 'v6' }
   assert.equal(alertName(a), 'loss on /Production/web, local · v6')
   assert.equal(alertName({ rule: 'loss', target: '/Production/web' }), 'loss on /Production/web')
+  assert.equal(openTargetName('/Production/web'), 'Open /Production/web')
 })
 
 // Protects the summary figures from an interval that sent nothing (no data,
@@ -640,4 +648,60 @@ test('namedFlags drops a bare flag only where its code is named', () => {
   assert.deepEqual(namedFlags(flags, true, false).map((f) => f.label), ['not sent', 'cut short'])
   assert.deepEqual(namedFlags(flags, false, true).map((f) => f.label), ['cut short', 'ICMP errors'])
   assert.deepEqual(namedFlags(flags, false, false), flags)
+})
+
+test('the window round-trips through the search string, and defaults are left out', () => {
+  assert.equal(windowSearch('', { rangeS: DEFAULT_RANGE_S, zoom: null }), '')
+  assert.equal(windowSearch('', { rangeS: 900, zoom: null }), '?range=900')
+  const fixed = { rangeS: 900, zoom: { from: 1000, to: 2000 } }
+  assert.equal(windowSearch('', fixed), '?range=900&from=1000&to=2000')
+  assert.deepEqual(parseWindow(windowSearch('', fixed)), fixed)
+  assert.deepEqual(parseWindow(''), { rangeS: DEFAULT_RANGE_S, zoom: null })
+  // Back to a trailing window removes from and to again.
+  assert.equal(windowSearch('?range=900&from=1000&to=2000', { rangeS: 900, zoom: null }), '?range=900')
+})
+
+test('parseWindow ignores what is not a window', () => {
+  const none = { rangeS: DEFAULT_RANGE_S, zoom: null }
+  for (const junk of ['?from=1000', '?to=2000', '?from=2000&to=1000', '?from=1000&to=1000', '?from=a&to=5', '?from=-5&to=10', '?from=1.5&to=9', '?range=0', '?range=-3', '?range=x'])
+    assert.deepEqual(parseWindow(junk), none, junk)
+  assert.deepEqual(parseWindow('?range=x&from=1000&to=2000'), { rangeS: DEFAULT_RANGE_S, zoom: { from: 1000, to: 2000 } })
+})
+
+test('writing the window and the Graphs choices keeps the other parameters', () => {
+  assert.equal(windowSearch('?view=graphs&foo=bar', { rangeS: 900, zoom: null }), '?view=graphs&foo=bar&range=900')
+  assert.equal(windowSearch('?target=4&foo=bar&range=900', { rangeS: DEFAULT_RANGE_S, zoom: null }), '?target=4&foo=bar')
+  const c = { log: false, compare: true, hidden: [3, 7] }
+  assert.equal(graphsChoicesSearch('?view=graphs&range=900', c), '?view=graphs&range=900&log=0&compare=1&hide=3,7')
+  assert.deepEqual(parseGraphsChoices(graphsChoicesSearch('', c)), c)
+  assert.equal(graphsChoicesSearch('?view=graphs&log=0&compare=1&hide=3', { log: true, compare: false, hidden: [] }), '?view=graphs')
+})
+
+test('parseGraphsChoices defaults to log on, no compare, nothing hidden, and drops bad ids', () => {
+  assert.deepEqual(parseGraphsChoices(''), { log: true, compare: false, hidden: [] })
+  assert.deepEqual(parseGraphsChoices('?log=1&compare=0&hide=3,x,-2,,7'), { log: true, compare: false, hidden: [3, 7] })
+})
+
+test('nextSearch carries the window to a detail screen only from graphs or detail', () => {
+  const graphs = { view: 'graphs', detailId: null } as const
+  const detail = (id: number) => ({ view: 'detail', detailId: id }) as const
+  const overview = { view: 'overview', detailId: null } as const
+  const zoomed = '?view=graphs&range=900&from=1000&to=2000&log=0&hide=3'
+  assert.equal(nextSearch(zoomed, graphs, detail(4), null), '?target=4&range=900&from=1000&to=2000')
+  assert.equal(nextSearch('?target=4&from=1000&to=2000', detail(4), detail(5), null), '?target=5&from=1000&to=2000')
+  assert.equal(nextSearch('?view=graphs', graphs, detail(4), null), '?target=4')
+  assert.equal(nextSearch(zoomed, overview, detail(4), null), '?target=4')
+  assert.equal(nextSearch('', overview, detail(4), '?view=graphs&range=900'), '?target=4')
+})
+
+test('nextSearch brings Graphs back as it was left, and sends other screens to the bare route', () => {
+  const graphs = { view: 'graphs', detailId: null } as const
+  const alerts = { view: 'alerts', detailId: null } as const
+  const overview = { view: 'overview', detailId: null } as const
+  assert.equal(nextSearch('', overview, graphs, null), '?view=graphs')
+  assert.equal(nextSearch('', overview, graphs, '?view=graphs&range=900'), '?view=graphs&range=900')
+  // graphs -> detail -> graphs: the memory wins over the detail's own window.
+  assert.equal(nextSearch('?target=4&range=60', { view: 'detail', detailId: 4 }, graphs, '?view=graphs&log=0'), '?view=graphs&log=0')
+  assert.equal(nextSearch('?view=graphs&range=900', graphs, alerts, '?view=graphs&range=900'), '?view=alerts')
+  assert.equal(nextSearch('?view=graphs&range=900', graphs, overview, '?view=graphs&range=900'), '')
 })

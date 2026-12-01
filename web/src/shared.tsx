@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type AnchorHTMLAttributes, type ReactNode, type RefObject } from 'react'
-import { csvCell, isPlainClick, rangeWords, refreshMs, routeSearch, zoomOut, type Route } from './util'
+import { csvCell, isPlainClick, rangeWords, refreshMs, routeSearch, zoomOut, type Route, parseWindow, windowSearch, type Zoom, openTargetName } from './util'
 import { fmtWhen } from './layout'
 import { errorField, type ErrorForm } from './format'
 
@@ -468,13 +468,22 @@ export function Modal({
  * The window is frozen per refresh tick, so every plot on the screen shares one
  * time axis — the precondition for the shared crosshair meaning anything.
  */
-export function useTimeWindow(initialRangeS = 3600) {
-  const [rangeS, setRangeS] = useState(initialRangeS)
+export function useTimeWindow() {
+  // The address holds the window, so a link, a reload and back all show it
+  // again. Read once; after that the state is the source and the address a copy.
+  const [initial] = useState(() => parseWindow(location.search))
+  const [rangeS, setRangeS] = useState(initial.rangeS)
   const [refreshKey, setRefreshKey] = useState(0)
   const [live, setLive] = useState(true)
   // Null means a trailing live window. Free ranges are the mechanism, the
   // presets are only sugar over it.
-  const [zoom, setZoom] = useState<{ from: number; to: number } | null>(null)
+  const [zoom, setZoom] = useState<Zoom | null>(initial.zoom)
+
+  // replaceState, not pushState: choosing a window is not a place to go back to.
+  useEffect(() => {
+    const next = windowSearch(location.search, { rangeS, zoom })
+    if (next !== location.search) history.replaceState(history.state, '', location.pathname + next + location.hash)
+  }, [rangeS, zoom])
 
   useEffect(() => {
     if (!live || zoom) return
@@ -586,4 +595,18 @@ export function downloadCSV(filename: string, rows: (string | number)[][]) {
   a.download = filename
   a.click()
   URL.revokeObjectURL(url)
+}
+
+/**
+ * A target's path, as the control that opens its detail screen. Without an id
+ * (an event whose target has been deleted) there is nowhere to go, so it stays
+ * plain text rather than a button that does nothing.
+ */
+export function TargetLink({ path, id, onOpen }: { path: string; id?: number; onOpen: (id: number) => void }) {
+  if (id === undefined || path === '') return <code>{path}</code>
+  return (
+    <button className="target-link" aria-label={openTargetName(path)} onClick={() => onOpen(id)}>
+      <code>{path}</code>
+    </button>
+  )
 }
