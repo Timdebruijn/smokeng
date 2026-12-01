@@ -23,6 +23,7 @@ import { fmtDuration, fmtLoss, fmtUs } from './format'
 import { Stat, StatusDot, ErrorText, LivePill, ResetZoom, downloadCSV, useTimeWindow } from './shared'
 import {
   RANGES,
+  agentCannotMeasureNote,
   agentQuietNote,
   countedFlags,
   flagsIn,
@@ -144,6 +145,12 @@ export default function Detail({
     .map((n) => agents.find((a) => a.name === n))
     .map((a) => (a ? agentQuietNote(a) : null))
     .filter((q) => q !== null)
+  // An agent that predates this target's probe type is not sent the target, so
+  // there is nothing to wait for from it.
+  const cannot = agentNames.flatMap((n) => {
+    const a = agents.find((x) => x.name === n)
+    return a?.cannot_measure?.includes(probeType) ? [agentCannotMeasureNote(a, probeType)] : []
+  })
   // One entry (family unset) for a single-family target; v4 then v6 for a both
   // target, less what the filter hides.
   const families = shownFamilies(target, family)
@@ -219,7 +226,7 @@ export default function Detail({
 
       {/* Before the figures, because it is why they stop: an agent that is not
           reporting leaves "no data" behind it, which says nothing on its own. */}
-      {quiet.map((q) => (
+      {[...quiet, ...cannot].map((q) => (
         <p key={q} className="hint warn-line">
           {q}.
         </p>
