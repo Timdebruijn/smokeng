@@ -269,97 +269,103 @@ export default function Overview({
                   <Fragment key={g.path}>
                     {grouped && (
                       <h3 className="group-head">
-                        {/* The visible line is terse; the name says it in words.
-                            aria-expanded tells a screen reader whether it is open. */}
+                        {/* The name is the visible text, in the visible order; the
+                            visually hidden words only say what the terse figures
+                            are. aria-expanded tells whether the group is open. */}
                         <button
                           type="button"
                           className="group-toggle"
                           aria-expanded={open}
-                          aria-label={[
-                            `${label}: ${STATUS_WORD[status]}`,
-                            `${nTargets} ${nTargets === 1 ? 'target' : 'targets'}`,
-                            status === 'nodata' ? 'no data' : `worst loss ${fmtLoss(loss)}`,
-                            nFlagged > 0 ? `${nFlagged} flagged` : '',
-                          ]
-                            .filter(Boolean)
-                            .join(', ')}
                           onClick={() => toggle(g.path)}
                         >
                           <StatusDot background={STATUS_COLOR[status]} label={STATUS_WORD[status]} />
                           <span className="group-label">{label}</span>
                           <span className="group-meta">
                             {nTargets} {nTargets === 1 ? 'target' : 'targets'} ·{' '}
-                            {status === 'nodata' ? '—' : fmtLoss(loss)}
+                            {status === 'nodata' ? (
+                              <>
+                                <span className="visually-hidden">no data </span>—
+                              </>
+                            ) : (
+                              <>
+                                <span className="visually-hidden">worst loss </span>
+                                {fmtLoss(loss)}
+                              </>
+                            )}
                             {nFlagged > 0 && ` · ${nFlagged} flagged`}
                           </span>
                         </button>
                       </h3>
                     )}
-                    {open &&
-                      g.rows.map((r) => {
-                      // `spark.length` is not "do we have anything to show": a target
-                      // with total loss has sent probes and gotten zero replies back,
-                      // so its spark and latencies are empty even though the loss
-                      // figure is exactly known and is the single most important
-                      // thing this row can say. `sent` tells "never measured" apart
-                      // from "measured, and everything was lost".
-                      const noData = r.sent === 0
-                      return (
-                        <button
-                          key={seriesKey(r.target.id, r.agentId, r.family)}
-                          className="health-row"
-                          onClick={() => onOpenDetail(r.target.id)}
-                        >
-                          <StatusDot
-                            background={STATUS_COLOR[rowStatus(r, counted(r))]}
-                            label={measurementLabel({ sent: r.sent, loss: r.loss, flagged: counted(r) })}
-                          />
-                          <span className="health-name">
-                            <span className="health-title">
-                              {r.target.title ?? r.target.name}
-                              {r.agentId === null ? (
-                                <span className="from-agent">{r.agentName} not enrolled</span>
-                              ) : (
-                                r.agentName && <span className="from-agent">from {r.agentName}</span>
-                              )}
-                            </span>
-                            <span className="health-host">
-                              {/* The family comes first on the host line, so the two
-                                  rows of a target measured over both families differ
-                                  at the start of the line, not after a long host. */}
-                              {r.family ? `${r.family} · ` : ''}
-                              {r.target.host}
-                              {/* Only when it is not the default. On a dense list a
-                                  badge reading "icmp" on every row carries no
-                                  information; one reading "https" tells you why this
-                                  row's numbers are an order of magnitude larger than
-                                  its neighbour's. The detail page always says. */}
-                              {r.target.settings.probe_type.effective !== 'icmp' && (
-                                <span className="badge probe-type">
-                                  {r.target.settings.probe_type.effective}
+                    {open && (
+                      <ul className="plain-list" role="list">
+                        {g.rows.map((r) => {
+                        // `spark.length` is not "do we have anything to show": a target
+                        // with total loss has sent probes and gotten zero replies back,
+                        // so its spark and latencies are empty even though the loss
+                        // figure is exactly known and is the single most important
+                        // thing this row can say. `sent` tells "never measured" apart
+                        // from "measured, and everything was lost".
+                        const noData = r.sent === 0
+                        return (
+                          <li key={seriesKey(r.target.id, r.agentId, r.family)}>
+                            <button
+                              className="health-row"
+                              onClick={() => onOpenDetail(r.target.id)}
+                            >
+                              <StatusDot
+                                background={STATUS_COLOR[rowStatus(r, counted(r))]}
+                                label={measurementLabel({ sent: r.sent, loss: r.loss, flagged: counted(r) })}
+                              />
+                              <span className="health-name">
+                                <span className="health-title">
+                                  {r.target.title ?? r.target.name}
+                                  {r.agentId === null ? (
+                                    <span className="from-agent">{r.agentName} not enrolled</span>
+                                  ) : (
+                                    r.agentName && <span className="from-agent">from {r.agentName}</span>
+                                  )}
                                 </span>
-                              )}
-                            </span>
-                            {/* The square says flagged; this says by what, in text a
-                                keyboard, a touch screen and a screen reader all get. */}
-                            {r.notes.length > 0 && <span className="health-flags">{r.notes.join('; ')}</span>}
-                          </span>
-                          <Spark values={r.spark} />
-                          <span className="mono">
-                            <span className="visually-hidden">median </span>
-                            {r.median === null ? '—' : fmtUs(r.median)}
-                          </span>
-                          <span className="mono dimmed">
-                            <span className="visually-hidden">p95 </span>
-                            {r.p95 === null ? '—' : fmtUs(r.p95)}
-                          </span>
-                          <span className={!noData && r.loss > 0 ? 'mono bad' : 'mono dimmed'}>
-                            <span className="visually-hidden">loss </span>
-                            {noData ? '—' : fmtLoss(r.loss)}
-                          </span>
-                        </button>
-                      )
-                      })}
+                                <span className="health-host">
+                                  {/* The family comes first on the host line, so the two
+                                      rows of a target measured over both families differ
+                                      at the start of the line, not after a long host. */}
+                                  {r.family ? `${r.family} · ` : ''}
+                                  {r.target.host}
+                                  {/* Only when it is not the default. On a dense list a
+                                      badge reading "icmp" on every row carries no
+                                      information; one reading "https" tells you why this
+                                      row's numbers are an order of magnitude larger than
+                                      its neighbour's. The detail page always says. */}
+                                  {r.target.settings.probe_type.effective !== 'icmp' && (
+                                    <span className="badge probe-type">
+                                      {r.target.settings.probe_type.effective}
+                                    </span>
+                                  )}
+                                </span>
+                                {/* The square says flagged; this says by what, in text a
+                                    keyboard, a touch screen and a screen reader all get. */}
+                                {r.notes.length > 0 && <span className="health-flags">{r.notes.join('; ')}</span>}
+                              </span>
+                              <Spark values={r.spark} />
+                              <span className="mono">
+                                <span className="visually-hidden">median </span>
+                                {r.median === null ? '—' : fmtUs(r.median)}
+                              </span>
+                              <span className="mono dimmed">
+                                <span className="visually-hidden">p95 </span>
+                                {r.p95 === null ? '—' : fmtUs(r.p95)}
+                              </span>
+                              <span className={!noData && r.loss > 0 ? 'mono bad' : 'mono dimmed'}>
+                                <span className="visually-hidden">loss </span>
+                                {noData ? '—' : fmtLoss(r.loss)}
+                              </span>
+                            </button>
+                          </li>
+                        )
+                        })}
+                      </ul>
+                    )}
                   </Fragment>
                 )
               })}
