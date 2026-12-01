@@ -145,8 +145,14 @@ func TestSignInReturnsToThePageThatWasAskedFor(t *testing.T) {
 		if got != want {
 			t.Errorf("return %q: landed on %q", want, got)
 		}
-		if strings.Contains(toIDP.RawQuery, "target") || strings.Contains(toIDP.RawQuery, "view") {
-			t.Errorf("return %q travelled to the provider: %s", want, toIDP.RawQuery)
+		// The whole "target=12", not the bare word: state, nonce and the PKCE
+		// challenge are random base64url, which can spell "view" but holds no "=".
+		if _, asked, ok := strings.Cut(want, "?"); ok {
+			for name, values := range toIDP.Query() {
+				if strings.Contains(strings.Join(values, " "), asked) {
+					t.Errorf("return %q travelled to the provider in %q", want, name)
+				}
+			}
 		}
 	}
 	if _, got := signIn(t, a, idp, "/auth/login", nil); got != "/" {
