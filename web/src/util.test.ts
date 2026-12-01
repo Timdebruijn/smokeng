@@ -10,6 +10,7 @@ import {
   agentQuietNote,
   alertKey,
   alertName,
+  openTargetName,
   RANGES,
   relativeTime,
   rangeWords,
@@ -168,6 +169,7 @@ test('an alert is named with its series, and without a trailing comma when it ha
   const a = { rule: 'loss', target: '/Production/web', agent: 'local', family: 'v6' }
   assert.equal(alertName(a), 'loss on /Production/web, local · v6')
   assert.equal(alertName({ rule: 'loss', target: '/Production/web' }), 'loss on /Production/web')
+  assert.equal(openTargetName('/Production/web'), 'Open /Production/web')
 })
 
 // Protects the summary figures from an interval that sent nothing (no data,

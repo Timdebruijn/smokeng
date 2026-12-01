@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
-import { csvCell, rangeWords, refreshMs, zoomOut } from './util'
+import { csvCell, openTargetName, rangeWords, refreshMs, zoomOut } from './util'
 import { fmtWhen } from './layout'
 import { errorField, type ErrorForm } from './format'
 
@@ -546,4 +546,18 @@ export function downloadCSV(filename: string, rows: (string | number)[][]) {
   a.download = filename
   a.click()
   URL.revokeObjectURL(url)
+}
+
+/**
+ * A target's path, as the control that opens its detail screen. Without an id
+ * (an event whose target has been deleted) there is nowhere to go, so it stays
+ * plain text rather than a button that does nothing.
+ */
+export function TargetLink({ path, id, onOpen }: { path: string; id?: number; onOpen: (id: number) => void }) {
+  if (id === undefined) return <code>{path}</code>
+  return (
+    <button className="link-title" aria-label={openTargetName(path)} onClick={() => onOpen(id)}>
+      <code>{path}</code>
+    </button>
+  )
 }

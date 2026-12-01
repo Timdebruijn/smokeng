@@ -346,6 +346,9 @@ export function afterName(label: string | undefined): string {
   return label ? ` · ${label}` : ''
 }
 
+/** What a control that opens a target's detail screen is called: its visible path, plus what it does. */
+export const openTargetName = (path: string) => `Open ${path}`
+
 /** "loss on /Production/web, local · v4": one alert, named for a control that acts on it. */
 export function alertName(a: { rule: string; target: string; agent?: string; family?: string }): string {
   const series = seriesLabel(a.agent, a.family)

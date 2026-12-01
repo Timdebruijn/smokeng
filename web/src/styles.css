@@ -1497,6 +1497,10 @@ html {
   font: inherit;
   font-size: 14px;
   font-weight: 600;
+  /* A path has no spaces to break at, and a button does not wrap otherwise. */
+  max-width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
 }
 
 .link-title:hover {
