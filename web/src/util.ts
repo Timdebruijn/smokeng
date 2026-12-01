@@ -248,7 +248,8 @@ export function screenTitle(screen: ScreenName, detailName?: string | null): str
 /** Which screen is shown; detailId is set on the detail screen only. */
 export type Route = { view: Exclude<ScreenName, 'signin'>; detailId: number | null }
 
-const TABS = ['overview', 'graphs', 'targets', 'alerts', 'agents', 'access'] as const
+/** The screens of the tab bar, in its order. Access is for admins only. */
+export const TABS = ['overview', 'graphs', 'targets', 'alerts', 'agents', 'access'] as const
 
 /** The screen a query string names: ?target=12 is that target's detail screen,
  *  ?view=graphs a tab. Anything else is the overview, so a stale or mistyped
@@ -256,7 +257,7 @@ const TABS = ['overview', 'graphs', 'targets', 'alerts', 'agents', 'access'] as 
 export function parseRoute(search: string): Route {
   const p = new URLSearchParams(search)
   const id = Number(p.get('target'))
-  if (Number.isInteger(id) && id > 0) return { view: 'detail', detailId: id }
+  if (Number.isSafeInteger(id) && id > 0) return { view: 'detail', detailId: id }
   return { view: TABS.find((t) => t === p.get('view')) ?? 'overview', detailId: null }
 }
 
