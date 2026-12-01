@@ -591,32 +591,7 @@ export interface ExtraSeries {
   measured: Uint8Array
 }
 
-/** Series names the API can return, in the order the UI offers them. */
-export const SERIES_NAMES = ['ipdv_send', 'ipdv_receive', 'server_processing'] as const
-export type SeriesName = (typeof SERIES_NAMES)[number]
-
-/** What each extra series is, in the words the graph uses. */
-export const SERIES_LABELS: Record<string, { title: string; help: string }> = {
-  ipdv_send: {
-    title: 'Jitter towards the target',
-    help:
-      'How much later or earlier each packet reached the far end than the one before it. ' +
-      'Measured as a difference between consecutive packets, so the two clocks need not be ' +
-      'synchronised for it to mean something. Negative means a packet caught up with its predecessor.',
-  },
-  ipdv_receive: {
-    title: 'Jitter on the way back',
-    help:
-      'The same measure in the other direction. The two are separate because the paths are: ' +
-      'a round trip cannot say which half of it got worse.',
-  },
-  server_processing: {
-    title: 'Time held by the far end',
-    help:
-      'How long the target held each packet between receiving it and replying. ' +
-      'Separates a slow peer from a slow path.',
-  },
-}
+export { SERIES_LABELS, SERIES_NAMES, seriesFor, type SeriesName } from './series.ts'
 
 /**
  * Why a probe could not be put on the wire (store.SendReason* in Go). An
