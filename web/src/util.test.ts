@@ -38,6 +38,7 @@ import {
   TABS,
   parseRoute,
   routeSearch,
+  isPlainClick,
   screenTitle,
   seriesKey,
   seriesLabel,
@@ -352,6 +353,14 @@ test('screenTitle names every screen, detail after its target', () => {
   assert.equal(screenTitle('signin'), 'Sign in - smokeng')
   assert.equal(screenTitle('detail', 'core/router'), 'core/router - smokeng')
   assert.equal(screenTitle('detail', null), 'Target - smokeng')
+})
+
+test('only a plain primary click on a link is handled by the page', () => {
+  const click = { button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false }
+  assert.equal(isPlainClick(click), true)
+  for (const mod of ['metaKey', 'ctrlKey', 'shiftKey', 'altKey']) assert.equal(isPlainClick({ ...click, [mod]: true }), false, mod)
+  assert.equal(isPlainClick({ ...click, button: 1 }), false)
+  assert.equal(isPlainClick({ ...click, button: 2 }), false)
 })
 
 test('a route survives the trip through the URL, and junk lands on the overview', () => {
