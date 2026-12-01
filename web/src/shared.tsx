@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
-import { csvCell, openTargetName, rangeWords, refreshMs, zoomOut } from './util'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type AnchorHTMLAttributes, type ReactNode, type RefObject } from 'react'
+import { csvCell, isPlainClick, rangeWords, refreshMs, routeSearch, zoomOut, type Route, parseWindow, windowSearch, type Zoom, openTargetName } from './util'
 import { fmtWhen } from './layout'
 import { errorField, type ErrorForm } from './format'
 
@@ -10,6 +10,30 @@ import { errorField, type ErrorForm } from './format'
  * `run` clears the error, does the mutation, reloads, and answers whether the
  * mutation worked.
  */
+/**
+ * A link to a screen. It has the screen's address, so the browser can open it
+ * in a new tab or copy it; a plain click is kept in the page and goes through
+ * `onGo`, which is what a button here used to do. The overview's address is the
+ * bare path: an empty href would mean the current address, query included.
+ */
+export function NavLink({
+  route,
+  onGo,
+  ...rest
+}: { route: Route; onGo: () => void } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'onClick'>) {
+  return (
+    <a
+      {...rest}
+      href={location.pathname + routeSearch(route)}
+      onClick={(e) => {
+        if (!isPlainClick(e)) return
+        e.preventDefault()
+        onGo()
+      }}
+    />
+  )
+}
+
 /**
  * A ref for a header popover, which hangs from the right edge of its button.
  * That is right while the button sits at the right of the bar. Once the bar
@@ -444,13 +468,22 @@ export function Modal({
  * The window is frozen per refresh tick, so every plot on the screen shares one
  * time axis — the precondition for the shared crosshair meaning anything.
  */
-export function useTimeWindow(initialRangeS = 3600) {
-  const [rangeS, setRangeS] = useState(initialRangeS)
+export function useTimeWindow() {
+  // The address holds the window, so a link, a reload and back all show it
+  // again. Read once; after that the state is the source and the address a copy.
+  const [initial] = useState(() => parseWindow(location.search))
+  const [rangeS, setRangeS] = useState(initial.rangeS)
   const [refreshKey, setRefreshKey] = useState(0)
   const [live, setLive] = useState(true)
   // Null means a trailing live window. Free ranges are the mechanism, the
   // presets are only sugar over it.
-  const [zoom, setZoom] = useState<{ from: number; to: number } | null>(null)
+  const [zoom, setZoom] = useState<Zoom | null>(initial.zoom)
+
+  // replaceState, not pushState: choosing a window is not a place to go back to.
+  useEffect(() => {
+    const next = windowSearch(location.search, { rangeS, zoom })
+    if (next !== location.search) history.replaceState(history.state, '', location.pathname + next + location.hash)
+  }, [rangeS, zoom])
 
   useEffect(() => {
     if (!live || zoom) return
