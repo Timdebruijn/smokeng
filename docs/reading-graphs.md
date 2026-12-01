@@ -127,6 +127,13 @@ route is recorded, rather than a wrong one.
 - **zoom out** — twice as much time around the same centre. A window that would reach past
   now becomes a live, trailing one.
 
+The address holds the window and the choices on the graphs view. `range` is the trailing
+window in seconds (left out at 1h), `from` and `to` a fixed window in epoch seconds, `log=0`
+linear latency, `compare=1` compare, and `hide=3,7` the targets unticked in the list. A
+detail view takes `range`, `from` and `to` too. Copying the address shares exactly that
+view, and it survives a reload and a trip to another tab; choosing a window adds no
+history entries. A trailing window is not frozen in the address, only its length.
+
 Logarithmic is the default because latency is multiplicative: the difference between 1 ms
 and 4 ms matters as much as the one between 100 ms and 400 ms, and a linear axis hides the
 first. In linear mode the top 0.5 % is clipped so a single outlier cannot flatten
