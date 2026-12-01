@@ -2043,6 +2043,8 @@ dialog.modal-host::backdrop {
   text-align: center;
   color: var(--muted);
   font-size: 0.8rem;
+  /* Text over the plot, not a layer on it: a drag or a hover goes to the plot. */
+  pointer-events: none;
 }
 
 .series-picker {

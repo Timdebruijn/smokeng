@@ -804,8 +804,12 @@ function AddChildForm({
   const hasPort = PORT_TYPES.includes(effective)
   const typeChoices = SETTINGS.find((s) => s.key === 'probe_type')!.choices!
   // The autofocus brings the Name field into view, not the Create button under it.
+  // A block body, on purpose: scrollIntoView returns a promise in current
+  // Chrome, and an effect that returns it has React call it as its cleanup.
   const formRef = useRef<HTMLFormElement>(null)
-  useEffect(() => formRef.current?.scrollIntoView({ block: 'nearest' }), [])
+  useEffect(() => {
+    formRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [])
   return (
     <form
       ref={formRef}
