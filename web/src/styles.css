@@ -1463,6 +1463,12 @@ html {
   font-weight: 600;
 }
 
+.panel h3 {
+  font-size: 13px;
+  margin: 14px 0 4px;
+  font-weight: 600;
+}
+
 .setting-line,
 .rule-line {
   display: flex;
@@ -1470,6 +1476,10 @@ html {
   gap: 10px;
   padding: 5px 0;
   font-size: 13px;
+}
+
+.rule-line {
+  flex-wrap: wrap;
 }
 
 .setting-line {

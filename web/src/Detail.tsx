@@ -3,8 +3,11 @@ import Plot from './Plot'
 import SeriesPlot from './SeriesPlot'
 import {
   SERIES_NAMES,
+  fetchAlertEvents,
   fetchAlertRules,
   fetchAvailability,
+  fetchFiringAlerts,
+  fetchTargets,
   fetchSeries,
   icmpErrorName,
   probeErrorName,
@@ -14,7 +17,9 @@ import {
   isUnset,
   type AgentInfo,
   type SeriesName,
+  type AlertEvent,
   type AlertRule,
+  type FiringAlert,
   type AvailabilityResponse,
   type SettingValue,
   type Target,
@@ -35,6 +40,9 @@ import {
   rowStatus,
   STATUS_COLOR,
   worstStatus,
+  afterName,
+  alertKey,
+  rulesCovering,
   seriesLabel,
   shownFamilies,
   summarise,
@@ -130,7 +138,6 @@ export default function Detail({
   // commonest probe error, ICMP error and send reason, and how many intervals
   // were flagged as positional loss.
   const [stats, setStats] = useState<Record<string, (ReturnType<typeof summarise> & WindowCodes) | null>>({})
-  const [rules, setRules] = useState<AlertRule[]>([])
 
   const probeType = String(target.settings.probe_type.effective || 'icmp')
   const agentNames = (target.settings.agents.effective || 'local').split(/\s+/).filter(Boolean)
@@ -168,16 +175,6 @@ export default function Detail({
   // The same status, and the same colour, as this target's row on the overview:
   // a row that is yellow there for its flags must not turn green here.
   const status = worstStatus(shownStats.map((s) => rowStatus(s, countedFlags(s.flags, probeType))))
-
-  useEffect(() => {
-    fetchAlertRules()
-      .then(setRules)
-      .catch(() => setRules([]))
-  }, [])
-
-  // A rule on an ancestor covers this target too, which is the whole point of
-  // hanging them on the tree — so show those as well, and say where from.
-  const covering = rules.filter((r) => r.target_id === target.id)
 
   return (
     <section className="detail">
@@ -373,30 +370,7 @@ export default function Detail({
         </div>
 
         <div className="detail-side">
-          <div className="card panel">
-            <h2>Alert rules on this target</h2>
-            {covering.length === 0 ? (
-              <p className="hint small">
-                None set here. Rules on an ancestor still cover this target — see{' '}
-                <strong>Alerts</strong>.
-              </p>
-            ) : (
-              covering.map((r) => (
-                <div key={r.id} className="rule-line">
-                  <StatusDot
-                    background={r.enabled ? 'var(--good)' : 'var(--dim)'}
-                    label={r.enabled ? 'enabled' : 'disabled'}
-                  />
-                  <span className="rule-name">{r.name}</span>
-                  {/* The server's own phrasing, not a unit guessed here: a
-                      bimodality coefficient has no unit and a shape rule in auto
-                      mode is a z-score, both of which read as nonsense with "ms"
-                      stuck on the end. */}
-                  <span className="hint small">{r.describes}</span>
-                </div>
-              ))
-            )}
-          </div>
+          <AlertsPanel target={target} refreshKey={refreshKey} />
 
           <div className="card panel">
             <h2>Measured by</h2>
@@ -415,6 +389,145 @@ export default function Detail({
         </div>
       </div>
     </section>
+  )
+}
+
+// How many of the newest events to ask the server for. The history has no
+// filter by target, so this target's share is cut out of the newest
+// EVENTS_ASKED events of all targets (the server's own cap is 1000).
+const EVENTS_ASKED = 1000
+const EVENTS_SHOWN = 10
+
+// The Alerts screen's unit rule: a shape figure has none, and the firing list
+// does not carry the mode, so a z-score is not given "ms" either.
+const metricUnit = (metric: string) => (metric === 'bimodality' || metric === 'shape' ? '' : 'ms')
+
+/**
+ * Which alert rules cover this target, where they come from, whether each is
+ * firing for it now, and what it did lately. Read-only: acting on an alert is
+ * the Alerts screen's job. It follows the screen's refresh, which pauses with
+ * the live toggle.
+ */
+function AlertsPanel({ target, refreshKey }: { target: Target; refreshKey: number }) {
+  const [data, setData] = useState<{
+    nodes: Target[]
+    rules: AlertRule[]
+    firing: FiringAlert[]
+    events: AlertEvent[]
+  } | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([fetchTargets(), fetchAlertRules(), fetchFiringAlerts(), fetchAlertEvents(EVENTS_ASKED)])
+      .then(([nodes, rules, f, events]) => {
+        if (cancelled) return
+        setData({ nodes, rules, firing: f.alerts ?? [], events })
+        setFailed(false)
+      })
+      .catch(() => !cancelled && setFailed(true))
+    return () => {
+      cancelled = true
+    }
+  }, [target.id, refreshKey])
+
+  if (!data) {
+    return (
+      <div className="card panel" aria-busy={!failed}>
+        <h2>Alerts on this target</h2>
+        {failed ? <ErrorText>Could not load the alerts.</ErrorText> : <p className="hint small">Loading…</p>}
+      </div>
+    )
+  }
+
+  const covering = rulesCovering(target.id, data.nodes, data.rules)
+  const fromPath = data.nodes.find((n) => n.id === covering.from)?.path ?? ''
+  const origin = covering.from === target.id ? 'set here' : `from ${fromPath}`
+  const history = data.events.filter((e) => e.target === target.path).slice(0, EVENTS_SHOWN)
+
+  return (
+    <div className="card panel">
+      <h2>Alerts on this target</h2>
+      {failed && <ErrorText>Could not refresh; this is the last state loaded.</ErrorText>}
+      {covering.rules.length === 0 ? (
+        <p className="hint small">
+          No alert rule applies to this target.
+          {covering.hidden && ' A rule on a node outside your access might.'}
+        </p>
+      ) : (
+        <>
+          <p className="hint small">
+            {covering.from === target.id
+              ? 'Set on this target, so rules further up do not apply to it.'
+              : `This target has no rules of its own, so it uses the ones ${origin}.`}
+          </p>
+          <ul className="plain-list" role="list">
+            {covering.rules.map((r) => {
+              const firing = data.firing.filter((a) => a.rule_id === r.id && a.target_id === target.id)
+              return (
+                <li key={r.id} className="rule-line">
+                  <div>
+                    <span className="rule-name">{r.name}</span>
+                    <span className="hint small">
+                      {' · '}
+                      {r.describes} · {origin}
+                      {!r.enabled && ' · disabled, so it never fires'}
+                    </span>
+                    {firing.length === 0 ? (
+                      <div className="dot-label">
+                        <span className="dot" style={{ background: r.enabled ? 'var(--good)' : 'var(--dim)' }} aria-hidden="true" />
+                        {r.enabled ? 'not firing' : 'not evaluated'}
+                      </div>
+                    ) : (
+                      firing.map((a) => {
+                        const muted = a.acked || a.silenced
+                        return (
+                          <div key={alertKey(a)} className="dot-label">
+                            <span className="dot" style={{ background: muted ? 'var(--dim)' : 'var(--bad)' }} aria-hidden="true" />
+                            <span>
+                              {a.silenced ? 'silenced' : a.acked ? 'acknowledged' : 'firing'}
+                              {afterName(seriesLabel(a.agent, a.family))}: {a.metric} is{' '}
+                              {a.metric === 'loss' ? fmtLoss(a.value) : `${a.value.toFixed(2)}${metricUnit(a.metric)}`}
+                              {a.since ? `, since ${new Date(a.since * 1000).toLocaleString()}` : ''}
+                              {a.silenced && a.silenced_until
+                                ? `, silenced until ${new Date(a.silenced_until * 1000).toLocaleString()}`
+                                : ''}
+                            </span>
+                          </div>
+                        )
+                      })
+                    )}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </>
+      )}
+      <h3>Recent history</h3>
+      {history.length === 0 ? (
+        <p className="hint small">
+          Nothing fired or cleared for this target among the last {EVENTS_ASKED} events of all targets. Older
+          ones may exist; the Alerts screen has the full list.
+        </p>
+      ) : (
+        <ul className="plain-list" role="list">
+          {history.map((e) => (
+            <li key={e.id} className="rule-line">
+              <span className="dot-label">
+                <span className="dot" style={{ background: e.firing ? 'var(--bad)' : 'var(--good)' }} aria-hidden="true" />
+                {e.firing ? 'fired' : 'cleared'}
+              </span>
+              <span>
+                <strong>{e.rule}</strong>
+                <span className="hint small">{afterName(e.family)}</span>
+              </span>
+              <span className="mono">{new Date(e.ts * 1000).toLocaleString()}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }
 

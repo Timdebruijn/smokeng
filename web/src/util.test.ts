@@ -11,6 +11,7 @@ import {
   alertKey,
   alertName,
   RANGES,
+  rulesCovering,
   relativeTime,
   rangeWords,
   countedFlags,
@@ -616,4 +617,28 @@ test('namedFlags drops a bare flag only where its code is named', () => {
   assert.deepEqual(namedFlags(flags, true, false).map((f) => f.label), ['not sent', 'cut short'])
   assert.deepEqual(namedFlags(flags, false, true).map((f) => f.label), ['cut short', 'ICMP errors'])
   assert.deepEqual(namedFlags(flags, false, false), flags)
+})
+
+// Mirrors alert/manager_test.go TestChildRulesReplaceInherited: a node that
+// defines rules defines the whole set, and a disabled rule counts as defined.
+test('rulesCovering: the nearest node with any rule replaces the inherited ones', () => {
+  const nodes = [
+    { id: 1, parent_id: null },
+    { id: 2, parent_id: 1 },
+    { id: 3, parent_id: 2 },
+  ]
+  const group = { id: 10, target_id: 1, enabled: true }
+  const leaf = { id: 11, target_id: 3, enabled: true }
+  assert.deepEqual(rulesCovering(3, nodes, [group, leaf]), { from: 3, rules: [leaf], hidden: false })
+  assert.deepEqual(rulesCovering(3, nodes, [group]), { from: 1, rules: [group], hidden: false })
+  assert.deepEqual(rulesCovering(2, nodes, [group, leaf]), { from: 1, rules: [group], hidden: false })
+  const off = { id: 12, target_id: 3, enabled: false }
+  assert.deepEqual(rulesCovering(3, nodes, [group, off]), { from: 3, rules: [off], hidden: false })
+  assert.deepEqual(rulesCovering(3, nodes, []), { from: null, rules: [], hidden: false })
+})
+
+test('rulesCovering: a walk that leaves the readable tree says it could not tell', () => {
+  const nodes = [{ id: 3, parent_id: 2 }]
+  assert.deepEqual(rulesCovering(3, nodes, []), { from: null, rules: [], hidden: true })
+  assert.deepEqual(rulesCovering(3, nodes, [{ target_id: 3 }]).hidden, false)
 })
