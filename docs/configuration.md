@@ -75,7 +75,8 @@ host = "10.0.0.1"
 address_family = "v4"
 ```
 
-A node can be moved to another group: pick it under **Group** on the Targets screen, or send
+A node can be moved to another group: choose the group under **Group** on the Targets screen and press **Move** (choosing alone
+moves nothing), or send
 `parent_id` in a `PATCH` ([API](api.md)). It keeps its id, so its measurements, alert state,
 silences and grants stay with it. What changes is what it inherits: the settings, alert rules and
 access of the groups above it are now those of the new place. The move is refused if it would put

@@ -470,6 +470,16 @@ main:focus {
   max-width: 100%;
 }
 
+.field .move {
+  display: flex;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.field .move select {
+  flex: 1 1 auto;
+}
+
 .field.checkbox {
   grid-template-columns: auto 1fr;
   min-height: 24px;

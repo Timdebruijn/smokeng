@@ -351,6 +351,25 @@ function TargetDetail({ target, targets, agents, busy, isAdmin, onPatch, onDelet
   const addGroup = useRef<HTMLButtonElement>(null)
   const wasAdding = useRef<'target' | 'group' | null>(null)
   const moveHint = useId()
+  const moveSelect = useId()
+  // A move changes which alert rules and grants cover the node, so it is a button
+  // and not the select's change event: stepping through a closed select with the
+  // arrow keys would otherwise move the node through every group on the way.
+  // After a refused move the select keeps the choice, so the user sees what was
+  // tried next to the error and can fix it (or pick again) without starting over.
+  const [dest, setDest] = useState(target.parent_id)
+  useEffect(() => setDest(target.parent_id), [target.id, target.parent_id])
+  const destNode = targets.find((t) => t.id === dest)
+  // The button is disabled again once the move is done, which would leave the
+  // focus on the page. Put it on the select, which stays enabled and in place.
+  const select = useRef<HTMLSelectElement>(null)
+  const [moved, setMoved] = useState(false)
+  useEffect(() => {
+    if (moved && !busy) {
+      setMoved(false)
+      select.current?.focus()
+    }
+  }, [moved, busy])
   useEffect(() => {
     if (wasAdding.current && !adding) (wasAdding.current === 'group' ? addGroup : addTarget).current?.focus()
     wasAdding.current = adding
@@ -370,26 +389,37 @@ function TargetDetail({ target, targets, agents, busy, isAdmin, onPatch, onDelet
         )}
         {!isRoot && (
           <>
-            <label className="field">
-              <span>Group</span>
-              {/* Controlled by the stored parent: a refused move leaves it unchanged, so
-                  the select falls back by itself. Moving saves at once, like the fields. */}
-              <select
-                value={target.parent_id ?? ''}
-                disabled={busy}
-                aria-describedby={moveHint}
-                onChange={(e) => {
-                  const dest = targets.find((t) => t.id === Number(e.target.value))
-                  if (dest) void onPatch({ parent_id: dest.id }, `Moved ${target.name} to ${dest.path}`)
-                }}
-              >
-                {moveTargets(targets, target).map(({ target: t }) => (
-                  <option key={t.id} value={t.id}>
-                    {t.path}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="field">
+              <label htmlFor={moveSelect}>Group</label>
+              <div className="move">
+                <select
+                  id={moveSelect}
+                  ref={select}
+                  value={dest ?? ''}
+                  disabled={busy}
+                  aria-describedby={moveHint}
+                  onChange={(e) => setDest(Number(e.target.value))}
+                >
+                  {moveTargets(targets, target).map(({ target: t }) => (
+                    <option key={t.id} value={t.id}>
+                      {t.path}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  disabled={busy || !destNode || dest === target.parent_id}
+                  aria-label={destNode ? `Move ${target.name} to ${destNode.path}` : 'Move'}
+                  onClick={() => {
+                    if (destNode)
+                      void onPatch({ parent_id: destNode.id }, `Moved ${target.name} to ${destNode.path}`).then(
+                        (ok) => ok && setMoved(true),
+                      )
+                  }}
+                >
+                  Move
+                </button>
+              </div>
+            </div>
             <p className="hint" id={moveHint}>
               Moving changes what this {target.is_group ? 'group' : 'target'} inherits from the groups above it: settings,
               alert rules and access. Its measurements move with it.
