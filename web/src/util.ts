@@ -715,5 +715,5 @@ export function targetMatches(t: Target, q: string): boolean {
 
 /** The palette row's second line: the path as well when a title replaced it as the label. */
 export function targetHint(t: Target): string {
-  return t.title ? `${t.path} · ${t.host ?? ''}` : (t.host ?? '')
+  return t.title != null ? `${t.path} · ${t.host ?? ''}` : (t.host ?? '')
 }
