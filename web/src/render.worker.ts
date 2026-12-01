@@ -11,7 +11,7 @@
  * so text, line weights and the blur keep their intended size on any display.
  */
 import { fmtUs } from './format'
-import { AXIS_W, AXIS_H, RAIL_H, RAIL_GAP, axisLabel, fmtSigned, inferSpan } from './layout'
+import { AXIS_W, AXIS_H, RAIL_H, RAIL_GAP, axisLabel, fmtSigned, inferSpan, lossColour } from './layout'
 
 interface SeriesMsg {
   ts: Float64Array
@@ -88,20 +88,6 @@ function gaussianKernel(sigma: number) {
   for (let i = 0; i < k.length; i++) k[i] /= sum
   kernelCache = { sigma, radius, k }
   return kernelCache
-}
-
-// Sequential viridis stops for the loss rail (perceptually uniform).
-const VIRIDIS: [number, number, number][] = [
-  [68, 1, 84], [72, 40, 120], [62, 74, 137], [49, 104, 142], [38, 130, 142],
-  [31, 158, 137], [53, 183, 121], [109, 205, 89], [180, 222, 44], [253, 231, 37],
-]
-function viridis(t: number): [number, number, number] {
-  const x = Math.min(Math.max(t, 0), 1) * (VIRIDIS.length - 1)
-  const i = Math.min(Math.floor(x), VIRIDIS.length - 2)
-  const f = x - i
-  const [r1, g1, b1] = VIRIDIS[i]
-  const [r2, g2, b2] = VIRIDIS[i + 1]
-  return [r1 + f * (r2 - r1), g1 + f * (g2 - g1), b1 + f * (b2 - b1)]
 }
 
 function quantile(sorted: Uint32Array | Int32Array, q: number): number {
@@ -299,7 +285,46 @@ function render(cv: OffscreenCanvas, d: SeriesMsg, view: ViewMsg) {
     ctx.fillText(label, Math.min(Math.max(x, axisW + 18 * dpr), w - 18 * dpr), h - axisH + 4 * dpr)
   }
 
+  // median line, breaking at gaps — and, on the linear scale, wherever the
+  // median itself sits above the clip: `Math.min(yFrac(v), 1)` used to pin
+  // that segment to the axis edge too, drawing a real excursion as a flat
+  // run along the top exactly like the density above did. Treat it as a gap
+  // instead of a value at ymax.
+  const line = new Path2D()
+  let pen = false
+  for (let x = 0; x < plotW; x++) {
+    if (Number.isNaN(median[x]) || clipped(median[x])) {
+      pen = false
+      continue
+    }
+    const y = (plotH - 1) * (1 - Math.min(yFrac(median[x]), 1))
+    if (pen) line.lineTo(axisW + x + 0.5, y)
+    else line.moveTo(axisW + x + 0.5, y)
+    pen = true
+  }
+  // An edge of one CSS pixel on each side, cut out of what is drawn so far, so
+  // the card shows through. The line is the smoke's own blue and runs where
+  // the smoke is densest: against full smoke it is 1.2:1 in either theme, and
+  // no single colour is 3:1 against both the smoke and the card. Against the
+  // card it is, so the edge is what keeps the line apart from the smoke.
+  ctx.save()
+  ctx.globalCompositeOperation = 'destination-out'
+  // Opaque: destination-out removes as much as the stroke's alpha, and the
+  // stroke style left over from the grid is almost clear.
+  ctx.strokeStyle = '#000'
+  ctx.lineJoin = 'round'
+  ctx.lineWidth = 3.25 * dpr
+  ctx.stroke(line)
+  ctx.restore()
+  // Round joins on the line as on its edge: a mitred tip at a sharp turn
+  // reaches further than the round edge around it and would stand in the smoke.
+  ctx.lineJoin = 'round'
+  ctx.strokeStyle = medianColor
+  ctx.lineWidth = 1.25 * dpr
+  ctx.stroke(line)
+
   // Where samples fell outside the drawn range, mark the edge they left by.
+  // After the median, whose edge would otherwise cut into a mark it runs close to.
   // Excluding them from the density (see `clipped`) is right, but excluding
   // them *silently* means an excursion large enough to leave the plot entirely
   // renders as no data at all. A mark is not a value: it says "there is more
@@ -314,27 +339,6 @@ function render(cv: OffscreenCanvas, d: SeriesMsg, view: ViewMsg) {
     }
   }
 
-  // median line, breaking at gaps — and, on the linear scale, wherever the
-  // median itself sits above the clip: `Math.min(yFrac(v), 1)` used to pin
-  // that segment to the axis edge too, drawing a real excursion as a flat
-  // run along the top exactly like the density above did. Treat it as a gap
-  // instead of a value at ymax.
-  ctx.strokeStyle = medianColor
-  ctx.lineWidth = 1.25 * dpr
-  ctx.beginPath()
-  let pen = false
-  for (let x = 0; x < plotW; x++) {
-    if (Number.isNaN(median[x]) || clipped(median[x])) {
-      pen = false
-      continue
-    }
-    const y = (plotH - 1) * (1 - Math.min(yFrac(median[x]), 1))
-    if (pen) ctx.lineTo(axisW + x + 0.5, y)
-    else ctx.moveTo(axisW + x + 0.5, y)
-    pen = true
-  }
-  ctx.stroke()
-
   // loss rail: 0% stays background, so the rail is silent when all is well.
   // Skipped entirely when the caller asked for no rail — with railH and railGap
   // both zero the coloured bars were a no-op, but the axis label was not, so
@@ -344,7 +348,7 @@ function render(cv: OffscreenCanvas, d: SeriesMsg, view: ViewMsg) {
   for (let x = 0; showRail && x < plotW; x++) {
     const l = loss[x]
     if (Number.isNaN(l) || l <= 0) continue
-    const [r, g, b] = viridis(l)
+    const [r, g, b] = lossColour(l, dark)
     ctx.fillStyle = `rgb(${r | 0},${g | 0},${b | 0})`
     ctx.fillRect(axisW + x, railY, 1, railH)
   }
