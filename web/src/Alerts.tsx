@@ -59,14 +59,22 @@ export default function Alerts({ isAdmin }: { isAdmin: boolean }) {
   const [targets, setTargets] = useState<Target[]>([])
   const [silences, setSilences] = useState<Silence[]>([])
   const [baselines, setBaselines] = useState<AlertBaseline[]>([])
-  const [adding, setAdding] = useState(false)
-  // The form replaces the button that opened it; give focus back when it closes.
+  // One form at a time, for a new rule or for the rule with this id.
+  const [form, setForm] = useState<'add' | number | null>(null)
+  const editing = typeof form === 'number' ? rules.find((r) => r.id === form) : undefined
+  // The form is not a row, so a closed form hands focus back to the button that
+  // opened it: Add rule, or the Edit button of that row. Switching straight from
+  // one form to another leaves focus to the new form's first field.
   const addButton = useRef<HTMLButtonElement>(null)
-  const wasAdding = useRef(false)
+  const editButtons = useRef(new Map<number, HTMLButtonElement>())
+  const wasForm = useRef<'add' | number | null>(null)
   useEffect(() => {
-    if (wasAdding.current && !adding) addButton.current?.focus()
-    wasAdding.current = adding
-  }, [adding])
+    const was = wasForm.current
+    if (was !== null && form === null) {
+      ;(was === 'add' ? addButton.current : editButtons.current.get(was))?.focus()
+    }
+    wasForm.current = form
+  }, [form])
 
   const load = useCallback(async () => {
     const [r, f, t, s, b] = await Promise.all([
@@ -301,6 +309,17 @@ export default function Alerts({ isAdmin }: { isAdmin: boolean }) {
                   {isAdmin && (
                     <td>
                       <button
+                        ref={(el) => {
+                          if (el) editButtons.current.set(r.id, el)
+                          else editButtons.current.delete(r.id)
+                        }}
+                        className="pill"
+                        aria-label={`Edit rule ${r.name}`}
+                        onClick={() => setForm(r.id)}
+                      >
+                        Edit
+                      </button>
+                      <button
                         className="pill"
                         aria-label={`${r.enabled ? 'Disable' : 'Enable'} ${r.name}`}
                         onClick={() => void run(() => updateAlertRule(r.id, { enabled: !r.enabled }), `Rule ${r.name} ${r.enabled ? 'disabled' : 'enabled'}`)}
@@ -345,19 +364,24 @@ export default function Alerts({ isAdmin }: { isAdmin: boolean }) {
         )}
 
         {isAdmin &&
-          (adding ? (
+          (form !== null && (form === 'add' || editing) ? (
             <RuleForm
+              key={form}
               targets={targets}
-              onCancel={() => setAdding(false)}
+              rule={editing}
+              onCancel={() => setForm(null)}
               onSubmit={async (body) => {
-                const err = await attempt(() => createAlertRule(body), `Rule ${body.name} created`)
-                if (!err) setAdding(false)
+                const err = await attempt(
+                  () => (editing ? updateAlertRule(editing.id, body) : createAlertRule(body)),
+                  `Rule ${body.name} ${editing ? 'saved' : 'created'}`,
+                )
+                if (!err) setForm(null)
                 return err
               }}
             />
           ) : (
             <div className="pill-row">
-              <button ref={addButton} className="pill accent" onClick={() => setAdding(true)}>
+              <button ref={addButton} className="pill accent" onClick={() => setForm('add')}>
                 Add rule…
               </button>
             </div>
@@ -809,25 +833,28 @@ function AlertHistory() {
 
 function RuleForm({
   targets,
+  rule,
   onSubmit,
   onCancel,
 }: {
   targets: Target[]
+  /** The rule being edited; absent when adding one. */
+  rule?: AlertRule
   onSubmit: (body: Partial<AlertRule>) => Promise<string | null>
   onCancel: () => void
 }) {
   const id = useId()
   const { error, setError, errorProps, describedBy, onChange, field } = useFormError('rule')
-  const [name, setName] = useState('')
-  const [targetId, setTargetId] = useState<number>(targets[0]?.id ?? 1)
-  const [metric, setMetric] = useState<AlertRule['metric']>('loss')
-  const [op, setOp] = useState<AlertRule['op']>('>')
-  const [threshold, setThreshold] = useState('20')
-  const [forIntervals, setForIntervals] = useState('3')
-  const [clearIntervals, setClearIntervals] = useState('3')
-  const [mode, setMode] = useState<'auto' | 'tunable'>('auto')
-  const [baseline, setBaseline] = useState<'rolling' | 'golden'>('rolling')
-  const [severity, setSeverity] = useState<AlertRule['severity']>('warning')
+  const [name, setName] = useState(rule?.name ?? '')
+  const [targetId, setTargetId] = useState<number>(rule?.target_id ?? targets[0]?.id ?? 1)
+  const [metric, setMetric] = useState<AlertRule['metric']>(rule?.metric ?? 'loss')
+  const [op, setOp] = useState<AlertRule['op']>(rule?.op ?? '>')
+  const [threshold, setThreshold] = useState(String(rule?.threshold ?? 20))
+  const [forIntervals, setForIntervals] = useState(String(rule?.for_intervals ?? 3))
+  const [clearIntervals, setClearIntervals] = useState(String(rule?.clear_intervals ?? 3))
+  const [mode, setMode] = useState<'auto' | 'tunable'>(rule?.mode === 'tunable' ? 'tunable' : 'auto')
+  const [baseline, setBaseline] = useState<'rolling' | 'golden'>(rule?.baseline === 'golden' ? 'golden' : 'rolling')
+  const [severity, setSeverity] = useState<AlertRule['severity']>(rule?.severity ?? 'warning')
   const shape = isShapeMetric(metric)
   const unit = metric === 'bimodality' ? '' : metric === 'loss' ? '%' : 'ms'
 
@@ -844,10 +871,11 @@ function RuleForm({
         const auto = shape && mode === 'auto'
         void onSubmit({
           name,
-          target_id: targetId,
-          metric,
+          // Where a rule applies, what it measures and what it is compared
+          // against stay as they are on an edit: see the hint below.
+          ...(!rule && { target_id: targetId, metric }),
           op: shape ? '>' : op,
-          ...(shape && { mode, baseline: metric === 'shape' ? baseline : '' }),
+          ...(shape && { mode, ...(!rule && { baseline: metric === 'shape' ? baseline : '' }) }),
           threshold: auto ? (metric === 'bimodality' ? 0.6 : 4) : Number(threshold),
           for_intervals: Number(forIntervals),
           clear_intervals: Number(clearIntervals),
@@ -855,13 +883,14 @@ function RuleForm({
         }).then(setError)
       }}
     >
+      {rule && <p className="form-title">Editing rule {rule.name}</p>}
       <label className="field">
         <span>Name <span className="note">(required)</span></span>
         <input value={name} autoFocus onChange={(e) => setName(e.target.value)} required {...field('name')} />
       </label>
       <label className="field">
         <span>Applies to</span>
-        <select value={targetId} onChange={(e) => setTargetId(Number(e.target.value))}>
+        <select value={targetId} disabled={!!rule} onChange={(e) => setTargetId(Number(e.target.value))}>
           <TargetOptions targets={targets} />
         </select>
       </label>
@@ -870,7 +899,7 @@ function RuleForm({
           When {(!shape || mode === 'tunable') && <span className="note">(required)</span>}
         </span>
         <span className="inline">
-          <select aria-label="Metric" value={metric} onChange={(e) => setMetric(e.target.value as AlertRule['metric'])}>
+          <select aria-label="Metric" value={metric} disabled={!!rule} onChange={(e) => setMetric(e.target.value as AlertRule['metric'])}>
             {METRICS.map((m) => (
               <option key={m.value} value={m.value}>
                 {m.label}
@@ -935,6 +964,7 @@ function RuleForm({
           <span className="inline">
             <select
               value={baseline}
+              disabled={!!rule}
               onChange={(e) => setBaseline(e.target.value as 'rolling' | 'golden')}
             >
               <option value="rolling">its own recent history (rolling)</option>
@@ -942,6 +972,13 @@ function RuleForm({
             </select>
           </span>
         </label>
+      )}
+      {rule && (
+        <p className="hint small">
+          The node, the metric and what a shape rule is compared against cannot be changed here:
+          a captured reference and a firing alert belong to them. To change one, delete the rule
+          and add a new one.
+        </p>
       )}
       {shape && (
         <p className="hint small">
@@ -990,7 +1027,7 @@ function RuleForm({
       {error && <ErrorText {...errorProps}>{error}</ErrorText>}
       <div className="pill-row">
         <button className="pill accent" type="submit" aria-describedby={describedBy}>
-          Create
+          {rule ? 'Save' : 'Create'}
         </button>
         <button className="pill" type="button" onClick={onCancel}>
           Cancel

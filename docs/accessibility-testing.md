@@ -60,10 +60,12 @@ heard through a screen reader, so a miss there is a finding and not a mistake in
    start of the screen; the dialog keeps the focus inside, returns it when closed, and keeps
    its buttons in reach at 400% zoom.
 5. **Set up alerting.** On Alerts, add a rule with a threshold that cannot be right (a loss
-   of 150%), then a valid one. Schedule a silence and cancel it. If something is firing,
-   acknowledge it.
+   of 150%), then a valid one. Edit that rule, save it, and edit it again and cancel. Schedule
+   a silence and cancel it. If something is firing, acknowledge it.
    *Expect:* the browser stops the wrong value at its field; the buttons in a row say which
-   rule or alert they act on; what you created, silenced, cancelled or acknowledged is
+   rule or alert they act on (Edit, Disable, Delete); the edit form says which rule it edits
+   and the focus goes back to that row's Edit button after Save and after Cancel; what you
+   created, saved, silenced, cancelled or acknowledged is
    announced; a silence set from a firing row leaves the focus at the start of the screen; a
    new firing alert is announced without moving the focus; a rule's state is given in words,
    not only as a coloured dot.
