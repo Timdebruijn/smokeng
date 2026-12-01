@@ -263,8 +263,8 @@ then badges. Two badges do not count: `positional loss`, which says something ab
 not about the measurement, and `userspace TX` / `userspace RX` on a `tcp`, `http(s)` or `irtt`
 target, where they are on every interval that got a reply. The plot's dot describes the window the
 plot shows, from 15 minutes to 30 days or a zoom; the overview counts over its last hour, so the
-two can differ for the same target. While a plot is loading, and when its load failed, there is no
-dot. A target assigned to an agent that is not enrolled has the no data dot. The overview's
+two can differ for the same target. Until a plot has loaded once, and when its load failed, there
+is no dot. A target assigned to an agent that is not enrolled has the no data dot. The overview's
 "Flagged" figure counts series by the same rule.
 
 A flagged row on the overview says by what under its host: each badge that counts, in how

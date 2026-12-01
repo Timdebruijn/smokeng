@@ -258,9 +258,11 @@ export default function Plot({
   const [rowCount, setRowCount] = useState(0)
   const [hasRows, setHasRows] = useState(false)
   const [summary, setSummary] = useState('')
-  // The state of the window shown, as on the overview row. Null until the read
-  // of this window has come back, and again after a failed one: there is
-  // nothing measured to claim then, so the mark stays blank, never "clean".
+  // The state of the window shown, as on the overview row. Null until the
+  // first read has come back, and again after a failed one: there is nothing
+  // measured to claim then, so the mark stays blank, never "clean". A refresh
+  // keeps the last state until the new rows are in, as the plot keeps its
+  // drawing: blanking it on every live tick would make the mark blink.
   const [status, setStatus] = useState<RowStatus | null>(null)
   // Set only when the measurements fetch itself failed — not when it
   // succeeded with zero rows, which is a legitimate (and different) thing to
@@ -417,7 +419,6 @@ export default function Plot({
     const cssW = stackRef.current?.clientWidth || width
     const columns = Math.round(cssW * dpr) - Math.round(AXIS_W * dpr)
     if (cssW === 0 || columns <= 0) return
-    setStatus(null)
     fetchSeries(target.id, agentId, from, to, columns, family)
       .then((series) => {
         if (cancelled || !workerRef.current) return
