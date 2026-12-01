@@ -1,6 +1,6 @@
 # Accessibility statement for smokeng
 
-This statement covers the web interface that the smokeng binary serves. It follows the structure of the [W3C accessibility statement](https://www.w3.org/WAI/planning/statements/) and describes the main branch as it stands after v0.34.3; each release sets it to its version.
+This statement covers the web interface that the smokeng binary serves. It follows the structure of the [W3C accessibility statement](https://www.w3.org/WAI/planning/statements/) and describes smokeng v0.35.0.
 
 ## Conformance status
 
@@ -14,7 +14,7 @@ In November 2026 the interface was audited against all 55 level A and AA criteri
 
 On 25 November 2026 the interface was audited again in the same way. That audit counted 16 of the 55 criteria as not met, most of them in one or two places. What it found that needs no visible change was fixed in v0.30.0 and measured again: that was everything it had listed under seven of the 16, and part of an eighth. Reading the code against this statement afterwards turned up more of the same kind under two of those seven, focus and announcements; that was fixed too, together with two of the visible findings (the contrast of the count on the bell, and revoking a token without confirmation).
 
-On 1 December 2026 the interface, then v0.34.3, was audited a third time in the same way, now also at 320 px, and on an instance that showed what the earlier ones could not: alerts firing on real loss, probes that fail with a reason, a webhook whose deliveries fail and an agent that has never reported. It covered everything added since v0.30.0, most of which had until then been reviewed in the source only. It counted 17 of the 55 criteria as not met: eight through limitations this statement already listed, eight through things that need no visible change, and one, the size of two checkboxes, that does. The eight that need no visible change were fixed and measured again, together with the browser's back button, which is not a criterion but left the application for everyone.
+On 1 December 2026 the interface, then v0.34.3, was audited a third time in the same way, now also at 320 px, and on an instance that showed what the earlier ones could not: alerts firing on real loss, probes that fail with a reason, a webhook whose deliveries fail and an agent that has never reported. It covered everything added since v0.30.0, most of which had until then been reviewed in the source only. It counted 17 of the 55 criteria as not met: eight through limitations this statement already listed, eight through things that need no visible change, and one, the size of two checkboxes, that does. The eight that need no visible change were fixed in v0.35.0 and measured again, together with the browser's back button, which is not a criterion but left the application for everyone.
 
 What is left, from all of this, is listed under [Known limitations](#known-limitations).
 
@@ -77,7 +77,7 @@ If something in smokeng does not work for you, open an issue at <https://github.
 
 ## Date
 
-This statement was written on 25 November 2026 for v0.30.0, reviewed on 26 November 2026 for v0.31.0, on 27 November 2026 for v0.32.0, v0.33.0 and v0.34.0, and on 1 December 2026 after the third audit. It is reviewed with every release that changes the interface.
+This statement was written on 25 November 2026 for v0.30.0, reviewed on 26 November 2026 for v0.31.0, on 27 November 2026 for v0.32.0, v0.33.0 and v0.34.0, and on 1 December 2026 for v0.35.0, after the third audit. It is reviewed with every release that changes the interface.
 
 What v0.31.0 to v0.34.0 added had mostly been reviewed in the source when it was released: settings edited in place, a probe type in the add form and an irtt key block on Targets; the Overview and Graphs grouped by target group; the text that says by what a series is flagged, why a probe failed and that an agent has gone quiet; the warning when webhook deliveries fail; and the header in two rows on a phone. The audit of 1 December 2026 checked all of it in a browser, with the keyboard and in the accessibility tree. No screen reader was tried on it.
 
