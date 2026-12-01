@@ -224,11 +224,12 @@ Six types, all built:
 | `http` / `https` | Request to response headers | Service latency including TLS, for the thing users actually wait on |
 | `irtt` | A UDP session against `irtt server` | Ordinary UDP: not control-plane rate-limited like ICMP, and never answered by a middlebox |
 
-**IRTT's one-way delays are not stored.** The type was admitted partly because it can say
-*which* direction is slow, and that capability is deliberately left on the floor: a
-measurement here is one distribution per interval, and a second and third distribution per
-row would change what a measurement *is* rather than add to it. Storing it properly means
-revisiting §6, not widening a column.
+**IRTT's absolute one-way delays are not stored; what holds without synchronised clocks is.**
+The type was admitted partly because it can say *which* direction is slow. Beside the round
+trip smokeng keeps the inter-packet delay variation of each direction and the time the far end
+held each packet, as extra series in a table of their own (`measurement_series`), so a
+measurement's row is still one distribution. Absolute one-way delay is left out: it subtracts
+one host's wall clock from another's, and is wrong by however far the two have drifted.
 
 **IRTT is also the one type that is not N independent probes.** It is a session: the far
 end paces the train and reports every packet, so the engine calls it once per interval

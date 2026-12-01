@@ -241,7 +241,7 @@ ones draw is set by `graph_series`; see [Configuration](configuration.md).
 The jitter plots are the difference between consecutive packets, so the sign is kept: a
 packet that caught up with its predecessor is below zero. The two ends' clocks need not agree.
 A series the far end returned no timestamps for reads as "not measured", not as zero. ICMP,
-DNS, HTTP and TCP targets have no such plots.
+DNS, HTTP and TCP targets have no jitter plots.
 
 ## Phase plots for http and https
 
