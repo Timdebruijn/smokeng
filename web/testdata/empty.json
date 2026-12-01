@@ -12,6 +12,9 @@
  "series": {
   "ipdv_receive": [],
   "ipdv_send": [],
+  "phase_connect": [],
+  "phase_tls": [],
+  "phase_wait": [],
   "server_processing": []
  },
  "batches": 1

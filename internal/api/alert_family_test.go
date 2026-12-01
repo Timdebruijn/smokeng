@@ -101,13 +101,19 @@ func TestAlertsAndEventsNameTheirFamilyAndAckTakesOne(t *testing.T) {
 	}
 
 	var events struct {
-		Events []struct{ Family string } `json:"events"`
+		Events []struct {
+			Family   string
+			TargetID int64 `json:"target_id"`
+		} `json:"events"`
 	}
 	_, body := call(t, h, "GET", "/api/v1/alert-events", nil)
 	decode(t, body, &events)
 	fams := map[string]int{}
 	for _, e := range events.Events {
 		fams[e.Family]++
+		if e.TargetID != leaf {
+			t.Errorf("event target_id = %d, want %d", e.TargetID, leaf)
+		}
 	}
 	if fams["v4"] == 0 || fams["v6"] == 0 {
 		t.Errorf("events do not say both families: %v", fams)
