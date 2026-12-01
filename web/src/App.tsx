@@ -340,6 +340,10 @@ function AppHeader({
               className={view === v ? 'tab active' : 'tab'}
               aria-current={view === v ? 'page' : undefined}
               onClick={() => onView(v)}
+              // In the phone's scrolling row a browser brings a focused tab
+              // into view only when it is wholly outside it: one that is half
+              // cut off stays half cut off, with its focus ring.
+              onFocus={(e) => e.currentTarget.scrollIntoView({ inline: 'nearest', block: 'nearest' })}
             >
               {v[0].toUpperCase() + v.slice(1)}
             </button>
