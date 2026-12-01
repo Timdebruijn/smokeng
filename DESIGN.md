@@ -909,7 +909,7 @@ that WASM is never needed.
 
 ### 8.3 Loss rail
 
-Separate rail (~12 px) directly under each plot: per-column mean loss → viridis, with 0%
+Separate rail (~12 px) directly under each plot: per-column mean loss → viridis (per theme, the part of the scale that is 3:1 against the card), with 0%
 rendered as background (so the rail is visually silent when nothing is wrong). Loss never
 touches the median line's color channel. Hover shows exact sent/received via crosshair.
 
