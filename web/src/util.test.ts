@@ -676,6 +676,15 @@ test('seriesNotes says what a timeout count does not mean, and when every probe 
   assert.deepEqual(seriesNotes({ ...unsent, sent: [0, 0, 0], received: [0, 0, 0] }, 'icmp', at), [
     'not sent: no route in every interval',
   ])
+  // Replies in other intervals, and the one flagged interval sent nothing: plain.
+  const mixed = { ...unsent, flags: [0, NOT_SENT, 0], sendErrors: [null, 3, null] }
+  assert.deepEqual(seriesNotes({ ...mixed, sent: [10, 0, 10], received: [5, 0, 5] }, 'icmp', at), [
+    'not sent: no route in 1 of 3 intervals, last at t200',
+  ])
+  // The flagged interval did send (a refused write, still counted as lost): some probes.
+  assert.deepEqual(seriesNotes({ ...mixed, sent: [10, 10, 10], received: [5, 0, 5] }, 'icmp', at), [
+    'not sent: no route on some probes in 1 of 3 intervals, last at t200',
+  ])
 })
 
 test('namedFlags drops a bare flag only where its code is named', () => {

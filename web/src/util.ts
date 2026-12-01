@@ -719,9 +719,13 @@ export function seriesNotes(
     sentAny ||= s.sent[i] > 0
     gotAny ||= s.received[i] > 0
   }
-  // With nothing sent at all there are no probes to count among: a "not sent"
-  // line then stands as it is, and "on some probes" would say less than happened.
   const probes = !sentAny ? undefined : gotAny ? 'some' : 'all'
+  // "Not sent" is also an interval in which nothing went out (no address, no
+  // route). That one has no probes to be some of, or to have lost: "on some
+  // probes" is said only if an interval carrying the flag did send something.
+  let sentWhileFailed = false
+  for (let i = 0; i < n; i++) sentWhileFailed ||= !!(s.flags[i] & FLAG_SEND_FAILED) && s.sent[i] > 0
+  const sendProbes = sentWhileFailed ? probes : undefined
   // The flags that are about the interval as a whole (cut short, clock step)
   // pass no `probes`; reasons found on probes do.
   const note = (label: string, e: { count: number; last: number }, found?: 'some' | 'all') =>
@@ -740,12 +744,12 @@ export function seriesNotes(
     }
     return { count, last }
   }
-  const remainder = (label: string, e: { count: number; last: number }) => (e.count > 0 ? [note(label, e, probes)] : [])
+  const remainder = (label: string, e: { count: number; last: number }) => (e.count > 0 ? [note(label, e, label === 'not sent' ? sendProbes : probes)] : [])
   return [
-    ...namedFlags(flagCounts(s, probeType), icmp.length > 0, send.length > 0).map((f) => note(f.label, f, f.label === 'not sent' || f.label === 'ICMP errors' ? probes : undefined)),
+    ...namedFlags(flagCounts(s, probeType), icmp.length > 0, send.length > 0).map((f) => note(f.label, f, f.label === 'not sent' ? sendProbes : f.label === 'ICMP errors' ? probes : undefined)),
     ...icmp.map((e) => note(icmpErrorName(e.code, v6), e, probes)),
     ...(icmp.length > 0 ? remainder('ICMP errors', uncoded(FLAG_ICMP_ERROR, s.icmpErrors)) : []),
-    ...send.map((e) => note(`not sent: ${sendReasonLabel(e.code)}`, e, probes)),
+    ...send.map((e) => note(`not sent: ${sendReasonLabel(e.code)}`, e, sendProbes)),
     ...(send.length > 0 ? remainder('not sent', uncoded(FLAG_SEND_FAILED, s.sendErrors)) : []),
     // Why probes failed at the service, which the loss column cannot say.
     ...probeErrorCounts(s).map((e) => note(probeErrorName(e.code), e, probes)),
