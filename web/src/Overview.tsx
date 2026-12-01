@@ -237,7 +237,7 @@ export default function Overview({
           sub={
             firing.length === 0
               ? rows && heard === 0
-                ? 'nothing measured yet'
+                ? 'nothing measured'
                 : 'all quiet'
               : firing.every((a) => a.acked)
                 ? 'all acknowledged'
@@ -248,7 +248,7 @@ export default function Overview({
         <Stat
           label="Worst loss"
           value={rows && heard > 0 ? fmtLoss(worst) : '—'}
-          sub={rows && heard === 0 ? 'nothing measured yet' : 'in the last hour'}
+          sub={rows && heard === 0 ? 'nothing measured' : 'in the last hour'}
           tone={worst > 0 ? 'bad' : undefined}
         />
         <Stat
@@ -486,7 +486,7 @@ export default function Overview({
             {rows === null ? (
               <p className="hint small">Measuring…</p>
             ) : heard === 0 ? (
-              <p className="hint small">Nothing has been measured yet, so nothing can be flagged.</p>
+              <p className="hint small">Nothing was measured in the last hour, so nothing can be flagged.</p>
             ) : flagged === 0 ? (
               <p className="quiet-line">
                 <span className="dot" style={{ background: 'var(--good)' }} aria-hidden="true" />

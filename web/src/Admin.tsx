@@ -351,41 +351,6 @@ function TargetDetail({ target, agents, busy, isAdmin, onPatch, onDelete, onAddC
       </h2>
       {!target.writable && <p className="hint">You may read this part of the tree but not change it.</p>}
 
-      {/* Above the settings: on the root, the first thing anyone does here is add
-          a child, and below twelve rows of settings it sat off the screen. */}
-      <h3>Structure</h3>
-      <div className="actions">
-        {adding ? (
-          <AddChildForm
-            kind={adding}
-            inheritedType={String(target.settings.probe_type.effective || 'icmp')}
-            busy={busy}
-            onCancel={() => setAdding(null)}
-            onSubmit={async (body) => {
-              const err = await onAddChild(body)
-              if (!err) setAdding(null)
-              return err
-            }}
-          />
-        ) : (
-          <>
-            <button ref={addTarget} onClick={() => setAdding('target')} disabled={busy}>
-              Add target…
-            </button>
-            <button ref={addGroup} onClick={() => setAdding('group')} disabled={busy}>
-              Add group…
-            </button>
-          </>
-        )}
-        {!isRoot && (
-          <>
-            <ConfirmButton className="" busy={busy} label="Delete" subject={target.name} onConfirm={() => onDelete(false)} />
-            <ConfirmButton className="" busy={busy} label="Delete with descendants" subject={target.name} onConfirm={() => onDelete(true)} />
-          </>
-        )}
-      </div>
-      <p className="hint">Deleting a target never deletes its measurements.</p>
-
       <div className="fields">
         {!isRoot && (
           <TextField label="Name" value={target.name} busy={busy} onSave={(v) => onPatch({ name: v }, 'Name saved')} />
@@ -448,6 +413,42 @@ function TargetDetail({ target, agents, busy, isAdmin, onPatch, onDelete, onAddC
           <span>Hidden — measured, but not shown on the graphs page</span>
         </label>
       </div>
+
+      {/* Above the settings, below what the node is: on the root, the first thing
+          anyone does here is add a child, and below twelve rows of settings that
+          sat off the screen. */}
+      <h3>Structure</h3>
+      <div className="actions">
+        {adding ? (
+          <AddChildForm
+            kind={adding}
+            inheritedType={String(target.settings.probe_type.effective || 'icmp')}
+            busy={busy}
+            onCancel={() => setAdding(null)}
+            onSubmit={async (body) => {
+              const err = await onAddChild(body)
+              if (!err) setAdding(null)
+              return err
+            }}
+          />
+        ) : (
+          <>
+            <button ref={addTarget} onClick={() => setAdding('target')} disabled={busy}>
+              Add target…
+            </button>
+            <button ref={addGroup} onClick={() => setAdding('group')} disabled={busy}>
+              Add group…
+            </button>
+          </>
+        )}
+        {!isRoot && (
+          <>
+            <ConfirmButton className="" busy={busy} label="Delete" subject={target.name} onConfirm={() => onDelete(false)} />
+            <ConfirmButton className="" busy={busy} label="Delete with descendants" subject={target.name} onConfirm={() => onDelete(true)} />
+          </>
+        )}
+      </div>
+      <p className="hint">Deleting a target never deletes its measurements.</p>
 
       <h3>Settings</h3>
       <p className="hint">
