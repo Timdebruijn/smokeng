@@ -202,13 +202,13 @@ function readSchema(schema: Table): ColSpec[] {
   return cols
 }
 
-/**
- * The integer columns the server writes: whether each is a plain column or a
- * list, its width in bytes, and whether it is signed. The per-packet series are
- * lists of signed 32-bit integers.
- */
+/** One column per extra series (series.ts): a list of signed 32-bit integers. */
 const SERIES_COLUMNS = SERIES_NAMES.map((n) => [n, 'list', 4, true] as const)
 
+/**
+ * The integer columns the server writes: whether each is a plain column or a
+ * list, its width in bytes, and whether it is signed.
+ */
 const EXPECTED_INTS: readonly (readonly [string, 'int' | 'list', 1 | 2 | 4, boolean])[] = [
   ['sent', 'int', 2, false],
   ['received', 'int', 2, false],
