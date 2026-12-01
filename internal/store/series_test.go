@@ -430,8 +430,8 @@ func TestV32LeavesExistingRowsWithoutProbeError(t *testing.T) {
 		}
 		defer s.Close()
 		var version int
-		if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != 32 {
-			t.Fatalf("%s: user_version %d (%v), want 32", what, version, err)
+		if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != len(migrations) {
+			t.Fatalf("%s: user_version %d (%v), want %d", what, version, err, len(migrations))
 		}
 		got, err := s.QueryRange(context.Background(), 5, LocalAgentID, 4, 0, 1<<40)
 		if err != nil {
