@@ -59,8 +59,8 @@ export function PlotHelp({ version, children }: { version?: string; children: Re
           <ul className="hint-list">
             <li>The blue smoke is every ping, not an average. It is darker where many pings landed. A wide haze means the times jump around.</li>
             <li>The line is the median ping.</li>
-            <li>The strip at the bottom, loss, is empty when nothing was lost. Dark purple is a little loss, yellow is all of it.</li>
-            <li>A break in the line is a gap: no data there. A break with a yellow strip means every ping was lost.</li>
+            <li>The strip at the bottom, loss, is empty when nothing was lost. The further its colour is from the background, the more was lost.</li>
+            <li>A break in the line is a gap: no data there. A break with the strip at its strongest under it means every ping was lost.</li>
             <li>A dashed amber line marks where the route to the target changed.</li>
             <li>A badge beside a target's name says its measurement was weakened. Press it to read why.</li>
           </ul>
