@@ -57,6 +57,7 @@ type Store interface {
 	ListAlertEvents(ctx context.Context, limit int) ([]alert.Event, error)
 	ListAgents(ctx context.Context) ([]store.AgentRecord, error)
 	TouchAgent(ctx context.Context, id, at int64, version string) error
+	SetAgentFeatures(ctx context.Context, id int64, features string) error
 	PathChanges(ctx context.Context, targetID, agentID int64, family tree.Family, from, to int64) ([]store.PathChange, error)
 	IngestPaths(ctx context.Context, agentID int64, cs []store.PathChange) (int, error)
 	MintEnrolmentToken(ctx context.Context, name string, ttl time.Duration, now time.Time) (store.EnrolmentToken, error)

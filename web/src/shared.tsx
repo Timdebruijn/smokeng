@@ -546,6 +546,22 @@ export function StatusDot({ className = 'dot', background, label }: { className?
   )
 }
 
+/**
+ * The figures of a plot as a line of ordinary text under it. A canvas keeps
+ * its colours and its 10 px labels whatever the reader has set; this line
+ * takes the reader's zoom, font and colours. It is hidden from assistive
+ * technology because the canvas above it already has the same figures in its
+ * name. The line is there while the plot loads, so the plots below do not jump
+ * when the figures arrive.
+ */
+export function PlotFigures({ text }: { text: string }) {
+  return (
+    <p className="plot-figures" aria-hidden="true">
+      {text}
+    </p>
+  )
+}
+
 /** Offers rows as a CSV file download. */
 export function downloadCSV(filename: string, rows: (string | number)[][]) {
   const text = rows.map((r) => r.map(csvCell).join(',')).join('\n')
