@@ -55,6 +55,7 @@ type Store interface {
 	UpsertAlertRule(ctx context.Context, r *alert.Rule) error
 	DeleteAlertRule(ctx context.Context, id int64) error
 	ListAlertEvents(ctx context.Context, limit int) ([]alert.Event, error)
+	ListAlertEventsFor(ctx context.Context, targetID int64, limit int) ([]alert.Event, error)
 	ListAgents(ctx context.Context) ([]store.AgentRecord, error)
 	TouchAgent(ctx context.Context, id, at int64, version string) error
 	PathChanges(ctx context.Context, targetID, agentID int64, family tree.Family, from, to int64) ([]store.PathChange, error)

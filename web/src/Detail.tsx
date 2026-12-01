@@ -392,10 +392,6 @@ export default function Detail({
   )
 }
 
-// How many of the newest events to ask the server for. The history has no
-// filter by target, so this target's share is cut out of the newest
-// EVENTS_ASKED events of all targets (the server's own cap is 1000).
-const EVENTS_ASKED = 1000
 const EVENTS_SHOWN = 10
 
 // The Alerts screen's unit rule: a shape figure has none, and the firing list
@@ -409,20 +405,30 @@ const metricUnit = (metric: string) => (metric === 'bimodality' || metric === 's
  * the live toggle.
  */
 function AlertsPanel({ target, refreshKey }: { target: Target; refreshKey: number }) {
-  const [data, setData] = useState<{
-    nodes: Target[]
-    rules: AlertRule[]
-    firing: FiringAlert[]
-    events: AlertEvent[]
-  } | null>(null)
+  // The tree and the rules change rarely: once per target. What is firing and
+  // what happened lately is read again on every refresh.
+  const [defs, setDefs] = useState<{ nodes: Target[]; rules: AlertRule[] } | null>(null)
+  const [live, setLive] = useState<{ firing: FiringAlert[]; events: AlertEvent[] } | null>(null)
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     let cancelled = false
-    Promise.all([fetchTargets(), fetchAlertRules(), fetchFiringAlerts(), fetchAlertEvents(EVENTS_ASKED)])
-      .then(([nodes, rules, f, events]) => {
+    setDefs(null)
+    setLive(null)
+    Promise.all([fetchTargets(), fetchAlertRules()])
+      .then(([nodes, rules]) => !cancelled && setDefs({ nodes, rules }))
+      .catch(() => !cancelled && setFailed(true))
+    return () => {
+      cancelled = true
+    }
+  }, [target.id])
+
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([fetchFiringAlerts(), fetchAlertEvents(EVENTS_SHOWN, target.id)])
+      .then(([f, events]) => {
         if (cancelled) return
-        setData({ nodes, rules, firing: f.alerts ?? [], events })
+        setLive({ firing: f.alerts ?? [], events })
         setFailed(false)
       })
       .catch(() => !cancelled && setFailed(true))
@@ -431,6 +437,7 @@ function AlertsPanel({ target, refreshKey }: { target: Target; refreshKey: numbe
     }
   }, [target.id, refreshKey])
 
+  const data = defs && live ? { ...defs, ...live } : null
   if (!data) {
     return (
       <div className="card panel" aria-busy={!failed}>
@@ -443,7 +450,6 @@ function AlertsPanel({ target, refreshKey }: { target: Target; refreshKey: numbe
   const covering = rulesCovering(target.id, data.nodes, data.rules)
   const fromPath = data.nodes.find((n) => n.id === covering.from)?.path ?? ''
   const origin = covering.from === target.id ? 'set here' : `from ${fromPath}`
-  const history = data.events.filter((e) => e.target === target.path).slice(0, EVENTS_SHOWN)
 
   return (
     <div className="card panel">
@@ -505,14 +511,13 @@ function AlertsPanel({ target, refreshKey }: { target: Target; refreshKey: numbe
         </>
       )}
       <h3>Recent history</h3>
-      {history.length === 0 ? (
+      {data.events.length === 0 ? (
         <p className="hint small">
-          Nothing fired or cleared for this target among the last {EVENTS_ASKED} events of all targets. Older
-          ones may exist; the Alerts screen has the full list.
+          Nothing has fired or cleared for this target.
         </p>
       ) : (
         <ul className="plain-list" role="list">
-          {history.map((e) => (
+          {data.events.map((e) => (
             <li key={e.id} className="rule-line">
               <span className="dot-label">
                 <span className="dot" style={{ background: e.firing ? 'var(--bad)' : 'var(--good)' }} aria-hidden="true" />

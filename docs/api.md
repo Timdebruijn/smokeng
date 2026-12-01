@@ -64,7 +64,7 @@ The class says who may call a route:
 | `DELETE /api/v1/alert-rules/{id}` | write | Delete a rule. |
 | `GET /api/v1/alerts` | read | What is firing now. |
 | `POST /api/v1/alerts/ack` | write | Acknowledge a firing alert, or clear the acknowledgement. |
-| `GET /api/v1/alert-events` | read | Transition history (`?limit=N`). |
+| `GET /api/v1/alert-events` | read | Transition history (`?limit=N`, `?target_id=N`). |
 | `GET /api/v1/alert-baselines` | read | Captured golden references. |
 | `POST /api/v1/alert-rules/{id}/baseline` | write | Capture a golden reference. |
 | `DELETE /api/v1/alert-rules/{id}/baseline` | write | Remove it. |
@@ -267,7 +267,10 @@ defaults to the target's current family. Any other value is a 400.
 
 ### Alert events
 
-`GET /api/v1/alert-events?limit=50`:
+`GET /api/v1/alert-events?limit=50`, newest first. `target_id=N` returns the newest `limit` events of
+that target alone: the filter is applied before the limit. An id that is not a positive integer is a
+400; a target the caller cannot see gives an empty list. Events are never pruned (retention only
+thins measurements).
 
 ```json
 {
