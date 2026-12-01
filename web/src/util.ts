@@ -129,25 +129,14 @@ export function orderedTargets(targets: Target[]): { target: Target; depth: numb
   return out
 }
 
-/** Heading for the group a target sits in: its parent path without the
- *  leading slash, "Top level" directly under the root. */
-export function graphGroupLabel(path: string): string {
-  const parent = path.slice(0, path.lastIndexOf('/')).replace(/^\//, '')
-  return parent === '' ? 'Top level' : parent
-}
-
-/** The items by group, in tree order (groups by first appearance). `grouped`
- *  is false when everything sits at the top level, so the page can stay flat. */
+/** The items by group, in tree order (groups by first appearance), headed by
+ *  their parent path, "Top level" directly under the root. `grouped` is false
+ *  when everything sits at the top level, so the page can stay flat. */
 export function graphGroups(items: Target[], tree: Target[]): { grouped: boolean; groups: { label: string; items: Target[] }[] } {
   const rank = new Map(orderedTargets(tree).map((o, i) => [o.target.id, i]))
   const sorted = [...items].sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0))
-  const byLabel = new Map<string, Target[]>()
-  for (const t of sorted) {
-    const label = graphGroupLabel(t.path)
-    byLabel.set(label, [...(byLabel.get(label) ?? []), t])
-  }
-  const groups = [...byLabel].map(([label, items]) => ({ label, items }))
-  return { grouped: groups.some((g) => g.label !== 'Top level'), groups }
+  const by = groupBy(sorted, (t) => groupOfPath(t.path))
+  return { grouped: by.some((g) => g.key !== ''), groups: by.map((g) => ({ label: g.key || 'Top level', items: g.items })) }
 }
 
 export type Family = 'v4' | 'v6'
@@ -387,16 +376,21 @@ export function groupOfPath(path: string): string {
   return path.split('/').filter(Boolean).slice(0, -1).join('/')
 }
 
+/** Splits items into groups by key, keeping the order given (first appearance). */
+export function groupBy<T>(items: T[], key: (t: T) => string): { key: string; items: T[] }[] {
+  const groups = new Map<string, T[]>()
+  for (const t of items) {
+    const k = key(t)
+    const list = groups.get(k)
+    if (list) list.push(t)
+    else groups.set(k, [t])
+  }
+  return [...groups].map(([key, items]) => ({ key, items }))
+}
+
 /** Splits rows into groups by their target's parent, keeping the order given (first appearance). */
 export function groupRows<T extends { target: { path: string } }>(rows: T[]): { path: string; rows: T[] }[] {
-  const groups = new Map<string, T[]>()
-  for (const r of rows) {
-    const p = groupOfPath(r.target.path)
-    const list = groups.get(p)
-    if (list) list.push(r)
-    else groups.set(p, [r])
-  }
-  return [...groups].map(([path, rows]) => ({ path, rows }))
+  return groupBy(rows, (r) => groupOfPath(r.target.path)).map((g) => ({ path: g.key, rows: g.items }))
 }
 
 export type RowStatus = 'nodata' | 'ok' | 'flagged' | 'loss'

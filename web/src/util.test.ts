@@ -5,7 +5,6 @@ import { availabilityURL, fetchSeries, icmpErrorName, pathsURL, probeErrorName, 
 import { axisLabel } from './layout.ts'
 import {
   graphGroups,
-  graphGroupLabel,
   afterName,
   deliveryWarning,
   agentQuietNote,
@@ -397,8 +396,6 @@ test('graphGroups groups leaves by parent path in tree order', () => {
   const a = t(1, '/web/b', 2)
   const b = t(2, '/web/a', 1)
   const c = t(3, '/gw', 0)
-  assert.equal(graphGroupLabel('/web/a'), 'web')
-  assert.equal(graphGroupLabel('/gw'), 'Top level')
   const r = graphGroups([a, b, c], [a, b, c])
   assert.equal(r.grouped, true)
   assert.deepEqual(r.groups.map((g) => [g.label, g.items.map((i) => i.id)]), [['Top level', [3]], ['web', [2, 1]]])

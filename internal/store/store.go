@@ -237,6 +237,8 @@ const LocalAgentName = "local"
 // migration seam to a different backend; keep it exactly as small as its
 // callers require.
 type Store interface {
+	// ListIRTTKeys returns every irtt HMAC key, for the prober.
+	ListIRTTKeys(ctx context.Context) ([]IRTTKey, error)
 	// WriteMeasurements writes a batch in one transaction, replacing any row at
 	// an existing (target, agent, family, ts). It is for a writer of its own rows: the
 	// prober recording what it measured.

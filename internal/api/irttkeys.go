@@ -40,32 +40,26 @@ type irttKeyBody struct {
 	Key      string `json:"key,omitempty"`
 }
 
-func (s *server) irttKeyState(r *http.Request, endpoint string) (irttKeyBody, error) {
-	if probe.IRTTKeyfileHas(endpoint) {
-		return irttKeyBody{Endpoint: endpoint, Source: "keyfile"}, nil
-	}
-	k, ok, err := s.st.GetIRTTKey(r.Context(), endpoint)
-	if err != nil {
-		return irttKeyBody{}, err
-	}
-	if !ok {
-		return irttKeyBody{Endpoint: endpoint, Source: "none"}, nil
-	}
-	return irttKeyBody{Endpoint: endpoint, Source: "db", Key: k.Key}, nil
-}
-
 func (s *server) handleGetIRTTKey(w http.ResponseWriter, r *http.Request) {
 	endpoint, err := irttEndpoint(r)
 	if err != nil {
 		badRequest(w, err)
 		return
 	}
-	body, err := s.irttKeyState(r, endpoint)
+	if probe.IRTTKeyfileHas(endpoint) {
+		writeJSON(w, http.StatusOK, irttKeyBody{Endpoint: endpoint, Source: "keyfile"})
+		return
+	}
+	k, ok, err := s.st.GetIRTTKey(r.Context(), endpoint)
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, body)
+	if !ok {
+		writeJSON(w, http.StatusOK, irttKeyBody{Endpoint: endpoint, Source: "none"})
+		return
+	}
+	writeJSON(w, http.StatusOK, irttKeyBody{Endpoint: endpoint, Source: "db", Key: k.Key})
 }
 
 func (s *server) handlePutIRTTKey(w http.ResponseWriter, r *http.Request) {
