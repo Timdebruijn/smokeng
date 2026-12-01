@@ -28,3 +28,16 @@ test('every series has a not-measured text, and a phase does not talk about irtt
   for (const n of SERIES_NAMES) assert.ok(SERIES_TABLE[n].unmeasured.startsWith('Not measured.'), n)
   assert.doesNotMatch(SERIES_TABLE.phase_wait.unmeasured, /irtt/)
 })
+
+test('a series names its own empty interval and its own short not-measured text', () => {
+  // Jitter is empty when there was no pair of replies; a phase when no probe
+  // succeeded. "Session" means something for irtt only.
+  for (const n of ['ipdv_send', 'ipdv_receive', 'server_processing'] as const) {
+    assert.equal(SERIES_TABLE[n].empty, 'nothing to compare')
+    assert.equal(SERIES_TABLE[n].unmeasuredShort, 'not measured in this session')
+  }
+  for (const n of ['phase_connect', 'phase_tls', 'phase_wait'] as const) {
+    assert.equal(SERIES_TABLE[n].empty, 'no successful probe')
+    assert.doesNotMatch(SERIES_TABLE[n].unmeasuredShort, /session/)
+  }
+})

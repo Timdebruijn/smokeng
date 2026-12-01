@@ -3,6 +3,7 @@ import TomlDialog from './TomlDialog'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import {
   SERIES_LABELS,
+  SERIES_NAMES,
   seriesFor,
   createTarget,
   deleteTarget,
@@ -927,7 +928,10 @@ function SeriesPicker({
     const next = new Set(chosen)
     if (on) next.add(name)
     else next.delete(name)
-    onChange(offered.filter((n) => next.has(n)).join(' '))
+    // Written from every known name, not only the ones offered here: a group
+    // can hold names for a child of another probe type, and a toggle on this
+    // node must not drop them.
+    onChange(SERIES_NAMES.filter((n) => next.has(n)).join(' '))
   }
   return (
     <div className="series-picker" role="group" aria-labelledby={labelledBy}>

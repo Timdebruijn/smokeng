@@ -158,7 +158,10 @@ microseconds:
 
 Only a probe that produced a sample contributes, so the series and the round trip describe the
 same requests; a failed probe, or one counted as loss, adds nothing. A phase that could not be
-timed for a probe is left out for that probe, never stored as zero. All three are timed in
+timed for a probe is left out for that probe, never stored as zero: for instance when the
+answer was already in before the prober had noted that the request was written, which a busy
+prober can do to a very fast answer. A server that sends an interim response (a 1xx) ends
+`phase_wait` there, before the final headers the round trip waits for. All three are timed in
 userspace, like the sample, so they include the prober's own scheduling. The sample itself is
 unchanged. An agent older than this release sends none of them, and the graph then says "not
 measured". See [`graph_series`](configuration.md#graph_series) for drawing them.

@@ -242,9 +242,10 @@ around the same request; the sample is still the span from the start of the requ
 headers and does not depend on them. The stamps live on the probe's ping and `finalize`
 builds the series from exactly the pings whose sample it kept, so a probe dropped as too slow
 or as a clock step takes its phases with it. A phase that did not fire or came out negative is
-left out of that probe, never stored as zero. For these types the series are always present,
-empty when every probe was lost; an agent from before this sends none, which reads as not
-measured. DNS is not traced: smokeng resolves the name itself.
+left out of that probe, never stored as zero. For these types an interval that was probed
+always has the series, empty when every probe was lost; an interval stored as no data (nothing
+could be sent) has none, and neither has one from an agent that predates this, which reads as
+not measured. DNS is not traced: smokeng resolves the name itself.
 
 **An irtt server can require an HMAC key, and smokeng keeps it out of the tree.** An open
 irtt server is a UDP reflection/amplification vector; `--hmac` on the server closes it to

@@ -53,7 +53,7 @@ func (p *phaseTrace) clientTrace() *httptrace.ClientTrace {
 		ConnectDone:          func(_, _ string, err error) { p.stamp(&p.connDone, err) },
 		TLSHandshakeStart:    func() { p.stamp(&p.tlsStart, nil) },
 		TLSHandshakeDone:     func(_ tls.ConnectionState, err error) { p.stamp(&p.tlsDone, err) },
-		WroteRequest:         func(httptrace.WroteRequestInfo) { p.stamp(&p.wrote, nil) },
+		WroteRequest:         func(i httptrace.WroteRequestInfo) { p.stamp(&p.wrote, i.Err) },
 		GotFirstResponseByte: func() { p.stamp(&p.firstByte, nil) },
 	}
 }

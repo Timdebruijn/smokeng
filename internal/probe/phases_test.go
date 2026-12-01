@@ -51,15 +51,21 @@ func TestHTTPPhasesSplitTheTime(t *testing.T) {
 	if m.Received != n {
 		t.Fatalf("received %d, want %d", m.Received, n)
 	}
-	for _, us := range wantLen(t, m, series.PhaseWait, n) {
-		if us < 30_000 {
-			t.Errorf("phase_wait %d µs, want at least the server's 30 ms", us)
+	// The server's 30 ms is in the wait, not in the connect. The bound on the
+	// wait is a little under 30 ms because the stamp for "request written" is
+	// taken just after the write returns, which a busy runner can delay; there
+	// is no upper bound on either, for the same reason. What separates the two
+	// is that every wait is longer than every connect.
+	waits := wantLen(t, m, series.PhaseWait, n)
+	connects := wantLen(t, m, series.PhaseConnect, n)
+	for _, us := range waits {
+		if us < 25_000 {
+			t.Errorf("phase_wait %d µs, want the server's 30 ms in it", us)
 		}
 	}
-	for _, us := range wantLen(t, m, series.PhaseConnect, n) {
-		if us >= 10_000 {
-			t.Errorf("phase_connect %d µs, want a loopback handshake under 10 ms", us)
-		}
+	if slices.Max(connects) >= slices.Min(waits) {
+		t.Errorf("phase_connect up to %d µs and phase_wait from %d µs: the server's wait is not kept apart from the handshake",
+			slices.Max(connects), slices.Min(waits))
 	}
 	if v, ok := m.Series[series.PhaseTLS]; ok {
 		t.Errorf("phase_tls = %v on http, want absent", v)

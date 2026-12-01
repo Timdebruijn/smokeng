@@ -252,7 +252,9 @@ DNS, HTTP and TCP targets have no jitter plots.
 An `http` target gets two extra plots under its round-trip smoke, an `https` target three:
 the time to connect (`phase_connect`), the time in the TLS handshake (`phase_tls`, `https`
 only) and the time waiting for the answer (`phase_wait`). They split the round trip into where
-it went, so the round trip itself is unchanged and the three add up to no more than it.
+it went. The round trip itself is unchanged, and the parts of one probe fit inside that probe's
+round trip. The plots draw a median per interval, and medians do not add up: the three
+medians together can be more than the median round trip.
 
 Connect is the path: a TCP handshake is one round trip to the target and touches nothing of the
 service. Wait minus connect is roughly the server's think time, since wait is one round trip

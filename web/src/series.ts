@@ -5,6 +5,10 @@ interface SeriesEntry {
   probeTypes: string[]
   /** What the plot says when no interval in the window measured it. */
   unmeasured: string
+  /** The same fact in a few words, for the plot's text summary. */
+  unmeasuredShort: string
+  /** What an interval that measured it, and has no value, is called. */
+  empty: string
 }
 
 const IRTT_UNMEASURED =
@@ -33,6 +37,8 @@ const SERIES = {
     signed: true,
     probeTypes: ['irtt'],
     unmeasured: IRTT_UNMEASURED,
+    unmeasuredShort: 'not measured in this session',
+    empty: 'nothing to compare',
   },
   ipdv_receive: {
     title: 'Jitter on the way back',
@@ -42,6 +48,8 @@ const SERIES = {
     signed: true,
     probeTypes: ['irtt'],
     unmeasured: IRTT_UNMEASURED,
+    unmeasuredShort: 'not measured in this session',
+    empty: 'nothing to compare',
   },
   server_processing: {
     title: 'Time held by the far end',
@@ -51,6 +59,8 @@ const SERIES = {
     signed: false,
     probeTypes: ['irtt'],
     unmeasured: IRTT_UNMEASURED,
+    unmeasuredShort: 'not measured in this session',
+    empty: 'nothing to compare',
   },
   phase_connect: {
     title: 'Time to connect',
@@ -60,6 +70,8 @@ const SERIES = {
     signed: false,
     probeTypes: ['http', 'https'],
     unmeasured: PHASE_UNMEASURED,
+    unmeasuredShort: 'not measured by this prober',
+    empty: 'no successful probe',
   },
   phase_tls: {
     title: 'Time in the TLS handshake',
@@ -69,15 +81,19 @@ const SERIES = {
     signed: false,
     probeTypes: ['https'],
     unmeasured: PHASE_UNMEASURED,
+    unmeasuredShort: 'not measured by this prober',
+    empty: 'no successful probe',
   },
   phase_wait: {
     title: 'Time waiting for the answer',
     help:
       'From the request being written to the first byte of the response: one round trip plus ' +
-      'the time the server took to answer. A slow application shows here, not in the two above.',
+      'the time the server took to answer. A slow application shows here, not in the handshakes.',
     signed: false,
     probeTypes: ['http', 'https'],
     unmeasured: PHASE_UNMEASURED,
+    unmeasuredShort: 'not measured by this prober',
+    empty: 'no successful probe',
   },
 } satisfies Record<string, SeriesEntry>
 
