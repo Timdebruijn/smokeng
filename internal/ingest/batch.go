@@ -12,6 +12,7 @@ import (
 	"github.com/apache/arrow-go/v18/arrow/ipc"
 	"github.com/apache/arrow-go/v18/arrow/memory"
 
+	"github.com/timdebruijn/smokeng/internal/series"
 	"github.com/timdebruijn/smokeng/internal/store"
 	"github.com/timdebruijn/smokeng/internal/tree"
 )
@@ -20,7 +21,7 @@ import (
 // browser already receives (DESIGN.md §7.2), plus the target id, since one
 // batch spans many targets. Agent and master share this encoder and decoder,
 // so there is no second format to keep in step.
-var BatchSchema = arrow.NewSchema([]arrow.Field{
+var BatchSchema = arrow.NewSchema(slices.Concat([]arrow.Field{
 	{Name: "target_id", Type: arrow.PrimitiveTypes.Int64},
 	{Name: "ts", Type: &arrow.TimestampType{Unit: arrow.Second, TimeZone: "UTC"}},
 	{Name: "sent", Type: arrow.PrimitiveTypes.Uint16},
@@ -44,19 +45,28 @@ var BatchSchema = arrow.NewSchema([]arrow.Field{
 	// probe did not measure it — an irtt peer that returns no timestamps, or
 	// any other probe type, for which these are simply not a thing. An empty
 	// list would say something different and wrong: measured, and flat.
-	{Name: store.SeriesIPDVSend, Type: arrow.ListOf(arrow.PrimitiveTypes.Int32), Nullable: true},
-	{Name: store.SeriesIPDVReceive, Type: arrow.ListOf(arrow.PrimitiveTypes.Int32), Nullable: true},
-	{Name: store.SeriesServerProcessing, Type: arrow.ListOf(arrow.PrimitiveTypes.Int32), Nullable: true},
+}, SeriesFields(), []arrow.Field{
 	// Why the far end gave probes no successful answer (store.ProbeError).
 	// Optional on the wire like send_error. Last, so that adding it moved no
 	// field the encoder addresses by position.
 	{Name: "probe_error", Type: arrow.PrimitiveTypes.Uint16, Nullable: true},
-}, nil)
+}), nil)
+
+// SeriesFields is one nullable list column per series, in series.All order. The
+// three schemas that carry the series build theirs from it, so a series added
+// to package series appears in all of them.
+func SeriesFields() []arrow.Field {
+	fields := make([]arrow.Field, len(series.All))
+	for i, name := range series.All {
+		fields[i] = arrow.Field{Name: name, Type: arrow.ListOf(arrow.PrimitiveTypes.Int32), Nullable: true}
+	}
+	return fields
+}
 
 // seriesColumns are the schema's optional series columns, in field order. They
 // are optional on the wire as well as nullable: an agent built before they
 // existed sends a batch without them, and the master reads what is there.
-var seriesColumns = []string{store.SeriesIPDVSend, store.SeriesIPDVReceive, store.SeriesServerProcessing}
+var seriesColumns = series.All
 
 // EncodeBatch serialises measurements for submission.
 func EncodeBatch(ms []store.Measurement) ([]byte, error) {
