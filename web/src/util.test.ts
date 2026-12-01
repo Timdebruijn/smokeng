@@ -406,7 +406,7 @@ const tree = (writable: (id: number) => boolean = () => true): Target[] =>
     ] as const
   ).map(([id, parent_id, name]) => ({ id, parent_id, name, sort_order: 0, writable: writable(id) }) as unknown as Target)
 const moveIds = (all: Target[], id: number) =>
-  moveTargets(all, all.find((t) => t.id === id)!).map((o) => o.target.id)
+  moveTargets(all, all.find((t) => t.id === id)!).map((t) => t.id)
 
 test('a node can move anywhere except under itself or its own descendants', () => {
   const all = tree()
@@ -414,12 +414,6 @@ test('a node can move anywhere except under itself or its own descendants', () =
   assert.deepEqual(moveIds(all, 3), [1, 2, 5, 6]) // B: not B, C
   assert.deepEqual(moveIds(all, 4), [1, 2, 3, 5, 6])
   assert.deepEqual(moveIds(all, 5), [1, 2, 3, 4, 6])
-})
-
-test('the destinations carry their depth, so the select can indent them', () => {
-  const all = tree()
-  const got = moveTargets(all, all.find((t) => t.id === 5)!).map((o) => [o.target.id, o.depth])
-  assert.deepEqual(got, [[1, 0], [2, 1], [3, 2], [4, 3], [6, 1]])
 })
 
 test('a destination the caller may not write is not offered, but the current parent stays', () => {

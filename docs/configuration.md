@@ -84,6 +84,10 @@ a node under itself or one of its own descendants, if the new group already has 
 name (rename it in the same request), if anything would end up deeper than the
 [limit](#limits), or if you may not write both the node and the new group. The root cannot move.
 
+An alert that is firing on the node carries its path as the `target` label of the webhook, so a
+move changes that label, as a rename does: a receiver such as Alertmanager takes the next
+notification for a new alert, and the old one expires there.
+
 A node with **both** `host` and `address_family` is a *target* and gets probed. A node
 with neither is a *group*: it exists to hold settings and to organise the UI. Setting only
 one of the two is an error. Intermediate groups are created automatically if you skip

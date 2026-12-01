@@ -201,15 +201,6 @@ export default function Admin({ isAdmin = false }: { isAdmin?: boolean }) {
 
   const selected = targets.find((t) => t.id === selectedId) ?? null
 
-  // A moved node has to be findable in its new place. Only where the tree sits
-  // beside the pane: stacked above it, scrolling to the row would take the
-  // select the user is working in out of view.
-  const tree = useRef<HTMLUListElement>(null)
-  useEffect(() => {
-    if (window.matchMedia('(max-width: 720px)').matches) return
-    tree.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
-  }, [selected?.id, selected?.parent_id])
-
   return (
     <>
       <div className="page-head">
@@ -235,7 +226,7 @@ export default function Admin({ isAdmin = false }: { isAdmin?: boolean }) {
       )}
       <div className="admin">
       <aside className="tree" aria-label="Target tree">
-        <ul className="tree-list" role="list" ref={tree}>
+        <ul className="tree-list" role="list">
         {ordered.map(({ target, depth }) => (
           <li key={target.id}>
           <button
@@ -400,7 +391,7 @@ function TargetDetail({ target, targets, agents, busy, isAdmin, onPatch, onDelet
                   aria-describedby={moveHint}
                   onChange={(e) => setDest(Number(e.target.value))}
                 >
-                  {moveTargets(targets, target).map(({ target: t }) => (
+                  {moveTargets(targets, target).map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.path}
                     </option>
