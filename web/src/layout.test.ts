@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { compareColumns, compareReadout, gapsBefore, lineStyle, stepRow } from './layout.ts'
+import { compareColumns, compareReadout, gapsBefore, lineStyle, lossColour, stepRow } from './layout.ts'
 
 test('the keyboard steps one row, stops at the ends and starts from the right side', () => {
   assert.equal(stepRow('ArrowRight', 2, 5), 3)
@@ -117,4 +117,23 @@ test('text on a --bad or --accent-text fill is at least 4.5:1 in both themes, in
   const rule = (selector: string) => css.match(new RegExp(`\\n${selector} \\{[^}]*\\}`))?.[0] ?? ''
   assert.match(rule('\\.bell-badge'), /background: var\(--bad\);[^}]*color: var\(--on-fill\);/)
   assert.match(rule('\\.button\\.primary'), /background: var\(--accent-text\);[^}]*color: var\(--on-fill\);/)
+})
+
+test('the loss rail is at least 3:1 against the card at every loss, and moves away from it as loss grows', () => {
+  const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8')
+  const m = css.match(/--card: light-dark\((#\w{6}), (#\w{6})\);/)
+  assert.ok(m, '--card is not a light-dark() pair of #rrggbb')
+  const hex = (c: number[]) => '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')
+  for (const [dark, card] of [[false, m[1]], [true, m[2]]] as const) {
+    const at = (loss: number) => contrast(hex(lossColour(loss, dark)), card)
+    // From one lost probe in a thousand to all of them.
+    for (let k = 1; k <= 1000; k++) {
+      assert.ok(at(k / 1000) >= 3, `${dark ? 'dark' : 'light'}, loss ${k / 10}%: ${at(k / 1000).toFixed(2)}`)
+    }
+    // In steps a reader could tell apart; between them a colour rounded to
+    // whole channels can dip by a hundredth.
+    for (let k = 2; k <= 20; k++) {
+      assert.ok(at(k / 20) > at((k - 1) / 20), `${dark ? 'dark' : 'light'}, loss ${k * 5}%: ${at(k / 20).toFixed(2)}`)
+    }
+  }
 })
