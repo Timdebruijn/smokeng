@@ -280,6 +280,83 @@ export function routeSearch(r: Route): string {
   return r.view === 'overview' ? '' : `?view=${r.view}`
 }
 
+/** The trailing window a screen starts with, and the one the URL leaves out. */
+export const DEFAULT_RANGE_S = 3600
+
+export type Zoom = { from: number; to: number }
+
+/** Sets or removes parameters and keeps every other one as it is. Commas stay
+ *  readable, so a hide list reads ?hide=3,7. */
+function setParams(search: string, changes: Record<string, string | null>): string {
+  const p = new URLSearchParams(search)
+  for (const [k, v] of Object.entries(changes)) {
+    if (v === null) p.delete(k)
+    else p.set(k, v)
+  }
+  const s = p.toString().replaceAll('%2C', ',')
+  return s ? `?${s}` : ''
+}
+
+function positiveInt(v: string | null): number | null {
+  if (v === null || !/^\d+$/.test(v)) return null
+  const n = Number(v)
+  return Number.isSafeInteger(n) && n > 0 ? n : null
+}
+
+/** The time window a query string names: ?range=900 is a trailing window of
+ *  that many seconds, ?from=…&to=… (epoch seconds) a fixed one. Anything
+ *  invalid is ignored, as in parseRoute, and the default window is shown. */
+export function parseWindow(search: string): { rangeS: number; zoom: Zoom | null } {
+  const p = new URLSearchParams(search)
+  const rangeS = positiveInt(p.get('range')) ?? DEFAULT_RANGE_S
+  const from = positiveInt(p.get('from'))
+  const to = positiveInt(p.get('to'))
+  return { rangeS, zoom: from !== null && to !== null && from < to ? { from, to } : null }
+}
+
+/** The inverse of parseWindow, applied to the current search: defaults are
+ *  left out and other parameters stay. range is kept beside from and to, so
+ *  that resetting the zoom goes back to it. A trailing window never writes
+ *  from and to: they move on every refresh. */
+export function windowSearch(search: string, w: { rangeS: number; zoom: Zoom | null }): string {
+  return setParams(search, {
+    range: w.rangeS === DEFAULT_RANGE_S ? null : String(w.rangeS),
+    from: w.zoom ? String(w.zoom.from) : null,
+    to: w.zoom ? String(w.zoom.to) : null,
+  })
+}
+
+/** What the Graphs screen shows besides the window: the log scale (on unless
+ *  ?log=0), compare (?compare=1) and the targets unticked in the list (?hide=3,7). */
+export function parseGraphsChoices(search: string): { log: boolean; compare: boolean; hidden: number[] } {
+  const p = new URLSearchParams(search)
+  const hidden = (p.get('hide') ?? '').split(',').map(positiveInt).filter((n) => n !== null)
+  return { log: p.get('log') !== '0', compare: p.get('compare') === '1', hidden }
+}
+
+/** The inverse of parseGraphsChoices, with the same rules as windowSearch. */
+export function graphsChoicesSearch(search: string, c: { log: boolean; compare: boolean; hidden: number[] }): string {
+  return setParams(search, {
+    log: c.log ? null : '0',
+    compare: c.compare ? '1' : null,
+    hide: c.hidden.length ? c.hidden.join(',') : null,
+  })
+}
+
+/**
+ * The search string for a change of screen. A detail screen opened from a plot
+ * shows the window that plot showed. Graphs comes back as it was left, from
+ * `graphsMemory`, when there is one. Every other screen is the bare route.
+ */
+export function nextSearch(current: string, from: Route, to: Route, graphsMemory: string | null): string {
+  if (to.detailId !== null) {
+    const carries = from.view === 'graphs' || from.view === 'detail'
+    return carries ? windowSearch(routeSearch(to), parseWindow(current)) : routeSearch(to)
+  }
+  if (to.view === 'graphs' && graphsMemory !== null) return graphsMemory
+  return routeSearch(to)
+}
+
 /**
  * Pooled over the whole window, from the samples themselves. With no replies
  * every quantile would otherwise read as 0 — not "unknown", but a specific,

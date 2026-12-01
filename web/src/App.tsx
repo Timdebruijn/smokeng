@@ -20,11 +20,13 @@ import {
   fromLocalInput,
   parseRoute,
   resolveSeries,
-  routeSearch,
   screenTitle,
   seriesKey,
   seriesLabel,
   graphGroups,
+  graphsChoicesSearch,
+  nextSearch,
+  parseGraphsChoices,
   toLocalInput,
   type FamilyChoice,
   type PlotSeries,
@@ -33,11 +35,18 @@ import {
 import { announce, Announcer, ErrorText, Hint, keepInView, LivePill, ResetZoom, useTimeWindow } from './shared'
 
 type View = Route['view']
+
+// The search string Graphs last wrote to the address, so the Graphs tab comes
+// back as it was left. Not stored: a reload has the address itself.
+let graphsMemory: string | null = null
 type HeaderMenu = 'user' | 'a11y' | 'bell' | null
 
 export default function App() {
   // The screen lives in the URL, so the browser's back and forward buttons walk
-  // through the screens, and a reload or a shared link opens the same one.
+  // through the screens, and a reload or a shared link opens the same one. So
+  // do the time window and the Graphs choices (log, compare, hidden targets):
+  // the screens write them with replaceState, so copying the address shares
+  // that view.
   // Not across sign-in: that returns to the bare path, so to the overview.
   const [route, setRoute] = useState(() => parseRoute(location.search))
   // Which target the detail screen is showing. Detail is reached from a plot,
@@ -54,7 +63,7 @@ export default function App() {
   const [detailName, setDetailName] = useState<string | null>(null)
   const show = (next: Route, push: boolean) => {
     if (next.view === route.view && next.detailId === route.detailId) return
-    if (push) history.pushState(null, '', location.pathname + routeSearch(next))
+    if (push) history.pushState(null, '', location.pathname + nextSearch(location.search, route, next, graphsMemory))
     if (next.detailId !== route.detailId) setDetailName(null)
     setRoute(next)
   }
@@ -427,7 +436,8 @@ function Graphs({ family, onOpenDetail }: { family: FamilyChoice; onOpenDetail: 
   // from a list that came back without the name a target asked for.
   const [agentsError, setAgentsError] = useState<string | null>(null)
   const { rangeS, from, to, refreshKey, live, zoom, setZoom, pickRange, onZoomOut, toggleLive } = useTimeWindow()
-  const [logScale, setLogScale] = useState(true)
+  const [initial] = useState(() => parseGraphsChoices(location.search))
+  const [logScale, setLogScale] = useState(initial.log)
 
   useEffect(() => {
     fetchTargets()
@@ -463,13 +473,27 @@ function Graphs({ family, onOpenDetail }: { family: FamilyChoice; onOpenDetail: 
 
   // Which targets are on screen. Everything, until someone narrows it: a
   // monitoring page that starts empty is a page that hides a problem.
-  const [hidden, setHidden] = useState<Set<number>>(new Set())
+  const [hidden, setHidden] = useState<Set<number>>(new Set(initial.hidden))
   const [graphSearch, setGraphSearch] = useState('')
   // Closed on a phone, where the filter list would otherwise sit above every
   // graph; the toolbar button opens it.
   const [sidebarOpen, setSidebarOpen] = useState(() => !window.matchMedia('(max-width: 640px)').matches)
-  const [compareOn, setCompareOn] = useState(false)
+  const [compareOn, setCompareOn] = useState(initial.compare)
   const shown = leaves.filter((t) => !hidden.has(t.id))
+  // Ids that no longer exist drop out of the address once the targets are
+  // known; before that they are kept, not guessed to be gone.
+  const hideList = [...hidden].filter((id) => !targets.length || leaves.some((t) => t.id === id)).sort((a, b) => a - b).join(',')
+  // After the window's own write (the hook's effect is declared first), so the
+  // memory holds the whole search string. It also reruns when the window changes.
+  useEffect(() => {
+    const next = graphsChoicesSearch(location.search, {
+      log: logScale,
+      compare: compareOn,
+      hidden: hideList ? hideList.split(',').map(Number) : [],
+    })
+    if (next !== location.search) history.replaceState(history.state, '', location.pathname + next + location.hash)
+    graphsMemory = next
+  }, [logScale, compareOn, hideList, rangeS, zoom])
   const toggleShown = (id: number) =>
     setHidden((prev) => {
       const next = new Set(prev)
