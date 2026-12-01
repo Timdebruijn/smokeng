@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -21,6 +22,10 @@ const (
 	sessionCookie = "smokeng_session"
 	stateCookie   = "smokeng_oidc"
 	sessionTTL    = 12 * time.Hour
+	// maxReturn bounds the page to come back to after sign-in. It travels in
+	// the state cookie as JSON, which can write one byte as six, and a browser
+	// drops a cookie over 4096 bytes: the sign-in would then fail on return.
+	maxReturn = 256
 )
 
 // Config describes the identity provider and how its claims map onto roles.
@@ -102,11 +107,14 @@ func (a *Authenticator) Routes(mux *http.ServeMux) {
 }
 
 // handleLogin starts the flow, remembering state, nonce and PKCE verifier in
-// a short-lived cookie so the callback can check what it gets back.
+// a short-lived cookie so the callback can check what it gets back. The page
+// the browser was on (?return=) goes in the same cookie, so it lives exactly
+// as long as the state it belongs to and is never shown to the provider.
 func (a *Authenticator) handleLogin(w http.ResponseWriter, r *http.Request) {
 	state, nonce, verifier := randomToken(), randomToken(), oauth2.GenerateVerifier()
 	pending, err := json.Marshal(map[string]string{
 		"state": state, "nonce": nonce, "verifier": verifier,
+		"return": safeReturn(r.URL.Query().Get("return")),
 	})
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
@@ -183,7 +191,30 @@ func (a *Authenticator) handleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, a.cookie(r, sessionCookie, value, sessionTTL))
-	http.Redirect(w, r, "/", http.StatusFound)
+	// Checked again here, not only at login: the state cookie is not signed,
+	// so what comes back in it is whatever the browser chose to send.
+	http.Redirect(w, r, safeReturn(pending["return"]), http.StatusFound)
+}
+
+// safeReturn turns the page a client asked to come back to into a path on this
+// origin, or "/" when it is anything else. The value is the client's, so it
+// must never reach a Location header without passing through here.
+//
+// Only a path that starts with exactly one "/" stays on this origin: "//host"
+// names another host, and so does "/\host" to a browser, which reads "\" as
+// "/". Browsers also drop tabs and newlines from a URL before reading it, which
+// would turn "/\t/host" into "//host", so no control character is let through.
+func safeReturn(s string) string {
+	if len(s) > maxReturn || !strings.HasPrefix(s, "/") || strings.HasPrefix(s, "//") ||
+		strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f || r == '\\' }) {
+		return "/"
+	}
+	// http.Redirect parses the value the same way and sends what it cannot
+	// parse untouched; refuse that rather than rely on what a browser makes of it.
+	if u, err := url.Parse(s); err != nil || u.Scheme != "" || u.Host != "" {
+		return "/"
+	}
+	return s
 }
 
 func (a *Authenticator) handleLogout(w http.ResponseWriter, r *http.Request) {

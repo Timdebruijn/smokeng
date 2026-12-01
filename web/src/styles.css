@@ -371,8 +371,10 @@ main:focus {
 }
 
 @media (max-width: 720px) {
+  /* minmax(0, …): a bare 1fr track is as wide as its widest content at least,
+     and the probe type select of the add form is wider than a 320 px window. */
   .admin {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -555,6 +557,9 @@ main:focus {
   flex-wrap: wrap;
   gap: 0.4rem;
   align-items: flex-end;
+  /* It is a flex item itself: without this it stays as wide as its widest
+     field and pushes a narrow page sideways. */
+  min-width: 0;
 }
 
 .add-child label {
@@ -562,6 +567,12 @@ main:focus {
   flex-direction: column;
   gap: 0.2rem;
   font-size: 0.85rem;
+  max-width: 100%;
+}
+
+.add-child input,
+.add-child select {
+  max-width: 100%;
 }
 
 /* Create and Cancel on a line of their own, whatever the fields above wrap to. */
@@ -1322,6 +1333,23 @@ html {
   box-shadow: none;
 }
 
+/* A 320 px window (a desktop at 400 % zoom) fits one 160 px tile per row,
+   which put four tiles and two screens of scrolling above the first target.
+   Two abreast, with less padding and a figure that may wrap. */
+@media (max-width: 360px) {
+  .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stat-grid > .stat {
+    padding: 12px 14px;
+  }
+
+  .stat-grid .stat-value {
+    overflow-wrap: anywhere;
+  }
+}
+
 .shape-overlay {
   margin-top: 8px;
 }
@@ -2075,6 +2103,8 @@ dialog.modal-host::backdrop {
     flex: none;
     min-height: 44px;
     padding: 0 10px;
+    /* A tab scrolled into view on focus stops clear of the faded edge. */
+    scroll-margin-inline: 32px;
   }
 
   /* Room for the mark and the controls on one row. The user menu also shows
