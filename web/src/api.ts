@@ -305,8 +305,10 @@ export interface AlertEvent {
   family: string
 }
 
-export async function fetchAlertEvents(limit = 50): Promise<AlertEvent[]> {
-  const r = await fetch(`/api/v1/alert-events?limit=${limit}`, { cache: 'no-store' })
+/** The newest `limit` events, of one target when `targetId` is given. */
+export async function fetchAlertEvents(limit = 50, targetId?: number): Promise<AlertEvent[]> {
+  const only = targetId === undefined ? '' : `&target_id=${targetId}`
+  const r = await fetch(`/api/v1/alert-events?limit=${limit}${only}`, { cache: 'no-store' })
   // Absent on an instance whose store cannot keep history; an empty list reads
   // the same as "nothing has happened yet", which is the honest fallback.
   if (r.status === 404) return []
