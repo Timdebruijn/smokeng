@@ -570,7 +570,7 @@ export function downloadCSV(filename: string, rows: (string | number)[][]) {
  * plain text rather than a button that does nothing.
  */
 export function TargetLink({ path, id, onOpen }: { path: string; id?: number; onOpen: (id: number) => void }) {
-  if (id === undefined) return <code>{path}</code>
+  if (id === undefined || path === '') return <code>{path}</code>
   return (
     <button className="target-link" aria-label={openTargetName(path)} onClick={() => onOpen(id)}>
       <code>{path}</code>
