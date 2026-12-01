@@ -280,6 +280,13 @@ export function routeSearch(r: Route): string {
   return r.view === 'overview' ? '' : `?view=${r.view}`
 }
 
+/** Whether a click on a link is for the page to handle. With a modifier key, or
+ *  from a button other than the primary one, the browser's own behaviour is
+ *  what was asked for: a new tab or window, a download. */
+export function isPlainClick(e: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }): boolean {
+  return e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey
+}
+
 /**
  * Pooled over the whole window, from the samples themselves. With no replies
  * every quantile would otherwise read as 0 — not "unknown", but a specific,
