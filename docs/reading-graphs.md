@@ -243,6 +243,20 @@ packet that caught up with its predecessor is below zero. The two ends' clocks n
 A series the far end returned no timestamps for reads as "not measured", not as zero. ICMP,
 DNS, HTTP and TCP targets have no such plots.
 
+## Phase plots for http and https
+
+An `http` target gets two extra plots under its round-trip smoke, an `https` target three:
+the time to connect (`phase_connect`), the time in the TLS handshake (`phase_tls`, `https`
+only) and the time waiting for the answer (`phase_wait`). They split the round trip into where
+it went, so the round trip itself is unchanged and the three add up to no more than it.
+
+Connect is the path: a TCP handshake is one round trip to the target and touches nothing of the
+service. Wait minus connect is roughly the server's think time, since wait is one round trip
+plus the time the server took. TLS includes the cryptography on both ends, the prober's own
+included, so a slow prober shows there too. A slow application shows in wait and leaves connect
+flat; a slow path moves both. Intervals from before the phases existed, or from an agent older
+than the master, read as "not measured", not as zero.
+
 ## Compare
 
 The **compare** button overlays the pooled medians of the shown targets on one axis, which

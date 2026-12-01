@@ -131,8 +131,9 @@ Settings: `probe_port` (required), `dscp`, `timeout_ms`.
 **Times** a `GET` on a fresh connection, from the start of the request to the **response
 headers**: TCP handshake, TLS handshake for `https`, request, and the server's processing.
 
-- **Server think time is in the number.** A slow application looks like a slow network. To
-  separate the two, compare with a `tcp` target on the same port.
+- **Server think time is in the number.** A slow application looks like a slow network. The
+  `phase_wait` series (below) says how much of the time was the wait for the answer; comparing
+  with a `tcp` target on the same port also separates the two.
 - Timing stops at the headers. The body is not read, so transfer speed does not widen the band.
 - There is no keep-alive: every probe includes the handshakes, so every sample is a cold client.
 - **Status 400 or higher is loss**, with the status as the probe error. 1xx to 3xx are good
@@ -144,6 +145,23 @@ headers**: TCP handshake, TLS handshake for `https`, request, and the server's p
 - Certificates are verified, and one that cannot be verified reads as total loss. See
   [Internal certificates](#internal-certificates).
 - The request carries `User-Agent: smokeng (+https://github.com/timdebruijn/smokeng)`.
+
+Beside the round trip, each successful probe records where its time went, as three series in
+microseconds:
+
+- `phase_connect`: from the TCP connect starting to the handshake completing. One round trip to
+  the target, and nothing of the service.
+- `phase_tls`: from the TLS handshake starting to its end. `https` only; `http` has no such
+  series.
+- `phase_wait`: from the request being written to the first byte of the response. One round trip
+  plus the server's think time.
+
+Only a probe that produced a sample contributes, so the series and the round trip describe the
+same requests; a failed probe, or one counted as loss, adds nothing. A phase that could not be
+timed for a probe is left out for that probe, never stored as zero. All three are timed in
+userspace, like the sample, so they include the prober's own scheduling. The sample itself is
+unchanged. An agent older than this release sends none of them, and the graph then says "not
+measured". See [`graph_series`](configuration.md#graph_series) for drawing them.
 
 Settings: `http_path` (default `/`), `probe_port` (default 80, or 443 for `https`),
 `tls_skip_verify`, `dscp`, `timeout_ms`.

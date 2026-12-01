@@ -324,12 +324,7 @@ export default function SeriesPlot({
         </span>
         {state === 'empty' && <p className="series-note">No measurements in this window.</p>}
         {state === 'unmeasured' && (
-          <p className="series-note">
-            Not measured. This session's timestamps do not support it — the far end stamps at the
-            midpoint or on one side only, or negotiated the monotonic clock away, and the figure
-            would mean something other than its heading. Check what the <code>irtt server</code>{' '}
-            was started with.
-          </p>
+          <p className="series-note">{SERIES_TABLE[name].unmeasured}</p>
         )}
         {state === 'error' && <p className="series-note">Could not load this series.</p>}
       </div>

@@ -1,3 +1,21 @@
+interface SeriesEntry {
+  title: string
+  help: string
+  signed: boolean
+  probeTypes: string[]
+  /** What the plot says when no interval in the window measured it. */
+  unmeasured: string
+}
+
+const IRTT_UNMEASURED =
+  "Not measured. This session's timestamps do not support it — the far end stamps at the " +
+  'midpoint or on one side only, or negotiated the monotonic clock away, and the figure ' +
+  'would mean something other than its heading. Check what the irtt server was started with.'
+
+const PHASE_UNMEASURED =
+  'Not measured. The prober that measured these intervals does not record it: they are from ' +
+  'before this was added, or from an agent older than the master.'
+
 /**
  * The extra per-packet series: one entry per series Go's series.All names, in
  * the same order. It is a module of its own because arrow.ts builds its column
@@ -14,6 +32,7 @@ const SERIES = {
       'synchronised for it to mean something. Negative means a packet caught up with its predecessor.',
     signed: true,
     probeTypes: ['irtt'],
+    unmeasured: IRTT_UNMEASURED,
   },
   ipdv_receive: {
     title: 'Jitter on the way back',
@@ -22,6 +41,7 @@ const SERIES = {
       'a round trip cannot say which half of it got worse.',
     signed: true,
     probeTypes: ['irtt'],
+    unmeasured: IRTT_UNMEASURED,
   },
   server_processing: {
     title: 'Time held by the far end',
@@ -30,13 +50,41 @@ const SERIES = {
       'Separates a slow peer from a slow path.',
     signed: false,
     probeTypes: ['irtt'],
+    unmeasured: IRTT_UNMEASURED,
   },
-} satisfies Record<string, { title: string; help: string; signed: boolean; probeTypes: string[] }>
+  phase_connect: {
+    title: 'Time to connect',
+    help:
+      'How long the TCP handshake took, from connect to the kernel completing it. ' +
+      'One round trip to the target, and nothing of the service.',
+    signed: false,
+    probeTypes: ['http', 'https'],
+    unmeasured: PHASE_UNMEASURED,
+  },
+  phase_tls: {
+    title: 'Time in the TLS handshake',
+    help:
+      'From the start of the TLS handshake to its end: its round trips plus the cryptography ' +
+      "on both sides, the prober's own included.",
+    signed: false,
+    probeTypes: ['https'],
+    unmeasured: PHASE_UNMEASURED,
+  },
+  phase_wait: {
+    title: 'Time waiting for the answer',
+    help:
+      'From the request being written to the first byte of the response: one round trip plus ' +
+      'the time the server took to answer. A slow application shows here, not in the two above.',
+    signed: false,
+    probeTypes: ['http', 'https'],
+    unmeasured: PHASE_UNMEASURED,
+  },
+} satisfies Record<string, SeriesEntry>
 
 export type SeriesName = keyof typeof SERIES
 
 /** What each series is, whether its values are signed, and which probe types measure it. */
-export const SERIES_TABLE: Record<SeriesName, { title: string; help: string; signed: boolean; probeTypes: string[] }> = SERIES
+export const SERIES_TABLE: Record<SeriesName, SeriesEntry> = SERIES
 
 /** Series names the API can return, in the order the UI offers them. */
 export const SERIES_NAMES = Object.keys(SERIES) as SeriesName[]

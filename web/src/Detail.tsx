@@ -473,7 +473,8 @@ function selectedSeries(target: Target): SeriesName[] {
   // an ICMP target would stack panels saying "not measured" under every graph
   // in the tree, which reads as a fault rather than as a probe type that has no
   // such measure — and buries the one case where "not measured" is worth
-  // reading: an irtt peer that returns no timestamps.
+  // reading: an irtt peer that returns no timestamps, or an agent that predates
+  // the http phases.
   const offered = seriesFor(String(target.settings.probe_type?.effective ?? 'icmp'))
   const raw = (target.settings.graph_series?.effective ?? 'all').trim()
   if (raw === 'all') return offered

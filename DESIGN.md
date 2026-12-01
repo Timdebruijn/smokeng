@@ -235,6 +235,16 @@ end paces the train and reports every packet, so the engine calls it once per in
 rather than once per probe. It still honours `probe_mode` — switching a target between
 `icmp` and `irtt` changes what the packets are, not when they leave.
 
+**http and https also record where a request's time went.** Three extra series in µs,
+`phase_connect`, `phase_tls` (https only) and `phase_wait`, are stamped by `httptrace` hooks
+around the same request; the sample is still the span from the start of the request to the
+headers and does not depend on them. The stamps live on the probe's ping and `finalize`
+builds the series from exactly the pings whose sample it kept, so a probe dropped as too slow
+or as a clock step takes its phases with it. A phase that did not fire or came out negative is
+left out of that probe, never stored as zero. For these types the series are always present,
+empty when every probe was lost; an agent from before this sends none, which reads as not
+measured. DNS is not traced: smokeng resolves the name itself.
+
 **An irtt server can require an HMAC key, and smokeng keeps it out of the tree.** An open
 irtt server is a UDP reflection/amplification vector; `--hmac` on the server closes it to
 all but key-holders. The key is a shared secret, so putting it in the target tree — where it
@@ -695,7 +705,7 @@ intervals comes back as above, untouched. One that holds more is pooled on the w
 the window is cut into N equal columns, every interval goes to the column its start falls
 in, and a column carries the sums of sent and received, the number of intervals in it,
 its flags, and the pooled samples — all of them up to 256, otherwise 256 order statistics
-at evenly spaced ranks. The irtt series are pooled into the same columns the same way, in
+at evenly spaced ranks. The extra series (irtt's, and the http phases) are pooled into the same columns the same way, in
 a second pass over their own table. That is what the renderer did with the raw rows anyway (§8.2),
 moved before the network: the quantiles are taken over the pooled samples, so the median
 is never a median of medians, and every value sent is a sample that was measured.

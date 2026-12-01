@@ -36,6 +36,15 @@
   "ipdv_send": [
    null
   ],
+  "phase_connect": [
+   null
+  ],
+  "phase_tls": [
+   null
+  ],
+  "phase_wait": [
+   null
+  ],
   "server_processing": [
    null
   ]

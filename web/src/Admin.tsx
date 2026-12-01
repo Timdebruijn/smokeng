@@ -133,7 +133,7 @@ const SETTINGS: SettingDef[] = [
     label: 'Extra graphs',
     kind: 'series',
     types: SERIES_PROBE_TYPES,
-    hint: 'Which of the per-packet distributions measured beside the round trip are drawn. This changes what is shown, never what is kept — everything measured is stored regardless, so switching one on later shows its history rather than starting it from today. Only irtt targets measure any of these, and only where the far end returns timestamps.',
+    hint: 'Which of the per-packet distributions measured beside the round trip are drawn. This changes what is shown, never what is kept — everything measured is stored regardless, so switching one on later shows its history rather than starting it from today. irtt targets measure jitter per direction and the time the far end held a packet, where the far end returns timestamps; http and https targets measure where the time of a request went.',
   },
   {
     key: 'positional_loss',
