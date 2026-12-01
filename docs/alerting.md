@@ -387,9 +387,9 @@ evaluated) and `delivering` (transitions are being posted) as separate facts, so
 never has to guess which one is true.
 
 Currently firing alerts are also visible in the UI under **Alerts**, and in the bell in the
-header. The target's path in each of them, and on the Overview (and in the history, unless the target has since been
-deleted) opens that target's detail screen; the bell has a last item that opens Alerts. The count is
-exported to Prometheus as `smokeng_alerts_firing`. If you would rather alert from
+header. The target's path in each of them, on the Overview and in the history opens that
+target's detail screen, unless the target has since been deleted; the bell has a last item
+that opens Alerts. The count is exported to Prometheus as `smokeng_alerts_firing`. If you would rather alert from
 Prometheus, scrape [`/metrics`](operations.md) and skip the webhook entirely.
 
 Webhook delivery is the only notifier implemented. Email and chat integrations are
