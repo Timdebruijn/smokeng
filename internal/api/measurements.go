@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/apache/arrow-go/v18/arrow/ipc"
 	"github.com/apache/arrow-go/v18/arrow/memory"
 
+	"github.com/timdebruijn/smokeng/internal/ingest"
 	"github.com/timdebruijn/smokeng/internal/losspattern"
 	"github.com/timdebruijn/smokeng/internal/store"
 	"github.com/timdebruijn/smokeng/internal/tree"
@@ -23,7 +25,7 @@ const batchRows = 8192
 // measurementsSchema is the wire schema (DESIGN.md §7.2). The varint blob
 // encoding never crosses the API boundary: samples are a real List<UInt32>
 // of RTTs in microseconds, sorted ascending.
-var measurementsSchema = arrow.NewSchema([]arrow.Field{
+var measurementsSchema = arrow.NewSchema(slices.Concat([]arrow.Field{
 	{Name: "ts", Type: &arrow.TimestampType{Unit: arrow.Second, TimeZone: "UTC"}},
 	{Name: "sent", Type: arrow.PrimitiveTypes.Uint16},
 	{Name: "received", Type: arrow.PrimitiveTypes.Uint16},
@@ -49,19 +51,17 @@ var measurementsSchema = arrow.NewSchema([]arrow.Field{
 	// interval has no such measurement — the probe does not produce one, or the
 	// peer returned no timestamps to compute it from — and the graph says so
 	// rather than drawing a flat line.
-	{Name: store.SeriesIPDVSend, Type: arrow.ListOf(arrow.PrimitiveTypes.Int32), Nullable: true},
-	{Name: store.SeriesIPDVReceive, Type: arrow.ListOf(arrow.PrimitiveTypes.Int32), Nullable: true},
-	{Name: store.SeriesServerProcessing, Type: arrow.ListOf(arrow.PrimitiveTypes.Int32), Nullable: true},
+}, ingest.SeriesFields(), []arrow.Field{
 	// Why the far end gave this interval's failed probes no successful answer
 	// (store.ProbeError: a refused connection, an HTTP status, a DNS rcode),
 	// null when none failed that way. Last, so no field moved for it.
 	{Name: "probe_error", Type: arrow.PrimitiveTypes.Uint16, Nullable: true},
-}, nil)
+}), nil)
 
 // pooledSchema is the wire schema of a pooled read: one row per pixel column
 // that holds any interval (see store.Column). A reader tells it from
 // measurementsSchema by its fields; "rounds" is only here.
-var pooledSchema = arrow.NewSchema([]arrow.Field{
+var pooledSchema = arrow.NewSchema(slices.Concat([]arrow.Field{
 	{Name: "ts", Type: &arrow.TimestampType{Unit: arrow.Second, TimeZone: "UTC"}},
 	{Name: "ts_end", Type: &arrow.TimestampType{Unit: arrow.Second, TimeZone: "UTC"}},
 	{Name: "rounds", Type: arrow.PrimitiveTypes.Uint32},
@@ -78,9 +78,7 @@ var pooledSchema = arrow.NewSchema([]arrow.Field{
 	{Name: "quantiles", Type: arrow.ListOf(arrow.PrimitiveTypes.Uint32)},
 	// The extra series pooled the same way, null where no interval in the
 	// column measured them.
-	{Name: store.SeriesIPDVSend, Type: arrow.ListOf(arrow.PrimitiveTypes.Int32), Nullable: true},
-	{Name: store.SeriesIPDVReceive, Type: arrow.ListOf(arrow.PrimitiveTypes.Int32), Nullable: true},
-	{Name: store.SeriesServerProcessing, Type: arrow.ListOf(arrow.PrimitiveTypes.Int32), Nullable: true},
+}, ingest.SeriesFields(), []arrow.Field{
 	// The probe error most of the column's intervals that had one carried,
 	// null when none had one (store.Column.ProbeErr).
 	{Name: "probe_error", Type: arrow.PrimitiveTypes.Uint16, Nullable: true},
@@ -89,7 +87,7 @@ var pooledSchema = arrow.NewSchema([]arrow.Field{
 	// so no field moved for them.
 	{Name: "icmp_error", Type: arrow.PrimitiveTypes.Uint16, Nullable: true},
 	{Name: "send_error", Type: arrow.PrimitiveTypes.Uint8, Nullable: true},
-}, nil)
+}), nil)
 
 // handleMeasurements streams one series over [from, to) as Arrow IPC.
 // Defaults: agent_id 0 (local), to now, from one hour before to.
