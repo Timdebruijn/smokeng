@@ -528,6 +528,11 @@ ALTER TABLE targets RENAME COLUMN address_family_v30 TO address_family;`,
 	// connection, an HTTP status, a DNS rcode), the most frequent per interval.
 	// Nullable, like send_error: older rows simply do not know.
 	`ALTER TABLE measurements ADD COLUMN probe_error INTEGER`,
+	// v33: the feature words an agent announced when it last pulled its targets
+	// (X-Agent-Features), comma-separated. NULL means it has never said, which is
+	// not the same as an empty string: that is an agent that pulled and announced
+	// nothing. The master reads it to say why an agent is not measuring a target.
+	`ALTER TABLE agents ADD COLUMN features TEXT`,
 }
 
 func (s *SQLite) migrate() error {

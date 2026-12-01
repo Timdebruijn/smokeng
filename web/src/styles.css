@@ -1279,6 +1279,15 @@ html {
   margin-bottom: 8px;
 }
 
+/* The plot's figures in words, under the canvas. One line high from the start,
+   so the figures arriving do not move the plots below. */
+.plot-figures {
+  margin: 6px 0 0;
+  min-height: 1lh;
+  font-size: 0.8rem;
+  color: var(--dim);
+}
+
 /* The title is an h2 around the button; it renders as the bare button did. */
 .plot-head h2 {
   margin: 0;
@@ -2420,4 +2429,5 @@ dialog.modal-host::backdrop {
    --warn-text: it is text, and has to reach 4.5:1 in both themes. */
 .agent-quiet {
   color: var(--warn-text);
+  overflow-wrap: anywhere;
 }
