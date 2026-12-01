@@ -90,6 +90,19 @@ export function zoomOut(from: number, to: number, now: number): { from: number; 
   return { from: Math.floor(centre - span), to: Math.ceil(centre + span) }
 }
 
+/**
+ * The window halved around `centre`, slid back inside [from, to] at either edge.
+ * Never narrower than MIN_ZOOM_S, the least a brush drag can pick. Null when the
+ * window is already that narrow: there is nothing to zoom in to.
+ */
+export const MIN_ZOOM_S = 5
+export function zoomIn(from: number, to: number, centre: number): { from: number; to: number } | null {
+  const span = Math.max(MIN_ZOOM_S, Math.floor((to - from) / 2))
+  if (span >= to - from) return null
+  const lo = Math.floor(Math.min(Math.max(centre - span / 2, from), to - span))
+  return { from: lo, to: lo + span }
+}
+
 /** Unix seconds as the value of a datetime-local input, in local time. */
 export function toLocalInput(unixSeconds: number): string {
   const d = new Date(unixSeconds * 1000)

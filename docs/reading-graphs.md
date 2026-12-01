@@ -106,6 +106,10 @@ route is recorded, rather than a wrong one.
 - **Drag** — on the graphs view, select a time span to zoom every plot to it (at least five
   seconds). `reset zoom` returns to the trailing window. The detail view takes a drag too,
   for its own plot.
+- **Keyboard** — Tab puts the focus on a plot. The arrow keys, Home and End move a cursor
+  through its intervals and read each one out. On a target's plot, Enter zooms every plot in
+  to half the window around that interval (around the middle without a cursor), down to five
+  seconds; `zoom out` and `reset zoom` lead back.
 - **Range buttons** — 15m, 1h, 6h, 24h, 7d, 30d; `log` toggles between logarithmic and
   linear latency, and `live` follows the present. A trailing window refreshes every ten
   seconds, or about once per pixel column when that is longer: a month every 43 minutes.
