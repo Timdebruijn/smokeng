@@ -773,7 +773,7 @@ export interface AgentInfo {
   /** Whether it has been, with report_every_s: late past two cadences, silent past ten. */
   state?: 'reporting' | 'late' | 'silent' | 'never'
   /**
-   * The probe types of targets assigned to it that it announced it cannot
+   * The probe types of targets assigned to it that it did not announce it can
    * measure (it predates them). The master does not send those, so nothing
    * arrives for them. Absent when there are none, and for the local prober.
    */

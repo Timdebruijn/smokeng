@@ -26,8 +26,9 @@ const (
 // target without a port) does not count, since it never produces anything to
 // report. An agent that measures nothing has no entry: its silence says nothing.
 //
-// A target of a probe type the agent has announced it cannot measure does not
-// count either: the master does not send it, so the agent never reports it.
+// A target of a later probe type the agent did not announce it can measure
+// does not count either: the master does not send it, so the agent never
+// reports it.
 //
 // Only the targets the caller can see count, so the figure tells a scoped
 // caller nothing about targets outside their scope.

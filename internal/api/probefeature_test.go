@@ -56,6 +56,7 @@ func TestAgentAssignmentWithholdsALaterProbeTypeFromAnAgentThatDidNotSayItCan(t 
 		{"both only", []string{"both"}, false},
 		{"another type's word", []string{"both,probe-other"}, false},
 		{"the word, spaced", []string{"both , probe-stamp"}, true},
+		{"the word beside one this master cannot read", []string{"both,New_Thing,probe-stamp"}, true},
 	} {
 		got := assignedFamilies(t, h, agentID, key, c.features...)
 		if _, ok := got[later.ID]; ok != c.sent {
@@ -67,9 +68,9 @@ func TestAgentAssignmentWithholdsALaterProbeTypeFromAnAgentThatDidNotSayItCan(t 
 	}
 }
 
-// Protects what is recorded from the header: the words as announced, "" for
-// anything that is not plainly a list of words, and nil (never said) for an
-// agent that has not pulled.
+// Protects what is recorded from the header: the plain words as announced, a
+// word that is not plain dropped on its own without costing the others, a bound
+// on how many, and nil (never said) for an agent that has not pulled.
 func TestAgentFeaturesAreRecordedAndSanitised(t *testing.T) {
 	h, st, agentID, key, _, _ := ingestFixture(t)
 	if got := storedFeatures(t, st, agentID); got != nil {
@@ -82,7 +83,9 @@ func TestAgentFeaturesAreRecordedAndSanitised(t *testing.T) {
 		{"Both", ""},
 		{"both;drop", ""},
 		{"<b>both</b>", ""},
-		{strings.Repeat("a,", 200), ""},
+		{"both,New_Thing,probe-stamp", "both,probe-stamp"},
+		{"both," + strings.Repeat("x", 33), "both"},
+		{strings.Repeat("a,", 200), strings.TrimSuffix(strings.Repeat("a,", 64), ",")},
 	} {
 		assignedFamilies(t, h, agentID, key, c.header)
 		got := storedFeatures(t, st, agentID)

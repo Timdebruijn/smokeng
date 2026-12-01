@@ -587,7 +587,7 @@ export function agentQuietNote(
 
 /**
  * Why an agent measures nothing for a target of this probe type: the master did
- * not send it, because the agent said it predates the type. The version, when
+ * not send it, because the agent did not say it can measure the type. The version, when
  * the agent has reported one, tells which agent to upgrade.
  */
 export function agentCannotMeasureNote(a: { name: string; version?: string }, probeType: string): string {

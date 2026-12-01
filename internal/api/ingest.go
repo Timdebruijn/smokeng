@@ -208,7 +208,8 @@ func (s *server) handleAgentTargets(w http.ResponseWriter, r *http.Request) {
 	// and that is acceptable: a wrong value only changes what this same agent
 	// is sent and what is shown about it, and the request is signed, so it
 	// cannot be used to inject measurements or to speak for another agent.
-	if err := s.st.SetAgentFeatures(r.Context(), agent.ID, agentFeatureWords(r.Header)); err != nil {
+	features := agentFeatureWords(r.Header)
+	if err := s.st.SetAgentFeatures(r.Context(), agent.ID, features); err != nil {
 		log.Printf("agent targets: recording features for %q: %v", agent.Name, err)
 	}
 	targets, err := s.st.ListTargets(r.Context())
@@ -240,8 +241,10 @@ func (s *server) handleAgentTargets(w http.ResponseWriter, r *http.Request) {
 		}
 		// A target of a later probe type goes only to an agent that said it can
 		// measure it. An agent that predates the type would store it and then
-		// fail to validate the whole tree, so its other targets stop too.
-		if word := tree.ProbeFeature(res.ProbeType.Effective); word != "" && !agentFeatures(r.Header, word) {
+		// fail to validate the whole tree, so its other targets stop too. The
+		// words are the ones just recorded, so what an agent is sent and what
+		// the Agents page says about it cannot disagree.
+		if cannotMeasure(&features, res.ProbeType.Effective) {
 			continue
 		}
 		path, _ := tr.Path(n.ID)
@@ -299,21 +302,25 @@ func agentFeatures(h http.Header, word string) bool {
 	return false
 }
 
-// agentFeatureWords is the X-Agent-Features header as it is stored: spaces
-// removed, at most 256 bytes, and only lower-case letters, digits, '-' and ','.
-// Anything else stores "", because the value is written to the database and
-// shown in a UI.
+// agentFeatureWords is the X-Agent-Features header as it is stored and as the
+// gate on later probe types reads it: the words that are at most 32 lower-case
+// letters, digits and '-', the first 64 of them, joined by commas. Any other
+// word is dropped on its own, as agentFeatures ignores a word it does not know,
+// so a later agent's new word cannot cost it the ones this master does read.
+// Bounded and plain because the value is written to the database and shown in a
+// UI.
 func agentFeatureWords(h http.Header) string {
-	v := strings.ReplaceAll(strings.Join(h.Values("X-Agent-Features"), ","), " ", "")
-	if len(v) > 256 {
-		return ""
-	}
-	for _, c := range v {
-		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == ',') {
-			return ""
+	var words []string
+	for _, w := range strings.Split(strings.Join(h.Values("X-Agent-Features"), ","), ",") {
+		w = strings.TrimSpace(w)
+		plain := !strings.ContainsFunc(w, func(c rune) bool {
+			return !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-')
+		})
+		if w != "" && len(w) <= 32 && plain && len(words) < 64 {
+			words = append(words, w)
 		}
 	}
-	return v
+	return strings.Join(words, ",")
 }
 
 // cannotMeasure reports whether an agent that announced features (nil: it
