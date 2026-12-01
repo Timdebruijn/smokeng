@@ -213,7 +213,12 @@ function SignIn() {
             Latency monitoring with the full RTT distribution, at full resolution, forever. Sign
             in with your organisation account to see measurements.
           </p>
-          <a className="button primary block" href="/auth/login">
+          {/* The server sends the browser back to this screen after sign-in, so a
+              shared link opens what it points at and not the overview. */}
+          <a
+            className="button primary block"
+            href={`/auth/login?return=${encodeURIComponent(location.pathname + location.search)}`}
+          >
             Continue with OIDC
           </a>
           <p className="hint small">
@@ -634,7 +639,7 @@ function Graphs({ family, onOpenDetail }: { family: FamilyChoice; onOpenDetail: 
               }}
             >
               <label>
-                from <input type="datetime-local" value={custom.from} onChange={(e) => setCustom({ ...custom, from: e.target.value })} />
+                from <input autoFocus type="datetime-local" value={custom.from} onChange={(e) => setCustom({ ...custom, from: e.target.value })} />
               </label>
               <label>
                 to <input type="datetime-local" value={custom.to} onChange={(e) => setCustom({ ...custom, to: e.target.value })} />
