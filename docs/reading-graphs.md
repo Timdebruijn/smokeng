@@ -264,7 +264,8 @@ not about the measurement, and `userspace TX` / `userspace RX` on a `tcp`, `http
 target, where they are on every interval that got a reply. The plot's dot describes the window the
 plot shows, from 15 minutes to 30 days or a zoom; the overview counts over its last hour, so the
 two can differ for the same target. Until a plot has loaded once, and when its load failed, there
-is no dot. A target assigned to an agent that is not enrolled has the no data dot. The overview's
+is no dot; while another window loads the dot is still that of the one before, like the plot
+under it. A target assigned to an agent that is not enrolled has the no data dot. The overview's
 "Flagged" figure counts series by the same rule.
 
 A flagged row on the overview says by what under its host: each badge that counts, in how
