@@ -710,7 +710,9 @@ export function seriesNotes(
     sentAny ||= s.sent[i] > 0
     gotAny ||= s.received[i] > 0
   }
-  const probes = sentAny && !gotAny ? 'all' : 'some'
+  // With nothing sent at all there are no probes to count among: a "not sent"
+  // line then stands as it is, and "on some probes" would say less than happened.
+  const probes = !sentAny ? undefined : gotAny ? 'some' : 'all'
   // The flags that are about the interval as a whole (cut short, clock step)
   // pass no `probes`; reasons found on probes do.
   const note = (label: string, e: { count: number; last: number }, found?: 'some' | 'all') =>

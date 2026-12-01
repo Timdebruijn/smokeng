@@ -283,7 +283,9 @@ the target's page in how many intervals of its window.
 A reason counts an interval when at least one lost probe had it (the commonest, for a code), so it
 does not say every probe was lost: `timed out on some probes in every interval` can sit beside a
 median and a loss of 95%. Only when no probe got a reply in any interval does the row say `timed
-out in every interval, every probe lost`.
+out in every interval, every probe lost`. Where nothing was sent at all, as with no address or no
+route, there are no probes to count among and the row says only `not sent: no route in every
+interval`.
 
 | Badge | Meaning | What to do |
 | --- | --- | --- |

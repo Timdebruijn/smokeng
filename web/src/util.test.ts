@@ -660,6 +660,13 @@ test('seriesNotes says what a timeout count does not mean, and when every probe 
   assert.deepEqual(seriesNotes({ ...base, sent: [10, 10, 10], received: [0, 0, 0] }, 'tcp', at), [
     'timed out in every interval, every probe lost',
   ])
+  // Nothing was sent at all: there are no probes to count among, so the line
+  // stands as it is. "On some probes" would say less than happened.
+  const NOT_SENT = 1 << 6
+  const unsent = { ...base, flags: [NOT_SENT, NOT_SENT, NOT_SENT], sendErrors: [3, 3, 3], probeErrors: [null, null, null] }
+  assert.deepEqual(seriesNotes({ ...unsent, sent: [0, 0, 0], received: [0, 0, 0] }, 'icmp', at), [
+    'not sent: no route in every interval',
+  ])
 })
 
 test('namedFlags drops a bare flag only where its code is named', () => {
