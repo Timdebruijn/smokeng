@@ -198,7 +198,9 @@ func (t *Target) Validate() error {
 		switch *s.ProbeType {
 		case "icmp", "dns", "tcp", "http", "https", "irtt":
 		default:
-			return fmt.Errorf("tree: probe_type must be icmp, dns, tcp, http, https or irtt, got %q", *s.ProbeType)
+			if !slices.Contains(LaterProbeTypes, *s.ProbeType) {
+				return fmt.Errorf("tree: probe_type must be %s, got %q", probeTypeList(), *s.ProbeType)
+			}
 		}
 	}
 	if s.ProbePort != nil && (*s.ProbePort < 1 || *s.ProbePort > 65535) {
@@ -417,4 +419,29 @@ func resolve[T any](t *Tree, chain []*Target, get func(*Settings) *T) Value[T] {
 func isIPLiteral(host string) bool {
 	_, err := netip.ParseAddr(host)
 	return err == nil
+}
+
+// LaterProbeTypes are the probe types added after icmp, dns, tcp, http, https
+// and irtt, which every agent knows. A type added later goes here and nowhere
+// else in this package: validation accepts it, and the master sends a target
+// of that type only to an agent that announced its ProbeFeature (an agent
+// that predates the type would refuse it). It is a variable, not a constant
+// list, only so the tests of the packages that gate on it can add one; nothing
+// else writes to it.
+var LaterProbeTypes []string
+
+// ProbeFeature is the word an agent announces in X-Agent-Features to say it
+// can measure a later probe type. It is empty for a core type, which every
+// agent knows, and for a type that does not exist.
+func ProbeFeature(probeType string) string {
+	if slices.Contains(LaterProbeTypes, probeType) {
+		return "probe-" + probeType
+	}
+	return ""
+}
+
+// probeTypeList is the valid probe types as the error message names them.
+func probeTypeList() string {
+	all := append([]string{"icmp", "dns", "tcp", "http", "https", "irtt"}, LaterProbeTypes...)
+	return strings.Join(all[:len(all)-1], ", ") + " or " + all[len(all)-1]
 }

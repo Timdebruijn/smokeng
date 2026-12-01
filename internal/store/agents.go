@@ -29,11 +29,15 @@ type AgentRecord struct {
 	// Empty for the local prober, and for an agent that has never been heard
 	// from or predates version reporting.
 	Version string
+	// Features is what the agent announced when it last pulled its targets,
+	// comma-separated. nil means it has never said (it has not pulled from a
+	// master of this version or later); "" means it pulled and announced nothing.
+	Features *string
 }
 
 func (s *SQLite) ListAgents(ctx context.Context) ([]AgentRecord, error) {
 	rows, err := s.db.QueryContext(ctx,
-		"SELECT id, name, pubkey, enabled, last_seen, version FROM agents ORDER BY id")
+		"SELECT id, name, pubkey, enabled, last_seen, version, features FROM agents ORDER BY id")
 	if err != nil {
 		return nil, err
 	}
@@ -43,9 +47,12 @@ func (s *SQLite) ListAgents(ctx context.Context) ([]AgentRecord, error) {
 		var a AgentRecord
 		var pub []byte
 		var lastSeen sql.NullInt64
-		var version sql.NullString
-		if err := rows.Scan(&a.ID, &a.Name, &pub, &a.Enabled, &lastSeen, &version); err != nil {
+		var version, features sql.NullString
+		if err := rows.Scan(&a.ID, &a.Name, &pub, &a.Enabled, &lastSeen, &version, &features); err != nil {
 			return nil, err
+		}
+		if features.Valid {
+			a.Features = &features.String
 		}
 		a.Version = version.String
 		if len(pub) > 0 {
@@ -190,6 +197,15 @@ func (s *SQLite) TouchAgent(ctx context.Context, id, at int64, version string) e
 	}
 	_, err := s.db.ExecContext(ctx,
 		"UPDATE agents SET last_seen = ?, version = ? WHERE id = ?", at, version, id)
+	return err
+}
+
+// SetAgentFeatures records the feature words an agent announced. It writes only
+// when they differ from what is stored (IS NOT treats NULL as a value), so an
+// agent pulling every minute does not rewrite its row each time.
+func (s *SQLite) SetAgentFeatures(ctx context.Context, id int64, features string) error {
+	_, err := s.db.ExecContext(ctx,
+		"UPDATE agents SET features = ? WHERE id = ? AND features IS NOT ?", features, id, features)
 	return err
 }
 
