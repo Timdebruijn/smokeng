@@ -13,6 +13,7 @@ import {
   RANGES,
   relativeTime,
   rangeWords,
+  guideURL,
   countedFlags,
   countUnacked,
   csvCell,
@@ -616,4 +617,13 @@ test('namedFlags drops a bare flag only where its code is named', () => {
   assert.deepEqual(namedFlags(flags, true, false).map((f) => f.label), ['not sent', 'cut short'])
   assert.deepEqual(namedFlags(flags, false, true).map((f) => f.label), ['cut short', 'ICMP errors'])
   assert.deepEqual(namedFlags(flags, false, false), flags)
+})
+
+test('guideURL points a release at its own tag and anything else at main', () => {
+  const at = (ref: string) => `https://github.com/Timdebruijn/smokeng/blob/${ref}/docs/reading-graphs.md`
+  assert.equal(guideURL('v0.35.0'), at('v0.35.0'))
+  assert.equal(guideURL('0.35.0'), at('v0.35.0'))
+  for (const v of ['dev', 'unknown', '', undefined, 'v0.35.0-3-gabc1234', 'abc1234-dirty', 'v0.35.0-rc1', 'v0.35']) {
+    assert.equal(guideURL(v), at('main'), String(v))
+  }
 })

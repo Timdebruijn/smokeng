@@ -20,7 +20,7 @@ import {
   type Target,
 } from './api'
 import { fmtLoss, fmtUs } from './format'
-import { Stat, StatusDot, ErrorText, LivePill, ResetZoom, downloadCSV, useTimeWindow } from './shared'
+import { Stat, StatusDot, ErrorText, LivePill, PlotHelp, ResetZoom, downloadCSV, useTimeWindow } from './shared'
 import {
   RANGES,
   agentQuietNote,
@@ -115,12 +115,14 @@ export default function Detail({
   target,
   agents,
   family,
+  version,
   onBack,
   onEdit,
 }: {
   target: Target
   agents: AgentInfo[]
   family: FamilyChoice
+  version?: string
   onBack: () => void
   onEdit: () => void
 }) {
@@ -286,6 +288,9 @@ export default function Detail({
             ))}
           </div>
           <LivePill live={live} onToggle={toggleLive} />
+          <PlotHelp version={version}>
+            15m to 30d choose the window. live follows the present. To zoom in, drag on the plot.
+          </PlotHelp>
           {zoom && <ResetZoom onReset={() => setZoom(null)} />}
         </div>
         {agentId === null ? (

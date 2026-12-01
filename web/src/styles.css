@@ -310,6 +310,26 @@ main:focus {
   padding: 12px;
   font-size: 13px;
   overflow-wrap: anywhere;
+  /* Taller than the screen scrolls inside itself; the browser centres it. */
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+}
+
+.hint-pop p,
+.hint-pop ul {
+  margin: 0 0 8px;
+}
+
+.hint-pop > :last-child {
+  margin-bottom: 0;
+}
+
+.hint-list {
+  padding-left: 1.2em;
+}
+
+.hint-pop a {
+  color: var(--accent-text);
 }
 
 .quality {

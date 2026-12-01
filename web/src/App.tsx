@@ -30,7 +30,7 @@ import {
   type PlotSeries,
   type Route,
 } from './util'
-import { announce, Announcer, ErrorText, Hint, keepInView, LivePill, ResetZoom, useTimeWindow } from './shared'
+import { announce, Announcer, ErrorText, keepInView, LivePill, PlotHelp, ResetZoom, useTimeWindow } from './shared'
 
 type View = Route['view']
 type HeaderMenu = 'user' | 'a11y' | 'bell' | null
@@ -175,12 +175,13 @@ export default function App() {
         <DetailRoute
           targetId={detailId}
           family={family}
+          version={me?.version}
           onBack={() => setView('graphs')}
           onEdit={() => setView('targets')}
           onName={setDetailName}
         />
       ) : view === 'graphs' ? (
-        <Graphs family={family} onOpenDetail={openDetail} />
+        <Graphs family={family} version={me?.version} onOpenDetail={openDetail} />
       ) : view === 'targets' ? (
         <Admin isAdmin={isAdmin} />
       ) : view === 'alerts' ? (
@@ -419,7 +420,7 @@ function AppHeader({
   )
 }
 
-function Graphs({ family, onOpenDetail }: { family: FamilyChoice; onOpenDetail: (id: number) => void }) {
+function Graphs({ family, version, onOpenDetail }: { family: FamilyChoice; version?: string; onOpenDetail: (id: number) => void }) {
   const [targets, setTargets] = useState<Target[]>([])
   const [agents, setAgents] = useState<AgentInfo[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -613,12 +614,9 @@ function Graphs({ family, onOpenDetail }: { family: FamilyChoice; onOpenDetail: 
           >
             compare
           </button>
-          <Hint
-            className="pill"
-            text="custom: choose the start and the end of the window yourself. zoom out: show twice as much time. compare: draw the medians of the targets shown as lines on one axis. To zoom in, drag on a target's plot, or press Enter on one that has the keyboard focus."
-          >
-            help
-          </Hint>
+          <PlotHelp version={version}>
+            custom: choose the start and the end of the window yourself. zoom out: show twice as much time. compare: draw the medians of the targets shown as lines on one axis. To zoom in, drag on a target's plot, or press Enter on one that has the keyboard focus.
+          </PlotHelp>
           <span className="spacer" />
           <span className="span-label">{spanLabel}</span>
           {zoom ? (
@@ -867,12 +865,14 @@ function GroupToggle({
 function DetailRoute({
   targetId,
   family,
+  version,
   onBack,
   onEdit,
   onName,
 }: {
   targetId: number
   family: FamilyChoice
+  version?: string
   onBack: () => void
   onEdit: () => void
   onName: (name: string) => void
@@ -892,7 +892,7 @@ function DetailRoute({
   if (targets === null) return <p className="hint">Loading…</p>
   // A link can outlive its target, and the list can fail to load.
   if (!target) return <ErrorText>This target could not be loaded. It may have been removed.</ErrorText>
-  return <Detail target={target} agents={agents} family={family} onBack={onBack} onEdit={onEdit} />
+  return <Detail target={target} agents={agents} family={family} version={version} onBack={onBack} onEdit={onEdit} />
 }
 
 function fmtSpan(seconds: number): string {
