@@ -1491,6 +1491,13 @@ html {
   flex-wrap: wrap;
 }
 
+/* One state of a rule on its own line, under the rule's name. */
+.alert-state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .setting-line {
   border-bottom: 1px solid var(--border);
 }
