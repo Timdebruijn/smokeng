@@ -26,6 +26,7 @@
 // is no checksum, and a flipped bit in a sample is a different sample.
 
 import type { ExtraSeries, Series } from './api.ts'
+import { SERIES_NAMES } from './series.ts'
 
 const fail = (what: string): never => {
   throw new Error(`measurements: malformed response (${what})`)
@@ -206,6 +207,8 @@ function readSchema(schema: Table): ColSpec[] {
  * list, its width in bytes, and whether it is signed. The per-packet series are
  * lists of signed 32-bit integers.
  */
+const SERIES_COLUMNS = SERIES_NAMES.map((n) => [n, 'list', 4, true] as const)
+
 const EXPECTED_INTS: readonly (readonly [string, 'int' | 'list', 1 | 2 | 4, boolean])[] = [
   ['sent', 'int', 2, false],
   ['received', 'int', 2, false],
@@ -215,9 +218,7 @@ const EXPECTED_INTS: readonly (readonly [string, 'int' | 'list', 1 | 2 | 4, bool
   ['send_error', 'int', 1, false],
   ['loss_positions', 'list', 2, false],
   ['loss_window', 'int', 1, false],
-  ['ipdv_send', 'list', 4, true],
-  ['ipdv_receive', 'list', 4, true],
-  ['server_processing', 'list', 4, true],
+  ...SERIES_COLUMNS,
 ]
 
 /** What one batch holds for one column, as the reader needs it. */
@@ -414,9 +415,7 @@ const POOLED_INTS: readonly (readonly [string, 'int' | 'list', 1 | 2 | 4 | 8, bo
   ['flagged', 'int', 4, false],
   ['positional', 'int', 4, false],
   ['quantiles', 'list', 4, false],
-  ['ipdv_send', 'list', 4, true],
-  ['ipdv_receive', 'list', 4, true],
-  ['server_processing', 'list', 4, true],
+  ...SERIES_COLUMNS,
 ]
 
 /** The columns of a pooled read that every row has; the extra series may be null. */
