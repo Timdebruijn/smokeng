@@ -21,9 +21,9 @@ import {
   type Family,
 } from './util'
 import { setCursor, subscribeCursor } from './crosshair'
-import { chartSummary, positionalTitle, replyLines } from './format'
+import { chartFigures, chartSummary, positionalTitle, replyLines } from './format'
 import { AXIS_W, PLOT_HEIGHT, densityHeight, fmtClock, fmtWhen, inferSpan, rowAt, stepRow } from './layout'
-import { useRenderWorker, useWidth, StatusDot, ErrorText, Hint, downloadCSV } from './shared'
+import { useRenderWorker, useWidth, StatusDot, ErrorText, Hint, PlotFigures, downloadCSV } from './shared'
 import { zoomIn } from './util'
 import { csvFileName, roundTripRows } from './seriesCSV'
 
@@ -258,6 +258,7 @@ export default function Plot({
   // loading and after an error. The summary already says so for a screen reader.
   const [empty, setEmpty] = useState(false)
   const [summary, setSummary] = useState('')
+  const [figures, setFigures] = useState('')
   // Set only when the measurements fetch itself failed — not when it
   // succeeded with zero rows, which is a legitimate (and different) thing to
   // show. Cleared on the next successful fetch.
@@ -451,16 +452,9 @@ export default function Plot({
         setEmpty(n === 0)
         let intervals = n
         if (rows.pooled) intervals = rows.pooled.rounds.reduce((a, b) => a + b, 0)
-        setSummary(
-          chartSummary({
-            name: plotName,
-            when: `${fmtWhen(from)} – ${fmtWhen(to)}`,
-            medians: rows.median,
-            intervals,
-            sent: rows.sent,
-            received: rows.received,
-          }),
-        )
+        const fig = chartFigures({ medians: rows.median, intervals, sent: rows.sent, received: rows.received })
+        setFigures(fig)
+        setSummary(chartSummary(plotName, `${fmtWhen(from)} – ${fmtWhen(to)}`, fig))
         setQuality(
           series.pooled
             ? pooledFlags(series.flags, series.pooled.positional, series.probeErrors, series.icmpErrors, series.sendErrors, probeType, v6)
@@ -511,6 +505,7 @@ export default function Plot({
         setQuality([])
         setFetchError(e.message)
         setSummary(`${plotName}: measurements failed to load.`)
+        setFigures('')
         workerRef.current?.postMessage({ type: 'clear' })
         drawOverlay()
       })
@@ -697,6 +692,9 @@ export default function Plot({
           Use the arrow keys to move the cursor through the values, Enter to zoom in around it; Escape clears it.
         </span>
       </div>
+      {/* Not on a target's detail, where the tiles above the plot already give
+          the window in figures. */}
+      {onOpenDetail && <PlotFigures text={figures} />}
     </section>
   )
 }

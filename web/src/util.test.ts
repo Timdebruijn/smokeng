@@ -8,6 +8,7 @@ import {
   afterName,
   deliveryWarning,
   agentQuietNote,
+  agentCannotMeasureNote,
   alertKey,
   alertName,
   RANGES,
@@ -532,6 +533,14 @@ test('agentQuietNote says why a silent agent leaves no data, and nothing otherwi
   assert.equal(agentQuietNote({ name: 'ams', state: 'reporting', report_every_s: 75, last_seen: now }, now), null)
   // No state: local, disabled, or measuring nothing.
   assert.equal(agentQuietNote({ name: 'local' }, now), null)
+})
+
+test('agentCannotMeasureNote names the agent, its version when known, and the type', () => {
+  assert.equal(
+    agentCannotMeasureNote({ name: 'ams-01', version: 'v0.35.0' }, 'stamp'),
+    'ams-01 (v0.35.0) cannot measure probe_type stamp; upgrade the agent',
+  )
+  assert.equal(agentCannotMeasureNote({ name: 'ams-01' }, 'stamp'), 'ams-01 cannot measure probe_type stamp; upgrade the agent')
 })
 
 test('probeErrorName reads every kind, and an unknown code as its parts', () => {
