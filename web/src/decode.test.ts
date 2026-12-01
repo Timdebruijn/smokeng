@@ -209,9 +209,9 @@ function rename(b: Uint8Array, from: string, to: string) {
 test('the layout walk finds what the writer wrote', () => {
   const small = layout(load('small.arrow'))
   assert.deepEqual(small.map((m) => m.type), [1, 3])
-  assert.equal(small[1].nodes.length, 24)
-  assert.equal(small[1].bufs.length, 48)
-  assert.equal(new DataView(load('small.arrow').buffer).getUint32(small[0].fieldsCountPos!, true), 16)
+  assert.equal(small[1].nodes.length, 26)
+  assert.equal(small[1].bufs.length, 52)
+  assert.equal(new DataView(load('small.arrow').buffer).getUint32(small[0].fieldsCountPos!, true), 17)
   assert.deepEqual(layout(load('multi.arrow')).map((m) => m.type), [1, 3, 3, 3])
 })
 
@@ -420,7 +420,7 @@ test('a width changed by one byte of the schema is refused, not read as another 
   // to 8 made the reader take a column of 16-bit values for 8-bit ones and read every second byte.
   // probe_error is optional, and still refused at the wrong width rather than skipped.
   const small = load('small.arrow')
-  for (const at of [140, 868, 980, 1160, 1180, 1236]) {
+  for (const at of [144, 972, 1084, 1264, 1284, 1340]) {
     assert.equal(small[at], 16, `byte ${at} is a bit width of 16`)
     refused(patched(small, [[at, 8]]), /column is not an unsigned 16-bit/, `a width of 8 at ${at}`)
     // 32 bits of 16-bit data is refused too, though which rule gets there first depends

@@ -51,6 +51,7 @@ const SETTINGS: SettingDef[] = [
       { value: 'http', label: 'http — request, timed to the first byte' },
       { value: 'https', label: 'https — as http, including the TLS handshake' },
       { value: 'irtt', label: 'irtt — UDP session; needs irtt server at the far end' },
+      { value: 'ntp', label: 'ntp — time request to a server you run; needs probes at least 2 s apart' },
     ],
   },
   { key: 'interval_s', label: 'Interval', unit: 's', kind: 'number', min: 1 },
@@ -83,8 +84,8 @@ const SETTINGS: SettingDef[] = [
     kind: 'number',
     min: 1,
     max: 65535,
-    types: ['dns', 'tcp', 'http', 'https', 'irtt'],
-    hint: 'Unset uses the default for the type — 53, 80, 443, 2112. tcp has no default and needs one.',
+    types: ['dns', 'tcp', 'http', 'https', 'irtt', 'ntp'],
+    hint: 'Unset uses the default for the type — 53, 80, 443, 2112, 123. tcp has no default and needs one.',
   },
   {
     key: 'dns_query',
@@ -134,7 +135,7 @@ const SETTINGS: SettingDef[] = [
     label: 'Extra graphs',
     kind: 'series',
     types: SERIES_PROBE_TYPES,
-    hint: 'Which of the per-packet distributions measured beside the round trip are drawn. This changes what is shown, never what is kept — everything measured is stored regardless, so switching one on later shows its history rather than starting it from today. irtt targets measure jitter per direction and the time the far end held a packet, where the far end returns timestamps; http and https targets measure where the time of a request went.',
+    hint: 'Which of the per-packet distributions measured beside the round trip are drawn. This changes what is shown, never what is kept — everything measured is stored regardless, so switching one on later shows its history rather than starting it from today. irtt targets measure jitter per direction and the time the far end held a packet, where the far end returns timestamps; http and https targets measure where the time of a request went; ntp targets measure the time the server held a request and the offset of its clock.',
   },
   {
     key: 'positional_loss',

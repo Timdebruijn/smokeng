@@ -116,8 +116,8 @@ loss shows up, it is in the graph with timestamps and in an [availability report
 you can download as CSV. Availability is always shown next to coverage, so a gap passes for neither
 uptime nor downtime.
 
-**Find the cause.** Six probe types, each producing a real RTT distribution: `icmp`, `dns`, `tcp`,
-`http`, `https` and `irtt`. A resolver that crawls behind a box that pings fine, TCP where ICMP is
+**Find the cause.** Seven probe types, each producing a real RTT distribution: `icmp`, `dns`, `tcp`,
+`http`, `https`, `irtt` and `ntp`. A resolver that crawls behind a box that pings fine, TCP where ICMP is
 rate-limited, HTTPS for what users actually wait on. Route changes seen from the master are marked on the same time axis.
 Drop an agent elsewhere and compare vantage points: each one is its own series, never averaged.
 
@@ -172,6 +172,7 @@ deletes whole intervals; it never coarsens them.
 | `tcp` | SYN to completed handshake | userspace, flagged |
 | `http` / `https` | request to response, fresh connection, TLS included | userspace, flagged |
 | `irtt` | UDP session against an irtt server you run | userspace, flagged |
+| `ntp` | NTP request to a time server you run, less the server's hold time | kernel, both directions |
 
 `probe_mode` sends the N probes of an interval as a **burst** or **spreads** them across it.
 

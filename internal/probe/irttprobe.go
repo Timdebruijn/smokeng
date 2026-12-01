@@ -39,7 +39,7 @@ func probeIRTT(ctx context.Context, col *collector, addr netip.Addr, spec Target
 		port = defaultIRTTPort
 	}
 
-	step := irttStep(spec)
+	step := probeStep(spec)
 
 	cfg := irtt.NewClientConfig()
 	// Its own timer. NewClientConfig points every client at the package-level
@@ -245,11 +245,12 @@ func irttDuration(spec TargetSpec, step time.Duration, available time.Duration) 
 	return min(want, limit)
 }
 
-// irttStep is the spacing between an irtt session's packets, paced to match the
-// target's probe mode so switching a target between icmp and irtt changes what
-// the packets are, not when they go out. Shared with validateSpec, which
-// refuses a target whose step is not positive.
-func irttStep(spec TargetSpec) time.Duration {
+// probeStep is the spacing between a target's probes, which for irtt is the
+// spacing of a session's packets: paced to match the target's probe mode so
+// switching a target between icmp and irtt changes what the packets are, not
+// when they go out. Shared with validateSpec, which refuses an irtt target
+// whose step is not positive and an ntp target whose step is under ntpMinStep.
+func probeStep(spec TargetSpec) time.Duration {
 	if spec.Mode == "spread" && spec.Pings > 0 {
 		return time.Duration(spec.IntervalS) * time.Second / time.Duration(spec.Pings)
 	}

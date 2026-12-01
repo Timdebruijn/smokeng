@@ -318,8 +318,8 @@ test('countedFlags leaves out the userspace pair only where the probe type alway
     assert.equal(countedFlags(0b11 | (1 << 3), type), 1 << 3, type)
     assert.equal(countedFlags(1 << 5, type), 1 << 5, type)
   }
-  // icmp and dns are stamped by the kernel, so there the pair means that failed.
-  for (const type of ['icmp', 'dns', '', undefined, null]) {
+  // icmp, dns and ntp are stamped by the kernel, so there the pair means that failed.
+  for (const type of ['icmp', 'dns', 'ntp', '', undefined, null]) {
     assert.equal(countedFlags(0b11, type), 0b11, String(type))
     assert.equal(countedFlags(0b10, type), 0b10, String(type))
   }
@@ -550,6 +550,12 @@ test('probeErrorName reads every kind, and an unknown code as its parts', () => 
   assert.equal(probeErrorName(0x3002), 'DNS SERVFAIL')
   assert.equal(probeErrorName(0x3003), 'DNS NXDOMAIN')
   assert.equal(probeErrorName(0x3000 | 23), 'DNS rcode 23')
+  assert.equal(probeErrorName(0x4001), 'NTP rate limited (RATE)')
+  assert.equal(probeErrorName(0x4002), 'NTP access denied (DENY)')
+  assert.equal(probeErrorName(0x4003), 'NTP access restricted (RSTR)')
+  assert.equal(probeErrorName(0x4004), "NTP kiss-o'-death")
+  assert.equal(probeErrorName(0x4005), 'NTP unsynchronised')
+  assert.equal(probeErrorName(0x4000 | 99), 'NTP reason 99')
   assert.equal(probeErrorName(0x1000 | 99), 'connection error 99')
   assert.equal(probeErrorName(0x7001), 'probe error 28673')
 })

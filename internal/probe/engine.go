@@ -277,9 +277,20 @@ func validateSpec(spec TargetSpec) error {
 		// is the way to reach it (tree.Validate allows a zero gap because it is
 		// fine for icmp). Refuse it here, the way a portless tcp target is
 		// refused, rather than measure a lie.
-		if irttStep(spec) <= 0 {
+		if probeStep(spec) <= 0 {
 			return errors.New("probe_type irtt needs a positive send interval; in burst mode " +
 				"that means burst_gap_ms > 0")
+		}
+		return nil
+	case "ntp":
+		// An ntpd with `restrict ... limited` discards packets that come within
+		// two seconds of the previous one, and smokeng's defaults (20 probes
+		// 10 ms apart) would read as loss the limiter made. Refuse it rather
+		// than record that as the server's.
+		if probeStep(spec) < ntpMinStep {
+			return errors.New("probe_type ntp needs probes at least 2 s apart, because NTP servers " +
+				"rate-limit closer ones; in spread mode that means interval_s / pings_per_interval >= 2, " +
+				"in burst mode burst_gap_ms >= 2000")
 		}
 		return nil
 	}
@@ -724,14 +735,16 @@ func (e *Engine) traceOnce(ctx context.Context, spec TargetSpec) {
 
 // runUserspaceProbe dispatches the probe types that do not share the icmp
 // socket. Most of them are timed around a userspace call and finalize flags
-// their measurements accordingly; dns is the exception, running on a socket of
-// its own so the kernel can stamp it (dnssocket.go). Either way the flags say
+// their measurements accordingly; dns and ntp are the exceptions, running on a
+// socket of their own so the kernel can stamp them (dnssocket.go). Either way the flags say
 // which happened, because a band widened by a busy prober must not read as a
 // slow service.
 func runUserspaceProbe(ctx context.Context, col *collector, idx int, addr netip.Addr, spec TargetSpec) {
 	switch spec.ProbeType {
 	case "dns":
 		probeDNS(ctx, col, idx, addr, spec)
+	case "ntp":
+		probeNTP(ctx, col, idx, addr, spec)
 	case "tcp":
 		probeTCP(ctx, col, idx, addr, spec)
 	case "http", "https":

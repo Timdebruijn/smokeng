@@ -72,7 +72,7 @@ const SETTING_LABELS: {
   { key: 'burst_gap_ms', label: 'Burst gap', unit: 'ms' },
   { key: 'timeout_ms', label: 'Timeout', unit: 'ms' },
   { key: 'packet_size', label: 'Packet size', unit: 'bytes', types: ['icmp', 'irtt'] },
-  { key: 'probe_port', label: 'Port', types: ['dns', 'tcp', 'http', 'https', 'irtt'] },
+  { key: 'probe_port', label: 'Port', types: ['dns', 'tcp', 'http', 'https', 'irtt', 'ntp'] },
   { key: 'dns_query', label: 'DNS query', types: ['dns'] },
   { key: 'dns_rr_type', label: 'DNS record type', types: ['dns'] },
   { key: 'http_path', label: 'HTTP path', types: ['http', 'https'] },

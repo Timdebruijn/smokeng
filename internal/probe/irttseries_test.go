@@ -461,7 +461,7 @@ func TestShortSessionIsNotLoss(t *testing.T) {
 // would catch a gross change, not a shifted margin.
 func TestIRTTDurationLeavesRoomForASkippedSlot(t *testing.T) {
 	spec := TargetSpec{Pings: 20, Mode: "burst", BurstGapMS: 1000, IntervalS: 300}
-	step := irttStep(spec)
+	step := probeStep(spec)
 	sends := func(duration time.Duration, skips int) int {
 		n := int(duration / step)
 		if duration%step != 0 {
@@ -505,7 +505,7 @@ func TestIRTTDurationLeavesRoomForASkippedSlot(t *testing.T) {
 // one the wider window was added to fix.
 func TestIRTTDurationFitsTheBucket(t *testing.T) {
 	spread := TargetSpec{Pings: 20, Mode: "spread", IntervalS: 300}
-	step := irttStep(spread)
+	step := probeStep(spread)
 	available := time.Duration(spread.IntervalS) * time.Second
 
 	ideal := step * time.Duration(spread.Pings+1)
@@ -524,7 +524,7 @@ func TestIRTTDurationFitsTheBucket(t *testing.T) {
 
 	// Burst mode has room to spare, so the clamp must not touch it.
 	burst := TargetSpec{Pings: 20, Mode: "burst", BurstGapMS: 1000, IntervalS: 300}
-	bstep := irttStep(burst)
+	bstep := probeStep(burst)
 	want := bstep * time.Duration(burst.Pings+1)
 	if got := irttDuration(burst, bstep, 300*time.Second); got != want {
 		t.Errorf("burst duration = %v, want the unclamped %v", got, want)

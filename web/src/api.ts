@@ -368,7 +368,7 @@ export interface TargetSettings {
   packet_size: SettingValue<number>
   dscp: SettingValue<number>
   agents: SettingValue<string>
-  /** What the N probes of an interval are: icmp, dns, tcp, http, https, irtt. */
+  /** What the N probes of an interval are: icmp, dns, tcp, http, https, irtt, ntp. */
   probe_type: SettingValue<string>
   /** 0 means "the default for this probe type"; tcp has none and requires one. */
   probe_port: SettingValue<number>
@@ -681,6 +681,15 @@ const PROBE_CONN: Record<number, string> = {
   7: 'no route to host',
 }
 
+/** store.ProbeNTP*: why an NTP server's reply is not a time. */
+const NTP_REASONS: Record<number, string> = {
+  1: 'rate limited (RATE)',
+  2: 'access denied (DENY)',
+  3: 'access restricted (RSTR)',
+  4: 'kiss-o\'-death',
+  5: 'unsynchronised',
+}
+
 /** The DNS response codes, by number (RFC 1035 and 2136). */
 const DNS_RCODES: Record<number, string> = {
   1: 'FORMERR',
@@ -706,6 +715,7 @@ export function probeErrorName(code: number): string {
   if (kind === 1) return PROBE_CONN[detail] ?? `connection error ${detail}`
   if (kind === 2) return `HTTP ${detail}`
   if (kind === 3) return `DNS ${DNS_RCODES[detail] ?? `rcode ${detail}`}`
+  if (kind === 4) return `NTP ${NTP_REASONS[detail] ?? `reason ${detail}`}`
   return `probe error ${code}`
 }
 
