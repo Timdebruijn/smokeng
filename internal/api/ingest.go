@@ -203,6 +203,15 @@ func (s *server) handleAgentTargets(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// Recorded so the Agents page can say why an agent does not measure a
+	// target (agentCannotMeasure). The header is unsigned, like X-Agent-Version,
+	// and that is acceptable: a wrong value only changes what this same agent
+	// is sent and what is shown about it, and the request is signed, so it
+	// cannot be used to inject measurements or to speak for another agent.
+	features := agentFeatureWords(r.Header)
+	if err := s.st.SetAgentFeatures(r.Context(), agent.ID, features); err != nil {
+		log.Printf("agent targets: recording features for %q: %v", agent.Name, err)
+	}
 	targets, err := s.st.ListTargets(r.Context())
 	if err != nil {
 		internalError(w, err)
@@ -228,6 +237,14 @@ func (s *server) handleAgentTargets(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !assignedTo(res.Agents.Effective, agent.Name) {
+			continue
+		}
+		// A target of a later probe type goes only to an agent that said it can
+		// measure it. An agent that predates the type would store it and then
+		// fail to validate the whole tree, so its other targets stop too. The
+		// words are the ones just recorded, so what an agent is sent and what
+		// the Agents page says about it cannot disagree.
+		if cannotMeasure(&features, res.ProbeType.Effective) {
 			continue
 		}
 		path, _ := tr.Path(n.ID)
@@ -283,6 +300,70 @@ func agentFeatures(h http.Header, word string) bool {
 		}
 	}
 	return false
+}
+
+// agentFeatureWords is the X-Agent-Features header as it is stored and as the
+// gate on later probe types reads it: the words that are at most 32 lower-case
+// letters, digits and '-', the first 64 of them, joined by commas. Any other
+// word is dropped on its own, as agentFeatures ignores a word it does not know,
+// so a later agent's new word cannot cost it the ones this master does read.
+// Bounded and plain because the value is written to the database and shown in a
+// UI.
+func agentFeatureWords(h http.Header) string {
+	var words []string
+	for _, w := range strings.Split(strings.Join(h.Values("X-Agent-Features"), ","), ",") {
+		w = strings.TrimSpace(w)
+		plain := !strings.ContainsFunc(w, func(c rune) bool {
+			return !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-')
+		})
+		if w != "" && len(w) <= 32 && plain && len(words) < 64 {
+			words = append(words, w)
+		}
+	}
+	return strings.Join(words, ",")
+}
+
+// cannotMeasure reports whether an agent that announced features (nil: it
+// never has) cannot measure probeType: the type has a feature word and the
+// agent did not announce it. An agent that has never said is unknown, not
+// unable.
+func cannotMeasure(features *string, probeType string) bool {
+	word := tree.ProbeFeature(probeType)
+	return word != "" && features != nil && !slices.Contains(strings.Split(*features, ","), word)
+}
+
+// agentCannotMeasure returns, per agent name, the probe types of the enabled
+// host targets the caller can see that are assigned to that agent and that it
+// cannot measure, sorted and without duplicates.
+func agentCannotMeasure(sc *Scope, targets []tree.Target, agents []store.AgentRecord) (map[string][]string, error) {
+	features := map[string]*string{}
+	for _, a := range agents {
+		if a.ID != store.LocalAgentID {
+			features[a.Name] = a.Features
+		}
+	}
+	out := map[string][]string{}
+	for i := range targets {
+		n := &targets[i]
+		if n.Host == nil || !n.Enabled || !sc.Visible(n.ID) {
+			continue
+		}
+		res, err := sc.tr.Resolve(n.ID)
+		if err != nil {
+			return nil, err
+		}
+		pt := res.ProbeType.Effective
+		for _, name := range strings.Fields(res.Agents.Effective) {
+			if f, ok := features[name]; ok && cannotMeasure(f, pt) {
+				out[name] = append(out[name], pt)
+			}
+		}
+	}
+	for name, types := range out {
+		slices.Sort(types)
+		out[name] = slices.Compact(types)
+	}
+	return out, nil
 }
 
 // assignedFamily is the address_family sent to an agent: both only for an
@@ -352,7 +433,12 @@ func (s *server) handleAgents(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	cadence, err := agentCadences(sc, targets)
+	cadence, err := agentCadences(sc, targets, agents)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	cannot, err := agentCannotMeasure(sc, targets, agents)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -388,6 +474,11 @@ func (s *server) handleAgents(w http.ResponseWriter, r *http.Request) {
 			item["version"] = s.version
 		} else if a.Version != "" {
 			item["version"] = a.Version
+		}
+		// Probe types it was assigned and did not announce it can measure: the
+		// master does not send those, so this is why nothing arrives for them.
+		if types := cannot[a.Name]; len(types) > 0 {
+			item["cannot_measure"] = types
 		}
 		// The public key is enrolment material, and belongs to whoever
 		// administers agents rather than to whoever reads their graphs.

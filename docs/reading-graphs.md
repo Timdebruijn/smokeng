@@ -64,6 +64,12 @@ underlying round-trip times, never a median of per-interval medians. It **breaks
 rather than interpolating across them: a discontinuity means smokeng has no data there,
 and it will not draw a line implying otherwise.
 
+Under each plot on Graphs, and under each extra series on a target's detail, a line of text
+gives the window in figures: how many intervals it holds, the lowest and the highest point of
+the median line ("median between 353µs and 615µs"), and the loss over everything sent. It says
+where the line runs, not where it usually is: one spike sets the upper figure. For the median,
+p95 and spread of every sample in the window, open the target's detail.
+
 ## The loss rail
 
 The thin strip beneath the plot, labelled `loss`, colours packet loss per column on a
