@@ -11,7 +11,7 @@ import {
   type NewAgentToken,
 } from './api'
 import { ConfirmButton, StatusDot, useAction, useFormError, useCopy, useParkedFocus, ErrorText } from './shared'
-import { agentQuietNote, relativeTime } from './util'
+import { agentCannotMeasureNote, agentQuietNote, relativeTime } from './util'
 
 const TTL_OPTIONS: { seconds: number; label: string }[] = [
   { seconds: 900, label: '15 minutes' },
@@ -232,6 +232,13 @@ function AgentRow({
         ) : agent.state === 'reporting' ? (
           <span className="dim">reporting</span>
         ) : null}
+        {/* One sentence per probe type, in words: the master does not send
+            these targets to an agent that predates the type. */}
+        {agent.cannot_measure?.map((t) => (
+          <div key={t} className="agent-quiet">
+            {agentCannotMeasureNote(agent, t)}
+          </div>
+        ))}
       </td>
       <td>
         {!agent.is_local && !readOnly && (
