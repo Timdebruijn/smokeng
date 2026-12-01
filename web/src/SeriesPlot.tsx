@@ -77,6 +77,7 @@ export default function SeriesPlot({
   const workerRef = useRenderWorker(canvasRef, `series ${targetId}${family ? `/${family}` : ''}/${name}`)
   const label = SERIES_LABELS[name]
   const hintId = useId()
+  const summaryId = useId()
   const plotName = [targetName, label?.title ?? name, family].filter(Boolean).join(' ')
   const when = `${fmtWhen(from)} – ${fmtWhen(to)}`
 
@@ -309,11 +310,11 @@ export default function SeriesPlot({
         tabIndex={0}
         role="group"
         aria-label={`${plotName} values`}
-        aria-describedby={hintId}
+        aria-describedby={`${summaryId} ${hintId}`}
         onKeyDown={onKey}
         onBlur={onBlur}
       >
-        <canvas ref={canvasRef} role="img" aria-label={summary || `${plotName}: loading.`} />
+        <canvas ref={canvasRef} id={summaryId} role="img" aria-label={summary || `${plotName}: loading.`} />
         <canvas ref={overlayRef} className="series-overlay" aria-hidden="true" />
         <div ref={liveRef} className="visually-hidden" aria-live="polite" />
         <span id={hintId} hidden>
