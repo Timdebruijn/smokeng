@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"path/filepath"
 	"testing"
+
+	"github.com/timdebruijn/smokeng/internal/series"
 )
 
 func writeOne(t *testing.T, s *SQLite, m Measurement) {
@@ -449,4 +451,32 @@ func TestV32LeavesExistingRowsWithoutProbeError(t *testing.T) {
 	}
 	check("migrating a v31 database")
 	check("opening it again")
+}
+
+func TestPhaseSeriesRoundTrip(t *testing.T) {
+	s := openStore(t)
+	writeOne(t, s, Measurement{
+		TargetID: 1, AgentID: 2, TS: 1000, Sent: 2, Received: 2, Samples: []uint32{100, 200},
+		Series: map[string][]int32{
+			series.PhaseConnect: {10, 20},
+			series.PhaseTLS:     {},
+			series.PhaseWait:    {50, 60},
+		},
+	})
+	got, err := s.QueryRange(context.Background(), 1, 2, 0, 0, 2000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("got %d measurements, want 1", len(got))
+	}
+	if v := got[0].Series[series.PhaseWait]; len(v) != 2 || v[0] != 50 || v[1] != 60 {
+		t.Errorf("phase_wait = %v, want [50 60]", v)
+	}
+	if v, ok := got[0].Series[series.PhaseTLS]; !ok || len(v) != 0 {
+		t.Errorf("phase_tls = %v (present %v), want present and empty", v, ok)
+	}
+	if _, ok := got[0].Series[SeriesIPDVSend]; ok {
+		t.Error("a series that was never written came back present")
+	}
 }
