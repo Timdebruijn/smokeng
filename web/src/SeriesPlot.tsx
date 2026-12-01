@@ -113,7 +113,7 @@ export default function SeriesPlot({
           setState(s.ts.length === 0 ? 'empty' : 'unmeasured')
           setFigures('')
           setSummary(
-            chartSummary(plotName, when, s.ts.length === 0 ? 'no data in this window' : 'not measured in this session'),
+            chartSummary(plotName, when, s.ts.length === 0 ? 'no data in this window' : SERIES_TABLE[name].unmeasuredShort),
           )
           workerRef.current.postMessage({ type: 'clear' })
           return
@@ -232,14 +232,15 @@ export default function SeriesPlot({
       }
       const v = rows.median[idx]
       // Three different things, and the graph used to call all of them "not
-      // measured": the peer could not report it, it could but this interval
-      // had nothing to difference (one reply, so no consecutive pair), and a
-      // real value.
+      // measured": the prober could not report it, it could but this interval
+      // had no value (for jitter one reply, so no consecutive pair; for a phase
+      // no probe that succeeded), and a real value. The series says what its
+      // own empty interval is called.
       let reading: string
       if (!Number.isNaN(v)) {
         reading = `median ${SERIES_TABLE[name].signed ? fmtSigned(v) : fmtUs(v)}`
       } else if (rows.measured[idx] === 1) {
-        reading = 'nothing to compare'
+        reading = SERIES_TABLE[name].empty
       } else {
         reading = 'not measured'
       }
@@ -292,7 +293,7 @@ export default function SeriesPlot({
 
   const exportCSV = () => {
     const rows = rowsRef.current
-    if (rows) downloadCSV(csvFileName([targetName, family, name], rows.range.from, rows.range.to), extraSeriesRows(rows))
+    if (rows) downloadCSV(csvFileName([targetName, family, name], rows.range.from, rows.range.to), extraSeriesRows(rows, SERIES_TABLE[name].empty))
   }
 
   return (
@@ -327,12 +328,7 @@ export default function SeriesPlot({
         </span>
         {state === 'empty' && <p className="series-note">No measurements in this window.</p>}
         {state === 'unmeasured' && (
-          <p className="series-note">
-            Not measured. This session's timestamps do not support it — the far end stamps at the
-            midpoint or on one side only, or negotiated the monotonic clock away, and the figure
-            would mean something other than its heading. Check what the <code>irtt server</code>{' '}
-            was started with.
-          </p>
+          <p className="series-note">{SERIES_TABLE[name].unmeasured}</p>
         )}
         {state === 'error' && <p className="series-note">Could not load this series.</p>}
       </div>

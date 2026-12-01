@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/timdebruijn/smokeng/internal/series"
 	"github.com/timdebruijn/smokeng/internal/store"
 	"github.com/timdebruijn/smokeng/internal/tree"
 )
@@ -74,9 +75,10 @@ type collector struct {
 	startWall time.Time
 	startMono time.Time
 	// series holds the extra per-packet distributions a probe measured beside
-	// the round trip. Only irtt fills this in, and only for the series its peer
-	// gave it the timestamps to compute; the rest stay absent rather than
-	// present-and-zero. See store.SeriesIPDVSend.
+	// the round trip, filled in by irtt for the series its peer gave it the
+	// timestamps to compute; the rest stay absent rather than present-and-zero.
+	// See store.SeriesIPDVSend. The http phases are not kept here: they ride on
+	// the pings, and finalize builds them from the pings that gave a sample.
 	series map[string][]int32
 }
 
@@ -173,7 +175,21 @@ type ping struct {
 	// Why the far end gave this probe no successful answer, when a probe type
 	// can tell (store.ProbeError); zero means it could not, or did not need to.
 	probeErr uint16
+	// Where the time of an http or https probe went, in series.All order of the
+	// phases: connect, tls, wait. A phase is only meaningful where phaseOK says
+	// its two stamps were taken. Kept per ping, not per bucket, so finalize can
+	// count only the probes whose sample it kept.
+	phase   [numPhases]time.Duration
+	phaseOK [numPhases]bool
 }
+
+// The three phases of an http or https probe, as indexes into ping.phase.
+const (
+	phaseConnect = iota
+	phaseTLS
+	phaseWait
+	numPhases
+)
 
 func newCollector(n int, late *atomic.Int64) *collector {
 	now := time.Now()
@@ -286,6 +302,19 @@ func (c *collector) onProbeError(idx int, code uint16) {
 	c.pings[idx].probeErr = code
 }
 
+// onPhases records where the time of this probe went. ok says which of the
+// phases were measured; the others are left out of the series rather than
+// stored as zero. It is a no-op once the bucket is finalized, and finalize
+// ignores it for a ping that gave no sample.
+func (c *collector) onPhases(idx int, phase [numPhases]time.Duration, ok [numPhases]bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.done {
+		return
+	}
+	c.pings[idx].phase, c.pings[idx].phaseOK = phase, ok
+}
+
 func (c *collector) onTXKernel(idx int, t time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -343,6 +372,9 @@ func (c *collector) finalize(spec TargetSpec, bucket int64, cond conditions) sto
 	// the loop that builds Samples, so the two cannot disagree: a position is
 	// lost exactly when it was counted in Sent and contributed nothing.
 	lost := make([]bool, len(c.pings))
+	// The http phases of exactly the pings that contributed a sample below, so
+	// the series and the samples describe the same requests.
+	var phases [numPhases][]int32
 	for i := range c.pings {
 		p := &c.pings[i]
 		if !p.sent {
@@ -421,6 +453,12 @@ func (c *collector) finalize(spec TargetSpec, bucket int64, cond conditions) sto
 		}
 		m.Samples = append(m.Samples, uint32(us))
 		lost[i] = false
+		for k := range phases {
+			// Not clamped, for the reason irttMicros gives.
+			if us := p.phase[k].Microseconds(); p.phaseOK[k] && us >= 0 && us <= math.MaxInt32 {
+				phases[k] = append(phases[k], int32(us))
+			}
+		}
 	}
 	slices.Sort(m.Samples)
 	m.Received = len(m.Samples)
@@ -448,6 +486,19 @@ func (c *collector) finalize(spec TargetSpec, bucket int64, cond conditions) sto
 		m.ProbeErr = new(modeOf(probeCounts))
 	}
 	m.Series = c.series
+	if spec.ProbeType == "http" || spec.ProbeType == "https" {
+		// Present even when empty: the prober measures these, and a lost
+		// interval has nothing to record, which is not "not measured".
+		// phase_tls exists for https only.
+		m.Series = map[string][]int32{}
+		for k, name := range [numPhases]string{series.PhaseConnect, series.PhaseTLS, series.PhaseWait} {
+			if k == phaseTLS && spec.ProbeType != "https" {
+				continue
+			}
+			slices.Sort(phases[k])
+			m.Series[name] = append([]int32{}, phases[k]...)
+		}
+	}
 	m.LossMask = lossMask(spec, m, lost)
 	return m
 }
