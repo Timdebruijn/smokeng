@@ -2097,6 +2097,8 @@ dialog.modal-host::backdrop {
     flex: none;
     min-height: 44px;
     padding: 0 10px;
+    /* A tab scrolled into view on focus stops clear of the faded edge. */
+    scroll-margin-inline: 32px;
   }
 
   /* Room for the mark and the controls on one row. The user menu also shows
