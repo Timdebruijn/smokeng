@@ -2,7 +2,6 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import Plot from './Plot'
 import SeriesPlot from './SeriesPlot'
 import {
-  SERIES_NAMES,
   fetchAlertRules,
   fetchAvailability,
   fetchSeries,
@@ -10,6 +9,7 @@ import {
   probeErrorName,
   sendReasonLabel,
   sendReasonName,
+  seriesFor,
   type Series,
   isUnset,
   type AgentInfo,
@@ -474,17 +474,17 @@ function pct(x: number): string {
  * operator did not ask for is not a safer answer than showing fewer.
  */
 function selectedSeries(target: Target): SeriesName[] {
-  // Only irtt measures any of these. Offering them on an ICMP target would
-  // stack three panels saying "not measured" under every graph in the tree,
-  // which reads as a fault rather than as a probe type that has no such
-  // measure — and buries the one case where "not measured" is worth reading:
-  // an irtt peer that returns no timestamps.
-  if (String(target.settings.probe_type?.effective ?? 'icmp') !== 'irtt') return []
+  // Only the probe types that measure a series are offered it. Offering them on
+  // an ICMP target would stack panels saying "not measured" under every graph
+  // in the tree, which reads as a fault rather than as a probe type that has no
+  // such measure — and buries the one case where "not measured" is worth
+  // reading: an irtt peer that returns no timestamps.
+  const offered = seriesFor(String(target.settings.probe_type?.effective ?? 'icmp'))
   const raw = (target.settings.graph_series?.effective ?? 'all').trim()
-  if (raw === 'all') return [...SERIES_NAMES]
+  if (raw === 'all') return offered
   if (raw === '') return []
   const want = new Set(raw.split(/\s+/))
-  return SERIES_NAMES.filter((n) => want.has(n))
+  return offered.filter((n) => want.has(n))
 }
 
 function AvailabilityPanel({ target, families }: { target: Target; families: (Family | undefined)[] }) {
