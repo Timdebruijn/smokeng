@@ -1,28 +1,30 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { chartSummary, compareSummary, errorField, fmtPositions, positionalTitle, replyLines } from './format.ts'
+import { chartFigures, chartSummary, compareSummary, errorField, fmtPositions, positionalTitle, replyLines } from './format.ts'
 
-test('a plot says what it shows: window, typical and highest median, loss', () => {
-  const base = { name: 'router v4', when: '10:00 – 11:00' }
+test('a plot says what it shows: intervals, typical and highest median, loss', () => {
   assert.equal(
-    chartSummary({ ...base, medians: [1000, 3000, 2000], intervals: 3, sent: [10, 10, 10], received: [10, 9, 10] }),
-    'router v4, 10:00 – 11:00: 3 intervals, typical median 2.0ms, highest median 3.0ms, loss 3.3%.',
+    chartFigures({ medians: [1000, 3000, 2000], intervals: 3, sent: [10, 10, 10], received: [10, 9, 10] }),
+    '3 intervals, typical median 2.0ms, highest median 3.0ms, loss 3.3%',
+  )
+})
+
+test('the text alternative of a plot is its name, its window and its figures', () => {
+  assert.equal(
+    chartSummary('router v4', '10:00 – 11:00', chartFigures({ medians: [1000], intervals: 1, sent: [10], received: [10] })),
+    'router v4, 10:00 – 11:00: 1 interval, typical median 1.0ms, highest median 1.0ms, loss 0.0%.',
   )
 })
 
 test('an empty plot says there is no data, and an all-lost one says no replies', () => {
-  const base = { name: 'router v4', when: '10:00 – 11:00' }
+  assert.equal(chartFigures({ medians: [], intervals: 0, sent: [], received: [] }), 'no data in this window')
   assert.equal(
-    chartSummary({ ...base, medians: [], intervals: 0, sent: [], received: [] }),
-    'router v4, 10:00 – 11:00: no data in this window.',
+    chartFigures({ medians: [NaN, NaN], intervals: 2, sent: [5, 5], received: [0, 0] }),
+    '2 intervals, no replies, loss 100.0%',
   )
   assert.equal(
-    chartSummary({ ...base, medians: [NaN, NaN], intervals: 2, sent: [5, 5], received: [0, 0] }),
-    'router v4, 10:00 – 11:00: 2 intervals, no replies, loss 100.0%.',
-  )
-  assert.equal(
-    chartSummary({ ...base, medians: [NaN], intervals: 1, sent: [0], received: [0] }),
-    'router v4, 10:00 – 11:00: 1 interval, no replies, nothing sent.',
+    chartFigures({ medians: [NaN], intervals: 1, sent: [0], received: [0] }),
+    '1 interval, no replies, nothing sent',
   )
 })
 

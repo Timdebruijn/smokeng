@@ -47,24 +47,23 @@ function sortedFinite(values: ArrayLike<number>): number[] {
 }
 
 /**
- * The text alternative of one canvas plot: what a sighted reader takes from it
- * at a glance, in a sentence. Built from the per-row medians the component
- * keeps (the full distributions live in the worker), so the "typical" figure is
- * the median of the rows' medians and the "highest" the highest row median, not
- * a quantile of every probe. `intervals` counts probe intervals, which a pooled
- * read has more of than rows. Loss is across everything sent, when it is known.
+ * The figures of one canvas plot: what a sighted reader takes from it at a
+ * glance. They are the line of text under the plot and, behind the plot's name
+ * and window, its text alternative. Built from the per-row medians the
+ * component keeps (the full distributions live in the worker), so the "typical"
+ * figure is the median of the rows' medians and the "highest" the highest row
+ * median, not a quantile of every probe. `intervals` counts probe intervals,
+ * which a pooled read has more of than rows. Loss is across everything sent,
+ * when it is known.
  */
-export function chartSummary(p: {
-  name: string
-  when: string
+export function chartFigures(p: {
   medians: ArrayLike<number>
   intervals: number
   fmt?: (v: number) => string
   sent?: ArrayLike<number>
   received?: ArrayLike<number>
 }): string {
-  const head = `${p.name}, ${p.when}`
-  if (p.intervals === 0) return `${head}: no data in this window.`
+  if (p.intervals === 0) return 'no data in this window'
   const fmt = p.fmt ?? fmtUs
   const parts = [`${p.intervals} interval${p.intervals === 1 ? '' : 's'}`]
   const v = sortedFinite(p.medians)
@@ -79,11 +78,16 @@ export function chartSummary(p: {
     }
     parts.push(sent > 0 ? `loss ${fmtLoss((1 - received / sent) * 100)}` : 'nothing sent')
   }
-  return `${head}: ${parts.join(', ')}.`
+  return parts.join(', ')
+}
+
+/** The text alternative of one canvas plot: its name, its window and its figures, in a sentence. */
+export function chartSummary(name: string, when: string, figures: string): string {
+  return `${name}, ${when}: ${figures}.`
 }
 
 /**
- * The compare graph's alternative: one clause per plotted line, same figures as chartSummary.
+ * The compare graph's alternative: one clause per plotted line, same figures as chartFigures.
  * A line that sent nothing in the window has no data; "no replies" says probes went out.
  */
 export function compareSummary(
