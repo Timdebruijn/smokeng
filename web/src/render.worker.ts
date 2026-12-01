@@ -285,21 +285,6 @@ function render(cv: OffscreenCanvas, d: SeriesMsg, view: ViewMsg) {
     ctx.fillText(label, Math.min(Math.max(x, axisW + 18 * dpr), w - 18 * dpr), h - axisH + 4 * dpr)
   }
 
-  // Where samples fell outside the drawn range, mark the edge they left by.
-  // Excluding them from the density (see `clipped`) is right, but excluding
-  // them *silently* means an excursion large enough to leave the plot entirely
-  // renders as no data at all. A mark is not a value: it says "there is more
-  // this way", which is exactly as much as the plot can honestly claim about a
-  // sample it refuses to place.
-  ctx.fillStyle = clipMark
-  for (let x = 0; x < plotW; x++) {
-    if (clipHigh[x] > 0) ctx.fillRect(axisW + x, 0, 1, Math.max(1, Math.round(2 * dpr)))
-    if (clipLow[x] > 0) {
-      const h = Math.max(1, Math.round(2 * dpr))
-      ctx.fillRect(axisW + x, plotH - h, 1, h)
-    }
-  }
-
   // median line, breaking at gaps — and, on the linear scale, wherever the
   // median itself sits above the clip: `Math.min(yFrac(v), 1)` used to pin
   // that segment to the axis edge too, drawing a real excursion as a flat
@@ -331,9 +316,28 @@ function render(cv: OffscreenCanvas, d: SeriesMsg, view: ViewMsg) {
   ctx.lineWidth = 3.25 * dpr
   ctx.stroke(line)
   ctx.restore()
+  // Round joins on the line as on its edge: a mitred tip at a sharp turn
+  // reaches further than the round edge around it and would stand in the smoke.
+  ctx.lineJoin = 'round'
   ctx.strokeStyle = medianColor
   ctx.lineWidth = 1.25 * dpr
   ctx.stroke(line)
+
+  // Where samples fell outside the drawn range, mark the edge they left by.
+  // After the median, whose edge would otherwise cut into a mark it runs close to.
+  // Excluding them from the density (see `clipped`) is right, but excluding
+  // them *silently* means an excursion large enough to leave the plot entirely
+  // renders as no data at all. A mark is not a value: it says "there is more
+  // this way", which is exactly as much as the plot can honestly claim about a
+  // sample it refuses to place.
+  ctx.fillStyle = clipMark
+  for (let x = 0; x < plotW; x++) {
+    if (clipHigh[x] > 0) ctx.fillRect(axisW + x, 0, 1, Math.max(1, Math.round(2 * dpr)))
+    if (clipLow[x] > 0) {
+      const h = Math.max(1, Math.round(2 * dpr))
+      ctx.fillRect(axisW + x, plotH - h, 1, h)
+    }
+  }
 
   // loss rail: 0% stays background, so the rail is silent when all is well.
   // Skipped entirely when the caller asked for no rail — with railH and railGap
