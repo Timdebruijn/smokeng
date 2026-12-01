@@ -588,6 +588,15 @@ export function agentQuietNote(
   return null
 }
 
+/**
+ * Why an agent measures nothing for a target of this probe type: the master did
+ * not send it, because the agent did not say it can measure the type. The version, when
+ * the agent has reported one, tells which agent to upgrade.
+ */
+export function agentCannotMeasureNote(a: { name: string; version?: string }, probeType: string): string {
+  return `${a.name}${a.version ? ` (${a.version})` : ''} cannot measure probe_type ${probeType}; upgrade the agent`
+}
+
 /** What a probe-error badge or note means, wherever it is shown. */
 export const PROBE_ERROR_TITLE =
   'Why probes failed at the service — a refused connection, an HTTP status, a DNS response code — so they count as lost.'
