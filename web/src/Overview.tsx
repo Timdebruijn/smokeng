@@ -11,7 +11,7 @@ import {
   type Target,
 } from './api'
 import { fmtLoss, fmtUs } from './format'
-import { Stat, StatusDot, ErrorText, LivePill, useLiveRefresh } from './shared'
+import { Stat, StatusDot, ErrorText, LivePill, NavLink, useLiveRefresh, TargetLink } from './shared'
 import {
   afterName,
   alertKey,
@@ -309,9 +309,10 @@ export default function Overview({
                         const noData = r.sent === 0
                         return (
                           <li key={seriesKey(r.target.id, r.agentId, r.family)}>
-                            <button
+                            <NavLink
                               className="health-row"
-                              onClick={() => onOpenDetail(r.target.id)}
+                              route={{ view: 'detail', detailId: r.target.id }}
+                              onGo={() => onOpenDetail(r.target.id)}
                             >
                               <StatusDot
                                 background={STATUS_COLOR[rowStatus(r, counted(r))]}
@@ -360,7 +361,7 @@ export default function Overview({
                                 <span className="visually-hidden">loss </span>
                                 {noData ? '—' : fmtLoss(r.loss)}
                               </span>
-                            </button>
+                            </NavLink>
                           </li>
                         )
                         })}
@@ -406,7 +407,8 @@ export default function Overview({
                       {a.rule}
                     </span>
                     <span className="hint small">
-                      {a.describes} on <code>{a.target}</code>
+                      {a.describes} on{' '}
+                      <TargetLink path={a.target} id={a.target_id} onOpen={onOpenDetail} />
                       {afterName(seriesLabel(a.agent, a.family))}
                     </span>
                   </li>
@@ -432,7 +434,7 @@ export default function Overview({
                     />
                     <span className="activity-what">
                       <strong>{e.firing ? 'fired' : 'cleared'}</strong> · {e.rule} on{' '}
-                      <code>{e.target}</code>
+                      <TargetLink path={e.target} id={e.target_id} onOpen={onOpenDetail} />
                       {afterName(e.family)}
                     </span>
                     <span className="activity-when">{rel(e.ts)}</span>

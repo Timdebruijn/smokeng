@@ -31,11 +31,13 @@ region was given, the names the accessibility tree computes. The sign-in of task
 announcement of a new firing alert in task 5 were only read from the code. None of them was
 heard through a screen reader, so a miss there is a finding and not a mistake in your round.
 
-1. **Find your way.** Open smokeng. Use the skip link. Go to every tab and back to Overview.
-   Open and close the `Aa` menu and the bell.
+1. **Find your way.** Open smokeng. Use the skip link. Go to every tab and back to Overview;
+   tabs and targets are links, so Enter follows them and Space does not.
+   Open and close the `Aa` menu and the bell. If something is firing, open a row in the bell.
    *Expect:* the page title and a heading name the screen you are on; the current tab is
    announced as current; focus starts at the top of the new screen; each menu closes with Esc
-   and gives the focus back, and closes by itself when you tab out of it.
+   and gives the focus back, and closes by itself when you tab out of it; a bell row opens the
+   target's screen and closes the bell, and the last item in the bell opens Alerts.
 2. **Read a plot.** On Graphs, change the range, pause and resume live updates, switch the
    log scale. Go from plot to plot by heading. Tab to a plot and move its cursor with the
    arrow keys, Home and End. Turn on compare and read the comparison. Open the explanation of
@@ -63,12 +65,14 @@ heard through a screen reader, so a miss there is a finding and not a mistake in
    its buttons in reach at 400% zoom.
 5. **Set up alerting.** On Alerts, add a rule with a threshold that cannot be right (a loss
    of 150%), then a valid one. Schedule a silence and cancel it. If something is firing,
-   acknowledge it.
+   acknowledge it, then open its target from the firing table.
    *Expect:* the browser stops the wrong value at its field; the buttons in a row say which
    rule or alert they act on; what you created, silenced, cancelled or acknowledged is
    announced; a silence set from a firing row leaves the focus at the start of the screen; a
    new firing alert is announced without moving the focus; a rule's state is given in words,
-   not only as a coloured dot.
+   not only as a coloured dot; a firing alert's target, in the table, the history and the bell,
+   is named "Open" plus its path, and a bell row says the rule, the condition and the state
+   as well.
 6. **Manage agents and access.** On Agents, issue a token, copy the command, revoke the
    token. On Access, add a grant and remove it.
    *Expect:* "Copied" is announced, and so are issuing, revoking and removing; the one-time

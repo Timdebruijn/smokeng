@@ -320,11 +320,17 @@ func (s *server) handleAlertEvents(w http.ResponseWriter, r *http.Request) {
 		if !sc.Visible(e.TargetID) {
 			continue
 		}
-		out = append(out, map[string]any{
+		ev := map[string]any{
 			"id": e.ID, "ts": e.TS, "firing": e.Firing,
 			"rule": e.RuleName, "describes": e.Describes, "value": e.Value,
 			"target": paths[e.TargetID], "agent_id": e.AgentID, "family": e.Family.String(),
-		})
+		}
+		// Only for a target that still exists, so a link built from it never
+		// leads to a screen for something that has been deleted.
+		if _, ok := paths[e.TargetID]; ok {
+			ev["target_id"] = e.TargetID
+		}
+		out = append(out, ev)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"events": out})
 }

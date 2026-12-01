@@ -1529,6 +1529,56 @@ html {
   color: var(--accent-text);
 }
 
+/* The tabs, brand, pills, titles and overview rows were written for buttons and
+   are links now. A link has no underline here, and is inline unless told
+   otherwise, which would drop the padding of the ones that are not flex or grid
+   items; a button's box is border-box, centres its text and is inline-block.
+   :where() keeps these at the specificity of the class rules above, so a rule
+   in the phone block or in a container still overrides them. The colour is
+   not repeated: each of those classes already sets it, :visited included. */
+:where(a).tab,
+:where(a).brand,
+:where(a).pill,
+:where(a).link-title,
+:where(a).health-row {
+  text-decoration: none;
+  /* All five: the brand's 44px minimum on a phone counted its padding as a
+     button and not as a link, which made the header 12px taller. */
+  box-sizing: border-box;
+}
+
+:where(a).tab,
+:where(a).pill,
+:where(a).link-title {
+  display: inline-block;
+  text-align: center;
+}
+
+/* A target's path where it is the way to that target: in the firing list, the
+   history and the overview's panels. The text around it stays as it was, so it
+   takes the font and colour of where it stands; the underline is what says it
+   can be followed, since nothing else would. A path has no spaces to break at,
+   and a button does not wrap otherwise. */
+.target-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  max-width: 100%;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--dim);
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+.target-link:hover {
+  color: var(--accent-text);
+  text-decoration-color: currentColor;
+}
+
 /* ── Overview ──────────────────────────────────────────────────────────── */
 
 .page-head {
@@ -2127,6 +2177,9 @@ dialog.modal-host::backdrop {
 
   .tab {
     flex: none;
+    /* A button centres its label in its height by itself; a link does not. */
+    display: flex;
+    align-items: center;
     min-height: 44px;
     padding: 0 10px;
     /* A tab scrolled into view on focus stops clear of the faded edge. */
