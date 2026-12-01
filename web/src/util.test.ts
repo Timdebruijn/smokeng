@@ -5,6 +5,8 @@ import { availabilityURL, fetchSeries, icmpErrorName, pathsURL, probeErrorName, 
 import { axisLabel } from './layout.ts'
 import {
   graphGroups,
+  targetHint,
+  targetMatches,
   afterName,
   deliveryWarning,
   agentQuietNote,
@@ -616,4 +618,19 @@ test('namedFlags drops a bare flag only where its code is named', () => {
   assert.deepEqual(namedFlags(flags, true, false).map((f) => f.label), ['not sent', 'cut short'])
   assert.deepEqual(namedFlags(flags, false, true).map((f) => f.label), ['cut short', 'ICMP errors'])
   assert.deepEqual(namedFlags(flags, false, false), flags)
+})
+
+test('targetMatches finds a target by title, path or host, in any case', () => {
+  const t = { ...target(null), title: 'Example.org website', path: '/Internet/example-https', host: 'Example.ORG' }
+  for (const q of ['website', 'internet', 'example-https', 'example.org', '']) assert.ok(targetMatches(t, q), q)
+  assert.ok(!targetMatches(t, 'nope'))
+  assert.ok(targetMatches({ ...t, title: null }, 'internet'))
+  assert.ok(!targetMatches({ ...t, title: null }, 'website'))
+  assert.ok(!targetMatches({ ...t, host: null }, 'null'))
+})
+
+test('targetHint adds the path only where a title took its place as the label', () => {
+  const t = { ...target(null), title: 'Site', path: '/a/b', host: 'h.example' }
+  assert.equal(targetHint(t), '/a/b · h.example')
+  assert.equal(targetHint({ ...t, title: null }), 'h.example')
 })
