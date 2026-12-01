@@ -1497,14 +1497,35 @@ html {
   font: inherit;
   font-size: 14px;
   font-weight: 600;
-  /* A path has no spaces to break at, and a button does not wrap otherwise. */
-  max-width: 100%;
-  text-align: left;
-  overflow-wrap: anywhere;
 }
 
 .link-title:hover {
   color: var(--accent-text);
+}
+
+/* A target's path where it is the way to that target: in the firing list, the
+   history and the overview's panels. The text around it stays as it was, so it
+   takes the font and colour of where it stands; the underline is what says it
+   can be followed, since nothing else would. A path has no spaces to break at,
+   and a button does not wrap otherwise. */
+.target-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  max-width: 100%;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--dim);
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+.target-link:hover {
+  color: var(--accent-text);
+  text-decoration-color: currentColor;
 }
 
 /* ── Overview ──────────────────────────────────────────────────────────── */

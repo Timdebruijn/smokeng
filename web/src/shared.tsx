@@ -556,7 +556,7 @@ export function downloadCSV(filename: string, rows: (string | number)[][]) {
 export function TargetLink({ path, id, onOpen }: { path: string; id?: number; onOpen: (id: number) => void }) {
   if (id === undefined) return <code>{path}</code>
   return (
-    <button className="link-title" aria-label={openTargetName(path)} onClick={() => onOpen(id)}>
+    <button className="target-link" aria-label={openTargetName(path)} onClick={() => onOpen(id)}>
       <code>{path}</code>
     </button>
   )
