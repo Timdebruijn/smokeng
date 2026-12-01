@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { SERIES_LABELS, fetchSeries, type SeriesName } from './api'
+import { SERIES_TABLE } from './series'
 import { setCursor, subscribeCursor } from './crosshair'
 import { chartFigures, chartSummary, fmtUs } from './format'
 import { AXIS_W, fmtClock, fmtSigned, fmtWhen, inferSpan, rowAt, stepRow } from './layout'
@@ -137,7 +138,7 @@ export default function SeriesPlot({
         const fig = chartFigures({
           medians: median,
           intervals: s.pooled ? s.pooled.rounds.reduce((a, b) => a + b, 0) : n,
-          fmt: name === 'server_processing' ? fmtUs : fmtSigned,
+          fmt: SERIES_TABLE[name].signed ? fmtSigned : fmtUs,
         })
         setFigures(fig)
         setSummary(chartSummary(plotName, when, fig))
@@ -160,7 +161,7 @@ export default function SeriesPlot({
               t1: to,
               dark,
               log: false,
-              signed: name !== 'server_processing',
+              signed: SERIES_TABLE[name].signed,
               rail: false,
             },
           },
@@ -233,7 +234,7 @@ export default function SeriesPlot({
       // real value.
       let reading: string
       if (!Number.isNaN(v)) {
-        reading = `median ${name === 'server_processing' ? fmtUs(v) : fmtSigned(v)}`
+        reading = `median ${SERIES_TABLE[name].signed ? fmtSigned(v) : fmtUs(v)}`
       } else if (rows.measured[idx] === 1) {
         reading = 'nothing to compare'
       } else {
