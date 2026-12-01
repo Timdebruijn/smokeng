@@ -68,11 +68,7 @@ export function chartFigures(p: {
   const parts = [`${p.intervals} interval${p.intervals === 1 ? '' : 's'}`]
   const v = sortedFinite(p.medians)
   if (v.length === 0) parts.push('no replies')
-  else {
-    const lo = fmt(v[0])
-    const hi = fmt(v[v.length - 1])
-    parts.push(lo === hi ? `median ${lo}` : `median between ${lo} and ${hi}`)
-  }
+  else parts.push(medianRange(v, fmt))
   if (p.sent && p.received) {
     let sent = 0
     let received = 0
@@ -85,13 +81,21 @@ export function chartFigures(p: {
   return parts.join(', ')
 }
 
+/** Where a median line runs, from ascending medians: one figure when both ends read the same. */
+function medianRange(sorted: ArrayLike<number>, fmt: (v: number) => string): string {
+  const lo = fmt(sorted[0])
+  const hi = fmt(sorted[sorted.length - 1])
+  return lo === hi ? `median ${lo}` : `median between ${lo} and ${hi}`
+}
+
 /** The text alternative of one canvas plot: its name, its window and its figures, in a sentence. */
 export function chartSummary(name: string, when: string, figures: string): string {
   return `${name}, ${when}: ${figures}.`
 }
 
 /**
- * The compare graph's alternative: one clause per plotted line.
+ * The compare graph's alternative: one clause per plotted line, with the range
+ * of that line as chartFigures gives it, and no figure taken over the medians.
  * A line that sent nothing in the window has no data; "no replies" says probes went out.
  */
 export function compareSummary(
@@ -102,7 +106,7 @@ export function compareSummary(
   const per = lines.map((l) => {
     const v = sortedFinite(l.medians.filter((x): x is number => x !== null))
     if (v.length === 0) return `${l.label}: ${Array.from(l.sent).some((n) => n > 0) ? 'no replies' : 'no data'}`
-    return `${l.label}: typical median ${fmtUs(v[v.length >> 1])}, highest ${fmtUs(v[v.length - 1])}`
+    return `${l.label}: ${medianRange(v, fmtUs)}`
   })
   return `Compare pooled medians, ${when}. ${per.join('. ')}.`
 }
