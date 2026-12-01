@@ -17,7 +17,7 @@ import {
   type TargetPatch,
 } from './api'
 import { ConfirmButton, useAction, useFormError, ErrorText, announce } from './shared'
-import { fmtDuration, parseDuration } from './format'
+import { fmtDuration, readDuration } from './format'
 import { mayChange, orderedTargets } from './util'
 
 interface SettingDef {
@@ -36,13 +36,13 @@ interface SettingDef {
   adminOnly?: boolean
 }
 
-// The bounds and choices here are the ones the server enforces. Stating them
-// twice is deliberate: a value the server will refuse should be refused while
-// the operator is still looking at the field, not after a round trip.
 // Said beside every duration field, in text that stays visible: the format is
 // not guessable, and a placeholder would be gone once something is typed.
 const DURATION_FORMAT = 'e.g. 90s, 5m, 12h, 30d'
 
+// The bounds and choices here are the ones the server enforces. Stating them
+// twice is deliberate: a value the server will refuse should be refused while
+// the operator is still looking at the field, not after a round trip.
 const SETTINGS: SettingDef[] = [
   {
     key: 'probe_type',
@@ -576,27 +576,33 @@ function SettingRow({
   // value does not pin it here. Emptying a field set here hands it back to the
   // group above, the same as Reset.
   const commit = () => {
-    if (draft === shown) return
+    // Whatever is shown is valid, so an earlier complaint no longer fits it.
+    if (draft === shown) {
+      setProblem(null)
+      return
+    }
     // "60.0" for an inherited 60 is not a change; writing it would pin 60 here.
     // The same for "300s" against an inherited 5m.
     if (def.kind === 'number' && draft.trim() !== '' && Number(draft) === Number(shown)) {
       setDraft(shown)
+      setProblem(null)
       return
     }
     if (draft.trim() === '') {
       if (isLocal) void onSet(null)
-      else setDraft(shown)
+      else {
+        setDraft(shown)
+        setProblem(null)
+      }
       return
     }
     if (duration) {
-      const seconds = parseDuration(draft)
-      if (seconds === null) {
-        setProblem('not a duration: type a whole number with an optional unit s, m, h, d or w, like 90, 90s, 5m, 12h or 30d')
-      } else if (seconds === Number(value.effective)) {
+      const read = readDuration(draft, Number(value.effective))
+      if (typeof read === 'object') setProblem(read.error)
+      else if (read === 'unchanged') {
         setDraft(shown)
-      } else {
-        set(seconds)
-      }
+        setProblem(null)
+      } else set(read)
       return
     }
     set(def.kind === 'number' ? Number(draft) : draft)

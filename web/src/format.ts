@@ -190,3 +190,12 @@ export function fmtDuration(seconds: number): string {
   const [unit, size] = DURATION_UNITS.find(([, s]) => seconds % s === 0) ?? ['s', 1]
   return `${seconds / size}${unit}`
 }
+
+/** What a typed duration means for a field showing `effective` seconds: the seconds to save, `unchanged`, or an error to show. */
+export function readDuration(draft: string, effective: number): number | 'unchanged' | { error: string } {
+  const seconds = parseDuration(draft)
+  if (seconds === null) {
+    return { error: 'not a duration: type a whole number with an optional unit s, m, h, d or w, like 90, 90s, 5m, 12h or 30d' }
+  }
+  return seconds === effective ? 'unchanged' : seconds
+}

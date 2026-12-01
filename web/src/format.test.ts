@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { chartSummary, compareSummary, errorField, fmtDuration, fmtPositions, parseDuration, positionalTitle, replyLines } from './format.ts'
+import { chartSummary, compareSummary, errorField, fmtDuration, fmtPositions, parseDuration, readDuration, positionalTitle, replyLines } from './format.ts'
 
 test('a duration takes a whole number and an optional unit, and a bare number is seconds', () => {
   assert.equal(parseDuration('90'), 90)
@@ -128,4 +128,13 @@ test('a server error marks the field it names, and nothing when it names none', 
   assert.equal(errorField('agent', 'an agent named "edge-1" already exists'), 'name')
   assert.equal(errorField('agent', 'an enrolment token may not live longer than 24 hours'), null)
   assert.equal(errorField('agent', 'internal error'), null)
+})
+
+test('a typed duration is a value to save, no change, or an error naming the accepted forms', () => {
+  assert.equal(readDuration('30d', 300), 2592000)
+  assert.equal(readDuration('300', 300), 'unchanged')
+  assert.equal(readDuration('5m', 300), 'unchanged')
+  assert.equal(readDuration('0', 0), 'unchanged')
+  const bad = readDuration('abc', 300)
+  assert.ok(typeof bad === 'object' && /5m/.test(bad.error))
 })
