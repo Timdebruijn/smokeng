@@ -2026,7 +2026,6 @@ dialog.modal-host::backdrop {
 
 .series-readout {
   font-variant-numeric: tabular-nums;
-  color: var(--dim);
   font-size: 0.78rem;
   white-space: nowrap;
 }
