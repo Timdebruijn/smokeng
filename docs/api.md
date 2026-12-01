@@ -274,10 +274,12 @@ defaults to the target's current family. Any other value is a 400.
   "events": [
     {"id": 311, "ts": 1793040000, "firing": true, "rule": "loss",
      "describes": "loss > 20% for 3 intervals", "value": 35,
-     "target": "/Home/gateway", "agent_id": 0, "family": "v4"}
+     "target": "/Home/gateway", "target_id": 7, "agent_id": 0, "family": "v4"}
   ]
 }
 ```
+
+`target_id` is absent when the target has since been deleted.
 
 ### Alert rules and silences
 

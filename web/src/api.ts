@@ -299,6 +299,8 @@ export interface AlertEvent {
   describes: string
   value: number
   target: string
+  /** Absent when the target has since been deleted. */
+  target_id?: number
   agent_id: number
   family: string
 }

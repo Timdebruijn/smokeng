@@ -155,6 +155,7 @@ export default function App() {
         view={view}
         views={views}
         onView={setView}
+        onOpenDetail={openDetail}
         menu={menu}
         onMenu={setMenu}
         a11y={a11y}
@@ -193,7 +194,7 @@ export default function App() {
       ) : view === 'targets' ? (
         <Admin isAdmin={isAdmin} />
       ) : view === 'alerts' ? (
-        <Alerts isAdmin={isAdmin} />
+        <Alerts isAdmin={isAdmin} onOpenDetail={openDetail} />
       ) : view === 'agents' ? (
         <Agents readOnly={!isAdmin} externalURL={me?.external_url} />
       ) : (
@@ -245,6 +246,7 @@ function AppHeader({
   view,
   views,
   onView,
+  onOpenDetail,
   onOpenPalette,
   a11y,
   onToggleA11y,
@@ -257,6 +259,7 @@ function AppHeader({
   view: View
   views: View[]
   onView: (v: View) => void
+  onOpenDetail: (id: number) => void
   onOpenPalette: () => void
   a11y: A11yState
   onToggleA11y: (k: keyof A11yState) => void
@@ -388,6 +391,10 @@ function AppHeader({
           onOpenAlerts={() => {
             onMenu(null)
             onView('alerts')
+          }}
+          onOpenDetail={(id) => {
+            onMenu(null)
+            onOpenDetail(id)
           }}
         />
         {me?.auth_enabled && me.authenticated && (
