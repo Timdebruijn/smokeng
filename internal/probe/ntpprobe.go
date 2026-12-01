@@ -113,8 +113,12 @@ func probeNTP(ctx context.Context, col *collector, idx int, addr netip.Addr, spe
 	if !res.TXKernel.IsZero() {
 		col.onTXKernel(idx, res.TXKernel)
 	}
-	col.onRX(idx, res.RX, res.RXKernel)
+	// The server's stamps before the reply itself, as the http phases go in
+	// before theirs: a bucket finalized between the two calls must not hold a
+	// sample whose hold time it never got, or that one sample would stay
+	// uncorrected among corrected ones.
 	col.onNTP(idx, binary.BigEndian.Uint64(r[32:40]), binary.BigEndian.Uint64(r[40:48]))
+	col.onRX(idx, res.RX, res.RXKernel)
 }
 
 // ntpDuration is the signed difference between two 32.32 fixed-point values.

@@ -501,6 +501,10 @@ func (c *collector) finalize(spec TargetSpec, bucket int64, cond conditions) sto
 				}
 			}
 			held = append(held, h)
+		} else if spec.ProbeType == "ntp" {
+			// An ntp sample without the server's stamps cannot be corrected,
+			// and all or nothing means the others are then not corrected either.
+			held = append(held, heldProbe{at: len(m.Samples), rtt: rtt, hold: -1})
 		}
 		m.Samples = append(m.Samples, uint32(us))
 		lost[i] = false
