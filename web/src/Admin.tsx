@@ -210,7 +210,11 @@ export default function Admin({
   const ordered = orderedTargets(targets)
   // A stable callback runs when the row first appears, not on every render, so
   // later selections by hand do not pull the page back to this row.
-  const scrollToInitial = useCallback((el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' }), [])
+  // A block body: what scrollIntoView returns (a promise in current Chrome)
+  // must not become the ref callback's return value, which React keeps as a cleanup.
+  const scrollToInitial = useCallback((el: HTMLElement | null) => {
+    el?.scrollIntoView({ block: 'nearest' })
+  }, [])
 
   const selected = targets.find((t) => t.id === selectedId) ?? null
 
