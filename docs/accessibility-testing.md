@@ -46,9 +46,11 @@ heard through a screen reader, so a miss there is a finding and not a mistake in
    announced. Turning compare on or off is not.
 3. **Prove a problem on one target.** Open a target's detail. Read its figures, the
    explanations behind Spread, Availability and Coverage, and the availability table. Export
-   what can be exported.
+   what can be exported. Press Edit in Targets, then Graphs on that target's pane, to go back.
    *Expect:* every figure has a label; the table has headers; an explanation opens with Enter
-   and closes with Esc.
+   and closes with Esc; Edit in Targets arrives with the focus on the Targets heading and that
+   target's row marked as the current one, nothing extra announced; Graphs is named after the
+   target it opens.
 4. **Change the target tree.** On Targets, select a node, change a setting and reset it.
    Add a child with an empty name, then with a name that exists, then properly. Delete it.
    Open the TOML import and leave it again; do that once more at 400% zoom.
