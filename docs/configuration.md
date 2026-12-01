@@ -75,6 +75,14 @@ host = "10.0.0.1"
 address_family = "v4"
 ```
 
+A node can be moved to another group: pick it under **Group** on the Targets screen, or send
+`parent_id` in a `PATCH` ([API](api.md)). It keeps its id, so its measurements, alert state,
+silences and grants stay with it. What changes is what it inherits: the settings, alert rules and
+access of the groups above it are now those of the new place. The move is refused if it would put
+a node under itself or one of its own descendants, if the new group already has a node of that
+name (rename it in the same request), if anything would end up deeper than the
+[limit](#limits), or if you may not write both the node and the new group. The root cannot move.
+
 A node with **both** `host` and `address_family` is a *target* and gets probed. A node
 with neither is a *group*: it exists to hold settings and to organise the UI. Setting only
 one of the two is an error. Intermediate groups are created automatically if you skip

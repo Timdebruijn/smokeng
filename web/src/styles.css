@@ -464,6 +464,12 @@ main:focus {
   font-size: 0.85rem;
 }
 
+.field select {
+  /* A long path would otherwise widen the column and the pane with it. */
+  min-width: 0;
+  max-width: 100%;
+}
+
 .field.checkbox {
   grid-template-columns: auto 1fr;
   min-height: 24px;

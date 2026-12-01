@@ -406,6 +406,22 @@ export function mayChange(target: Pick<Target, 'writable'>, isAdmin: boolean, ad
   return target.writable && (isAdmin || !adminOnly)
 }
 
+/**
+ * Where a node can be moved to, in tree order: every node except itself and
+ * everything beneath it (a node under its own descendant is a cycle), and
+ * except where the caller may not write, because the server holds a move to a
+ * write on both ends. The current parent stays in the list even when it is not
+ * writable, so the select can show where the node is. Depth is left to the
+ * server, which knows the limit and counts the whole subtree.
+ */
+export function moveTargets(targets: Target[], node: Target): { target: Target; depth: number }[] {
+  const below = new Set<number>([node.id])
+  // orderedTargets lists a parent before its children, so one pass finds them all.
+  const ordered = orderedTargets(targets)
+  for (const { target } of ordered) if (target.parent_id !== null && below.has(target.parent_id)) below.add(target.id)
+  return ordered.filter(({ target }) => !below.has(target.id) && (target.writable || target.id === node.parent_id))
+}
+
 /** The group a target is listed under: its path minus the last segment, '' for the top level. */
 export function groupOfPath(path: string): string {
   return path.split('/').filter(Boolean).slice(0, -1).join('/')

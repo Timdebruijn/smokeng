@@ -17,7 +17,7 @@ import {
   type TargetPatch,
 } from './api'
 import { ConfirmButton, useAction, useFormError, ErrorText, announce } from './shared'
-import { mayChange, orderedTargets } from './util'
+import { mayChange, moveTargets, orderedTargets } from './util'
 
 interface SettingDef {
   key: SettingKey
@@ -201,6 +201,15 @@ export default function Admin({ isAdmin = false }: { isAdmin?: boolean }) {
 
   const selected = targets.find((t) => t.id === selectedId) ?? null
 
+  // A moved node has to be findable in its new place. Only where the tree sits
+  // beside the pane: stacked above it, scrolling to the row would take the
+  // select the user is working in out of view.
+  const tree = useRef<HTMLUListElement>(null)
+  useEffect(() => {
+    if (window.matchMedia('(max-width: 720px)').matches) return
+    tree.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
+  }, [selected?.id, selected?.parent_id])
+
   return (
     <>
       <div className="page-head">
@@ -226,7 +235,7 @@ export default function Admin({ isAdmin = false }: { isAdmin?: boolean }) {
       )}
       <div className="admin">
       <aside className="tree" aria-label="Target tree">
-        <ul className="tree-list" role="list">
+        <ul className="tree-list" role="list" ref={tree}>
         {ordered.map(({ target, depth }) => (
           <li key={target.id}>
           <button
@@ -258,6 +267,7 @@ export default function Admin({ isAdmin = false }: { isAdmin?: boolean }) {
           <TargetDetail
             key={selected.id}
             target={selected}
+            targets={targets}
             agents={agents}
             // Per node, not per user: an editor of one subtree is a viewer above
             // and beside it. The server enforces this regardless; disabling the
@@ -323,6 +333,8 @@ function validateSetting(
 
 interface DetailProps {
   target: Target
+  /** The whole tree, for the places this node can be moved to. */
+  targets: Target[]
   agents: AgentInfo[]
   busy: boolean
   isAdmin: boolean
@@ -331,13 +343,14 @@ interface DetailProps {
   onAddChild: (body: TargetPatch) => Promise<string | null>
 }
 
-function TargetDetail({ target, agents, busy, isAdmin, onPatch, onDelete, onAddChild }: DetailProps) {
+function TargetDetail({ target, targets, agents, busy, isAdmin, onPatch, onDelete, onAddChild }: DetailProps) {
   const isRoot = target.parent_id === null
   const [adding, setAdding] = useState<'target' | 'group' | null>(null)
   // The form replaces the button that opened it; give focus back when it closes.
   const addTarget = useRef<HTMLButtonElement>(null)
   const addGroup = useRef<HTMLButtonElement>(null)
   const wasAdding = useRef<'target' | 'group' | null>(null)
+  const moveHint = useId()
   useEffect(() => {
     if (wasAdding.current && !adding) (wasAdding.current === 'group' ? addGroup : addTarget).current?.focus()
     wasAdding.current = adding
@@ -354,6 +367,34 @@ function TargetDetail({ target, agents, busy, isAdmin, onPatch, onDelete, onAddC
       <div className="fields">
         {!isRoot && (
           <TextField label="Name" value={target.name} busy={busy} onSave={(v) => onPatch({ name: v }, 'Name saved')} />
+        )}
+        {!isRoot && (
+          <>
+            <label className="field">
+              <span>Group</span>
+              {/* Controlled by the stored parent: a refused move leaves it unchanged, so
+                  the select falls back by itself. Moving saves at once, like the fields. */}
+              <select
+                value={target.parent_id ?? ''}
+                disabled={busy}
+                aria-describedby={moveHint}
+                onChange={(e) => {
+                  const dest = targets.find((t) => t.id === Number(e.target.value))
+                  if (dest) void onPatch({ parent_id: dest.id }, `Moved ${target.name} to ${dest.path}`)
+                }}
+              >
+                {moveTargets(targets, target).map(({ target: t }) => (
+                  <option key={t.id} value={t.id}>
+                    {t.path}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="hint" id={moveHint}>
+              Moving changes what this {target.is_group ? 'group' : 'target'} inherits from the groups above it: settings,
+              alert rules and access. Its measurements move with it.
+            </p>
+          </>
         )}
         <TextField
           label="Title"
