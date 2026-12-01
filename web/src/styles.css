@@ -2019,14 +2019,14 @@ dialog.modal-host::backdrop {
 }
 
 .series-help {
-  color: var(--muted);
+  color: var(--dim);
   font-size: 0.78rem;
   flex: 1 1 20rem;
 }
 
 .series-readout {
   font-variant-numeric: tabular-nums;
-  color: var(--muted);
+  color: var(--dim);
   font-size: 0.78rem;
   white-space: nowrap;
 }
@@ -2050,7 +2050,7 @@ dialog.modal-host::backdrop {
   margin: 0;
   padding: 0 2rem;
   text-align: center;
-  color: var(--muted);
+  color: var(--dim);
   font-size: 0.8rem;
 }
 
@@ -2062,7 +2062,7 @@ dialog.modal-host::backdrop {
 }
 
 .series-picker label.muted {
-  color: var(--muted);
+  color: var(--dim);
 }
 
 /* ── Phones ────────────────────────────────────────────────────────────── */
