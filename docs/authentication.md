@@ -137,6 +137,11 @@ After a successful callback, smokeng sets a `smokeng_session` cookie: HMAC-signe
 role, groups and expiry. It holds no provider tokens, and there is no server-side session
 store.
 
+The sign-in screen passes the page it was opened on to `/auth/login` as `?return=`, and the
+callback sends the browser back there, so a link to a target or a tab opened while signed out
+lands on that screen. Only a path on smokeng itself is accepted, at most 256 bytes; anything
+else lands on the overview.
+
 That has consequences for your threat model:
 
 - **Logout does not revoke.** `POST /auth/logout` clears the cookie in that browser. A copy
