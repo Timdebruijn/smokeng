@@ -17,7 +17,6 @@ import {
   RANGES,
   TABS,
   filterByFamily,
-  fromLocalInput,
   parseRoute,
   resolveSeries,
   routeSearch,
@@ -25,12 +24,11 @@ import {
   seriesKey,
   seriesLabel,
   graphGroups,
-  toLocalInput,
   type FamilyChoice,
   type PlotSeries,
   type Route,
 } from './util'
-import { announce, Announcer, ErrorText, Hint, keepInView, LivePill, ResetZoom, useTimeWindow } from './shared'
+import { Announcer, ErrorText, Hint, keepInView, LivePill, LogPill, ResetZoom, SpanLabel, useCustomRange, useTimeWindow } from './shared'
 
 type View = Route['view']
 type HeaderMenu = 'user' | 'a11y' | 'bell' | null
@@ -451,13 +449,7 @@ function Graphs({ family, onOpenDetail }: { family: FamilyChoice; onOpenDetail: 
 
   const onZoom = (f: number, t: number) => setZoom({ from: f, to: t })
 
-  // A window typed in: the free range the presets are sugar over.
-  const [custom, setCustom] = useState<{ from: string; to: string } | null>(null)
-  // "show" removes the form it sits in; the focus goes back to the toggle.
-  const customButton = useRef<HTMLButtonElement>(null)
-  const customFrom = custom ? fromLocalInput(custom.from) : null
-  const customTo = custom ? fromLocalInput(custom.to) : null
-  const customOk = customFrom !== null && customTo !== null && customFrom < customTo
+  const { toggle: customToggle, form: customForm } = useCustomRange(from, to, setZoom)
 
   const leaves = targets.filter((t) => t.host !== null && t.enabled && !t.hidden)
 
@@ -477,11 +469,6 @@ function Graphs({ family, onOpenDetail }: { family: FamilyChoice; onOpenDetail: 
       else next.add(id)
       return next
     })
-  // The date belongs in the label once the window is not all of today.
-  const when = (t: number) =>
-    to - from > 43200 ? new Date(t * 1000).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : new Date(t * 1000).toLocaleTimeString()
-  const spanLabel = `${fmtSpan(to - from)} · ${when(from)} → ${when(to)}`
-
   const byName = new Map(agents.map((a) => [a.name, a.id]))
   // The filter decides which families are drawn; it never changes what is measured.
   const series = filterByFamily(
@@ -582,26 +569,9 @@ function Graphs({ family, onOpenDetail }: { family: FamilyChoice; onOpenDetail: 
               </button>
             ))}
           </div>
-          <button
-            className={logScale ? 'pill active' : 'pill'}
-            aria-pressed={logScale}
-            onClick={() => {
-              setLogScale(!logScale)
-              announce(`Log scale ${logScale ? 'off' : 'on'}`)
-            }}
-          >
-            log
-          </button>
+          <LogPill logScale={logScale} onToggle={setLogScale} />
           <LivePill live={live} onToggle={toggleLive} />
-          <button
-            ref={customButton}
-            className={custom ? 'pill active' : 'pill'}
-            aria-pressed={custom !== null}
-            onClick={() => setCustom(custom ? null : { from: toLocalInput(from), to: toLocalInput(to) })}
-            title="Choose the window's start and end"
-          >
-            custom
-          </button>
+          {customToggle}
           <button className="pill" onClick={onZoomOut} title="Show twice as much time">
             zoom out
           </button>
@@ -620,36 +590,14 @@ function Graphs({ family, onOpenDetail }: { family: FamilyChoice; onOpenDetail: 
             help
           </Hint>
           <span className="spacer" />
-          <span className="span-label">{spanLabel}</span>
+          <SpanLabel from={from} to={to} />
           {zoom ? (
             <ResetZoom onReset={() => setZoom(null)} />
           ) : (
             // Only where there is a plot to drag on.
             series.length > 0 && <span className="hint small">drag on a plot to zoom</span>
           )}
-          {custom && (
-            <form
-              className="range-custom"
-              onSubmit={(e) => {
-                e.preventDefault()
-                if (!customOk) return
-                setZoom({ from: customFrom!, to: customTo! })
-                setCustom(null)
-                customButton.current?.focus()
-              }}
-            >
-              <label>
-                from <input autoFocus type="datetime-local" value={custom.from} onChange={(e) => setCustom({ ...custom, from: e.target.value })} />
-              </label>
-              <label>
-                to <input type="datetime-local" value={custom.to} onChange={(e) => setCustom({ ...custom, to: e.target.value })} />
-              </label>
-              <button className="pill accent" type="submit" disabled={!customOk}>
-                show
-              </button>
-              {!customOk && <span className="hint small">the start has to be before the end</span>}
-            </form>
-          )}
+          {customForm}
         </div>
         {error && <ErrorText>{error}</ErrorText>}
         {!error && leaves.length === 0 && (
@@ -893,11 +841,4 @@ function DetailRoute({
   // A link can outlive its target, and the list can fail to load.
   if (!target) return <ErrorText>This target could not be loaded. It may have been removed.</ErrorText>
   return <Detail target={target} agents={agents} family={family} onBack={onBack} onEdit={onEdit} />
-}
-
-function fmtSpan(seconds: number): string {
-  if (seconds < 90) return `${Math.round(seconds)}s`
-  if (seconds < 5400) return `${Math.round(seconds / 60)}m`
-  if (seconds < 172800) return `${(seconds / 3600).toFixed(1)}h`
-  return `${(seconds / 86400).toFixed(1)}d`
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
-import { csvCell, rangeWords, refreshMs, zoomOut } from './util'
+import { csvCell, fromLocalInput, rangeWords, refreshMs, toLocalInput, zoomOut } from './util'
 import { fmtWhen } from './layout'
 import { errorField, type ErrorForm } from './format'
 
@@ -491,6 +491,87 @@ export function useTimeWindow(initialRangeS = 3600) {
   }
 
   return { rangeS, from, to, refreshKey, live: live && !zoom, zoom, setZoom: zoomTo, pickRange, onZoomOut, toggleLive }
+}
+
+/** The log/linear toggle of the plots on a screen. */
+export function LogPill({ logScale, onToggle }: { logScale: boolean; onToggle: (on: boolean) => void }) {
+  return (
+    <button
+      className={logScale ? 'pill active' : 'pill'}
+      aria-pressed={logScale}
+      onClick={() => {
+        onToggle(!logScale)
+        announce(`Log scale ${logScale ? 'off' : 'on'}`)
+      }}
+    >
+      log
+    </button>
+  )
+}
+
+/**
+ * A window typed in: the free range the presets are sugar over. Returns the
+ * toggle and the form apart because the toolbar puts other controls between
+ * them; both belong to one toolbar.
+ */
+export function useCustomRange(from: number, to: number, setZoom: (z: { from: number; to: number }) => void) {
+  const [custom, setCustom] = useState<{ from: string; to: string } | null>(null)
+  // "show" removes the form it sits in; the focus goes back to the toggle.
+  const button = useRef<HTMLButtonElement>(null)
+  const customFrom = custom ? fromLocalInput(custom.from) : null
+  const customTo = custom ? fromLocalInput(custom.to) : null
+  const customOk = customFrom !== null && customTo !== null && customFrom < customTo
+
+  const toggle = (
+    <button
+      ref={button}
+      className={custom ? 'pill active' : 'pill'}
+      aria-pressed={custom !== null}
+      onClick={() => setCustom(custom ? null : { from: toLocalInput(from), to: toLocalInput(to) })}
+      title="Choose the window's start and end"
+    >
+      custom
+    </button>
+  )
+  const form = custom && (
+    <form
+      className="range-custom"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!customOk) return
+        setZoom({ from: customFrom!, to: customTo! })
+        setCustom(null)
+        button.current?.focus()
+      }}
+    >
+      <label>
+        from <input autoFocus type="datetime-local" value={custom.from} onChange={(e) => setCustom({ ...custom, from: e.target.value })} />
+      </label>
+      <label>
+        to <input type="datetime-local" value={custom.to} onChange={(e) => setCustom({ ...custom, to: e.target.value })} />
+      </label>
+      <button className="pill accent" type="submit" disabled={!customOk}>
+        show
+      </button>
+      {!customOk && <span className="hint small">the start has to be before the end</span>}
+    </form>
+  )
+  return { toggle, form }
+}
+
+function fmtSpan(seconds: number): string {
+  if (seconds < 90) return `${Math.round(seconds)}s`
+  if (seconds < 5400) return `${Math.round(seconds / 60)}m`
+  if (seconds < 172800) return `${(seconds / 3600).toFixed(1)}h`
+  return `${(seconds / 86400).toFixed(1)}d`
+}
+
+/** Which window is on screen. */
+export function SpanLabel({ from, to }: { from: number; to: number }) {
+  // The date belongs in the label once the window is not all of today.
+  const when = (t: number) =>
+    to - from > 43200 ? new Date(t * 1000).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : new Date(t * 1000).toLocaleTimeString()
+  return <span className="span-label">{`${fmtSpan(to - from)} · ${when(from)} → ${when(to)}`}</span>
 }
 
 /** The live/paused toggle every self-refreshing screen shows (WCAG 2.2.2). */

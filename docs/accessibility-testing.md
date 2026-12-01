@@ -46,8 +46,10 @@ heard through a screen reader, so a miss there is a finding and not a mistake in
    announced. Turning compare on or off is not.
 3. **Prove a problem on one target.** Open a target's detail. Read its figures, the
    explanations behind Spread, Availability and Coverage, and the availability table. Export
-   what can be exported.
-   *Expect:* every figure has a label; the table has headers; an explanation opens with Enter
+   what can be exported. Above the plot, change the range, switch the log scale, pause and
+   resume live updates, type a custom window, zoom out, and reset the zoom.
+   *Expect:* the window you chose, the log scale, pausing and resuming are announced, as on
+   Graphs; the custom form takes the focus and gives it back to its button; every figure has a label; the table has headers; an explanation opens with Enter
    and closes with Esc.
 4. **Change the target tree.** On Targets, select a node, change a setting and reset it.
    Add a child with an empty name, then with a name that exists, then properly. Delete it.

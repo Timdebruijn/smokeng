@@ -20,7 +20,7 @@ import {
   type Target,
 } from './api'
 import { fmtLoss, fmtUs } from './format'
-import { Stat, StatusDot, ErrorText, LivePill, ResetZoom, downloadCSV, useTimeWindow } from './shared'
+import { Stat, StatusDot, ErrorText, LivePill, LogPill, ResetZoom, SpanLabel, downloadCSV, useCustomRange, useTimeWindow } from './shared'
 import {
   RANGES,
   agentQuietNote,
@@ -124,7 +124,9 @@ export default function Detail({
   onBack: () => void
   onEdit: () => void
 }) {
-  const { rangeS, from, to, refreshKey, live, zoom, setZoom, pickRange, toggleLive } = useTimeWindow()
+  const { rangeS, from, to, refreshKey, live, zoom, setZoom, pickRange, onZoomOut, toggleLive } = useTimeWindow()
+  const [logScale, setLogScale] = useState(true)
+  const { toggle: customToggle, form: customForm } = useCustomRange(from, to, setZoom)
   // Per family, under the key familyKey gives: a both target has two sets of figures.
   // With what the one pooled column says beyond the figures: the window's
   // commonest probe error, ICMP error and send reason, and how many intervals
@@ -285,8 +287,20 @@ export default function Detail({
               </button>
             ))}
           </div>
+          <LogPill logScale={logScale} onToggle={setLogScale} />
           <LivePill live={live} onToggle={toggleLive} />
-          {zoom && <ResetZoom onReset={() => setZoom(null)} />}
+          {customToggle}
+          <button className="pill" onClick={onZoomOut} title="Show twice as much time">
+            zoom out
+          </button>
+          <SpanLabel from={from} to={to} />
+          {zoom ? (
+            <ResetZoom onReset={() => setZoom(null)} />
+          ) : (
+            // Only where there is a plot to drag on.
+            agentId !== null && <span className="hint small">drag on a plot to zoom</span>
+          )}
+          {customForm}
         </div>
         {agentId === null ? (
           <p className="hint">
@@ -310,7 +324,7 @@ export default function Detail({
                 from={from}
                 to={to}
                 refreshKey={refreshKey}
-                logScale
+                logScale={logScale}
                 onZoom={(zf, zt) => setZoom({ from: zf, to: zt })}
               />
               {selectedSeries(target).map((name) => (

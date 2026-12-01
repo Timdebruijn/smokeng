@@ -103,7 +103,7 @@ route is recorded, rather than a wrong one.
 - **Hover** — a crosshair follows the cursor across every plot at once, with a readout of
   the interval under it: time, median, replies received out of sent, and any ICMP error. On a
   long window it is the pixel column under it instead; see [Long windows](#long-windows).
-- **Drag** — on the graphs view, select a time span to zoom every plot to it (at least five
+- **Drag** — select a time span to zoom every plot on the screen to it (at least five
   seconds). `reset zoom` returns to the trailing window. The detail view takes a drag too,
   for its own plot.
 - **Keyboard** — Tab puts the focus on a plot. The arrow keys, Home and End move a cursor
@@ -116,6 +116,10 @@ route is recorded, rather than a wrong one.
 - **custom** — type a start and end. Any window, as far back as the data goes.
 - **zoom out** — twice as much time around the same centre. A window that would reach past
   now becomes a live, trailing one.
+
+The graphs view and the detail view have the same controls for the window: the range buttons,
+`log`, `live`, `custom`, `zoom out`, a label that says which window is on screen, and
+`reset zoom` while zoomed. Only the graphs view has `compare` and the target list.
 
 Logarithmic is the default because latency is multiplicative: the difference between 1 ms
 and 4 ms matters as much as the one between 100 ms and 400 ms, and a linear axis hides the
