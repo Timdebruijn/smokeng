@@ -380,6 +380,9 @@ export function Stat({
       <div className="stat-label">{hint ? <Hint text={hint}>{label}</Hint> : label}</div>
       <p className="stat-value">
         <span className={tone}>{value}</span>
+        {/* Two inline spans with nothing between them read as one word: a
+            screen reader said "74 reporting" for 7 series, 4 reporting. */}
+        {sub && <span className="visually-hidden">, </span>}
         {sub && <span className="stat-sub">{sub}</span>}
       </p>
     </div>
@@ -494,7 +497,8 @@ export function useTimeWindow(initialRangeS = 3600) {
 export function LivePill({ live, onToggle }: { live: boolean; onToggle: () => void }) {
   return (
     <button className={live ? 'pill active' : 'pill'} aria-pressed={live} onClick={onToggle}>
-      {live ? '● live' : '○ paused'}
+      {/* The dot is decoration: read aloud it is "black circle live". */}
+      <span aria-hidden="true">{live ? '●' : '○'}</span> {live ? 'live' : 'paused'}
     </button>
   )
 }

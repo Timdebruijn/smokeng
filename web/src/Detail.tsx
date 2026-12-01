@@ -182,7 +182,7 @@ export default function Detail({
   return (
     <section className="detail">
       <button className="pill" onClick={onBack}>
-        ← Back to graphs
+        <span aria-hidden="true">←</span> Back to graphs
       </button>
 
       <div className="detail-head">
