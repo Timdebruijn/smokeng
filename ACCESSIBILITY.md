@@ -1,6 +1,6 @@
 # Accessibility statement for smokeng
 
-This statement covers the web interface that the smokeng binary serves. It follows the structure of the [W3C accessibility statement](https://www.w3.org/WAI/planning/statements/) and describes smokeng v0.34.0.
+This statement covers the web interface that the smokeng binary serves. It follows the structure of the [W3C accessibility statement](https://www.w3.org/WAI/planning/statements/) and describes the main branch as it stands after v0.34.3; each release sets it to its version.
 
 ## Conformance status
 
@@ -12,15 +12,19 @@ This is a self-evaluation. Nobody outside the project has audited smokeng.
 
 In November 2026 the interface was audited against all 55 level A and AA criteria of WCAG 2.2: by reading the source, with automated checks in a browser, with scripted keyboard walks through every screen, and with measurements of contrast and layout in Chrome at 1280, 900 and 390 px, in the light and the dark theme. Most of what that found was fixed in v0.28.0, v0.28.1 and v0.29.0, and each fix was measured again in a running instance.
 
-On 25 November 2026 the interface was audited again in the same way. That audit counted 16 of the 55 criteria as not met, most of them in one or two places. What it found that needs no visible change was fixed in v0.30.0 and measured again: that was everything it had listed under seven of the 16, and part of an eighth. Reading the code against this statement afterwards turned up more of the same kind under two of those seven, focus and announcements; that was fixed too, together with two of the visible findings (the contrast of the count on the bell, and revoking a token without confirmation). What is left, from all of this, is listed under [Known limitations](#known-limitations).
+On 25 November 2026 the interface was audited again in the same way. That audit counted 16 of the 55 criteria as not met, most of them in one or two places. What it found that needs no visible change was fixed in v0.30.0 and measured again: that was everything it had listed under seven of the 16, and part of an eighth. Reading the code against this statement afterwards turned up more of the same kind under two of those seven, focus and announcements; that was fixed too, together with two of the visible findings (the contrast of the count on the bell, and revoking a token without confirmation).
 
-Not part of that assessment:
+On 1 December 2026 the interface, then v0.34.3, was audited a third time in the same way, now also at 320 px, and on an instance that showed what the earlier ones could not: alerts firing on real loss, probes that fail with a reason, a webhook whose deliveries fail and an agent that has never reported. It covered everything added since v0.30.0, most of which had until then been reviewed in the source only. It counted 17 of the 55 criteria as not met: eight through limitations this statement already listed, eight through things that need no visible change, and one, the size of two checkboxes, that does. The eight that need no visible change were fixed and measured again, together with the browser's back button, which is not a criterion but left the application for everyone.
+
+What is left, from all of this, is listed under [Known limitations](#known-limitations).
+
+Not part of any of these assessments:
 
 - a test with a real screen reader (NVDA, JAWS, VoiceOver) or with voice control;
 - a test with people who rely on assistive technology;
 - Safari and Firefox;
-- the sign-in screen and the user menu, because the test instance ran without authentication;
-- an alert that is firing on real packet loss.
+- the sign-in screen, the user menu and what someone who is not an administrator sees, because the test instances ran without authentication;
+- an irtt target whose server answers, and so the extra plots it draws.
 
 The round that would cover most of this is written out in [Testing accessibility by hand](docs/accessibility-testing.md).
 
@@ -31,26 +35,33 @@ The round that would cover most of this is written out in [Testing accessibility
 - What an action did is announced: acknowledging, silencing, saving, creating and deleting, every change of the time window on Graphs and on a target's detail, and the log scale.
 - Structure a screen reader can use: a heading on every screen and on each target's plot on Graphs, lists for repeated rows, and a target tree whose rows say whether they are a group or a target and how deep they sit. Buttons in a row name the rule, agent, token, grant or target they act on.
 - When the server refuses one of the forms and its message names one field, that field is marked and takes the focus.
-- Plots are drawn on a canvas. Each has a text summary of its figures and a keyboard cursor that reads the interval under it, and the series behind each plot can be downloaded as a CSV file.
+- Plots are drawn on a canvas. Each has a text summary of its figures, given when the plot takes the keyboard focus, and a keyboard cursor that reads the interval under it, and the series behind each plot can be downloaded as a CSV file.
 - Status dots have a shape besides their colour, and a text label for screen readers. The lines of a comparison have a dash pattern besides their colour.
 - The `Aa` menu offers a higher-contrast palette, larger text and a colour-blind-safe palette. The interface follows the system's light or dark theme, reduced motion and forced colours.
 - Screens that refresh themselves can be paused.
+- Every screen that was measured fits a window 320 px wide, which is what a desktop shows at 400 % zoom, without scrolling sideways.
 - Deleting a target, an alert rule, a silence, an agent or a grant, revoking an enrolment token and clearing a rule's captured reference ask for confirmation first.
 
 ## Known limitations
 
 - **Explanations that only show on hover.** The "down" toggle on a target's detail and acknowledge in the bell menu explain themselves only in a tooltip, which keyboard and touch users cannot open. What acknowledge, silence, and capture and clear reference do is written on the Alerts screen, but only while something is firing or a rule that compares against a captured reference exists. (WCAG 3.3.2)
 - **No data table behind a plot.** The series behind a plot can be downloaded as CSV and the keyboard cursor reads one interval at a time, but there is no table on the screen.
-- **Lines of a comparison that look alike.** A comparison has eight pairs of colour and dash pattern. From the ninth line on they repeat, so two lines can look the same. With deuteranopia the third and fourth line (green and pink) come out close in lightness, so their dash pattern is what tells them apart; the colour-blind-safe palette does not change the comparison's lines. The keyboard cursor reads each line by name. (WCAG 1.4.1)
+- **Lines of a comparison that look alike.** A comparison has eight pairs of colour and dash pattern. From the ninth line on they repeat, so two lines can look the same. With deuteranopia the third and fourth line (green and pink) come out close in lightness, so their dash pattern is what tells them apart, and in a simulation of it the second and sixth (amber and orange) come out as one olive with dashes that differ by a pixel; the colour-blind-safe palette does not change the comparison's lines. The keyboard cursor reads each line by name. (WCAG 1.4.1)
 - **Contrast of the address in the selected tree row.** It is 4.2 to 1 in the light theme, just under the 4.5 asked for. (WCAG 1.4.3)
 - **The selected row of the target tree** is shown by a faint tint: 1.2 to 1 against the rows beside it in the light theme, 1.4 to 1 in the dark. A screen reader is told which row is current. (WCAG 1.4.11 and 1.4.1)
 - **Errors as the server wrote them.** A refused form shows the server's message unchanged. That can be database wording, such as "UNIQUE constraint failed" for a rule name that exists, and it does not say what to do. (WCAG 3.3.3) The fields and settings that are edited in place on Targets report a refusal at the top of the screen and not at the field. (WCAG 3.3.1)
 - **"ack" in the bell menu, "acknowledge" on Alerts**, for the same action. (WCAG 3.2.4)
 - **The format of a host** is given in the field's placeholder only, which disappears once you type. (WCAG 3.3.2)
-- **Long screens for a keyboard without assistive technology.** The headings are something to jump to for a screen reader and for voice control. With the Tab key alone there are twenty stops on Graphs before the first plot on an instance with four targets, and more with more targets.
+- **Long screens for a keyboard without assistive technology.** The headings are something to jump to for a screen reader and for voice control. With the Tab key alone there are about twenty-six stops on Graphs before the first plot on an instance with seven targets, and more with more targets.
 - **Where the focus lands after a control removes itself.** After a confirmed delete, a silence set from a firing row or "reset zoom", the focus goes to the start of the screen and not to the list or the toolbar the control was in.
 - **Turning the comparison on or off** changes the plots without a message. (WCAG 4.1.3)
 - **Wider text spacing on Targets.** With the text spacing of WCAG 1.4.12, the settings table makes the page scroll sideways at a window width of about 900 px. No text is lost.
+- **A status dot that means two things.** On the Overview and on a target's page the dot says how the target is doing: clean, loss, flagged or no data. Beside a plot on Graphs the same dot only says whether the measurements carry a quality flag, so a target that loses every probe, or has no data at all, has the green dot there with the label "clean". The plot under it and the text beside it show the loss. (WCAG 3.2.4)
+- **The count on the bell** is of the firing alerts that are neither acknowledged nor silenced, and its name calls that "alerts firing". The Firing tile on the Overview counts all of them, so after an acknowledgement or a silence the two differ.
+- **Times in two notations.** The line under the Graphs toolbar, and the times in the bell menu, on Alerts, on Agents and on a target's page, follow the language of the browser, which can mean a 12-hour clock. The flag notes on the Overview and the text summaries of the plots always use 24 hours.
+- **Two small checkboxes.** In the Add target form the boxes that choose the agents are 13 px in a label 18 px high, under the 24 px asked for. (WCAG 2.5.8)
+- **Text sizes set in pixels.** About two thirds of the text sizes do not follow the default font size set in the browser. Zooming the page does, and so does the larger text of the `Aa` menu.
+- **Wording.** A rule that fires after one interval reads "for 1 intervals", and the availability on a target's page counts "outage(s)" whatever the number. The explanation above the rules on Alerts is one paragraph of about a hundred words.
 
 ## Compatibility
 
@@ -66,12 +77,8 @@ If something in smokeng does not work for you, open an issue at <https://github.
 
 ## Date
 
-This statement was written on 25 November 2026 for v0.30.0, reviewed on 26 November 2026 for v0.31.0, and on 27 November 2026 for v0.32.0, v0.33.0 and v0.34.0, and is reviewed with every release that changes the interface.
+This statement was written on 25 November 2026 for v0.30.0, reviewed on 26 November 2026 for v0.31.0, on 27 November 2026 for v0.32.0, v0.33.0 and v0.34.0, and on 1 December 2026 after the third audit. It is reviewed with every release that changes the interface.
 
-v0.31.0 changes the Targets page (settings edited in place, a probe type in the add form, an irtt key block) and groups the Overview and Graphs pages by target group. These parts were checked with the keyboard, in the accessibility tree and at 390 px, but were not part of either audit above, and no screen reader was tried on them.
+What v0.31.0 to v0.34.0 added had mostly been reviewed in the source when it was released: settings edited in place, a probe type in the add form and an irtt key block on Targets; the Overview and Graphs grouped by target group; the text that says by what a series is flagged, why a probe failed and that an agent has gone quiet; the warning when webhook deliveries fail; and the header in two rows on a phone. The audit of 1 December 2026 checked all of it in a browser, with the keyboard and in the accessibility tree. No screen reader was tried on it.
 
-v0.32.0 says by what a series is flagged: a line of text under the target's name in its Overview row and a list of flag notes on a target's page, both in the existing warning text colour, with the time in 24-hour form. They add no controls. They were reviewed in the source and their unit tests pass, but were not part of either audit above and were not checked in a browser, with the keyboard or with a screen reader.
-
-v0.33.0 fits the header on a phone in two rows, with 44 px controls, a tab row that scrolls sideways and a user menu button named as one phrase. It also adds text for why a probe failed and for an agent that has gone quiet (on the Overview, a target's page and the Agents page) and a warning on the Alerts page when webhook deliveries fail. The header was rendered in Chromium at 375 and 390 px and measured. The rest was reviewed in the source and by unit tests. None of it was checked with the keyboard in a real browser or with a screen reader. Known from that review: at 320 px the header still takes about a fifth of the screen; the tab row hides its scrollbar, so with a mouse on a narrow window a cut-off last tab is the only hint that it scrolls; and around 150 % zoom the sticky header may cover a focused element (WCAG 2.4.11), because the space it reserves is fixed.
-
-v0.34.0 names the ICMP error, the reason probes were not sent and loss at fixed positions in the Overview row and on a target's page, as text in place of the bare "ICMP errors" and "not sent"; ICMP errors on an IPv6 series are named as ICMPv6. It adds no controls. It was reviewed in the source and by unit tests, not in a browser, with the keyboard or with a screen reader.
+Of what those reviews noted, two things still hold: at 320 px the header takes about a fifth of a phone's screen, and the tab row on a phone hides its scrollbar and shows that there is more by fading its edge. The third, that the sticky header might cover a focused element around 150 % zoom, was measured at 150 and 200 % and did not happen.
