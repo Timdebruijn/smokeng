@@ -23,7 +23,7 @@ import {
 import { setCursor, subscribeCursor } from './crosshair'
 import { chartSummary, positionalTitle, replyLines } from './format'
 import { AXIS_W, PLOT_HEIGHT, densityHeight, fmtClock, fmtWhen, inferSpan, rowAt, stepRow } from './layout'
-import { useRenderWorker, useWidth, StatusDot, ErrorText, Hint, downloadCSV } from './shared'
+import { useRenderWorker, useWidth, StatusDot, ErrorText, Hint, NavLink, downloadCSV } from './shared'
 import { zoomIn } from './util'
 import { csvFileName, roundTripRows } from './seriesCSV'
 
@@ -623,9 +623,9 @@ export default function Plot({
         <StatusDot background={dotColour(flagged)} label={measurementLabel({ flagged })} />
         {onOpenDetail ? (
           <Heading>
-            <button className="plot-title link-title" onClick={onOpenDetail}>
+            <NavLink className="plot-title link-title" route={{ view: 'detail', detailId: target.id }} onGo={onOpenDetail}>
               {target.title ?? target.path}
-            </button>
+            </NavLink>
             {/* Two plots of one target differ in family or agent only; a list
                 of headings must tell them apart as well. */}
             {(family || agentName) && (
@@ -656,9 +656,14 @@ export default function Plot({
         </button>
         {onOpenDetail && (
           <>
-            <button className="pill" onClick={onOpenDetail} aria-label={`Detail: ${target.title ?? target.path}`}>
+            <NavLink
+              className="pill"
+              route={{ view: 'detail', detailId: target.id }}
+              onGo={onOpenDetail}
+              aria-label={`Detail: ${target.title ?? target.path}`}
+            >
               Detail <span aria-hidden="true">→</span>
-            </button>
+            </NavLink>
           </>
         )}
       </div>

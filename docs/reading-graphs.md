@@ -184,7 +184,8 @@ with the `not sent` badge, not an empty plot and not loss.
 
 ## The detail view
 
-Clicking a target opens it at length: the pooled median, p95 and spread (p95 − p5) over the
+Clicking a target opens it (a target is an ordinary link, so Ctrl- or Cmd-click, middle click or
+"Open in new tab" puts several side by side to compare) at length: the pooled median, p95 and spread (p95 − p5) over the
 window on screen, computed from the same samples the plot draws, above a full-height smoke
 plot and the target's effective settings, alert rules and vantage points. For a target
 measured over both families the figures, the plot, any extra plots, the route-change marks and

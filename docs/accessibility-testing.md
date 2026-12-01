@@ -31,7 +31,8 @@ region was given, the names the accessibility tree computes. The sign-in of task
 announcement of a new firing alert in task 5 were only read from the code. None of them was
 heard through a screen reader, so a miss there is a finding and not a mistake in your round.
 
-1. **Find your way.** Open smokeng. Use the skip link. Go to every tab and back to Overview.
+1. **Find your way.** Open smokeng. Use the skip link. Go to every tab and back to Overview;
+   tabs and targets are links, so Enter follows them and Space does not.
    Open and close the `Aa` menu and the bell.
    *Expect:* the page title and a heading name the screen you are on; the current tab is
    announced as current; focus starts at the top of the new screen; each menu closes with Esc
