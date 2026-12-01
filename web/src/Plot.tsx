@@ -265,6 +265,7 @@ export default function Plot({
   // What names this plot to assistive technology: the family and agent are what
   // tell the plots of one target apart.
   const hintId = useId()
+  const summaryId = useId()
   const plotName = [target.title ?? target.path, family, agentName && `from ${agentName}`].filter(Boolean).join(' ')
   // The prober stores a v6 series' ICMP errors as ICMPv6 types and codes.
   const v6 = isV6(family, target)
@@ -673,12 +674,13 @@ export default function Plot({
         tabIndex={0}
         role="group"
         aria-label={`${plotName} values`}
-        aria-describedby={hintId}
+        aria-describedby={`${summaryId} ${hintId}`}
         onKeyDown={onKey}
         onBlur={onBlur}
       >
         <canvas
           ref={canvasRef}
+          id={summaryId}
           role="img"
           aria-label={summary || `${plotName}: loading.`}
           style={{ width: '100%', height: PLOT_HEIGHT }}
