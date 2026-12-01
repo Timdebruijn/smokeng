@@ -56,6 +56,9 @@ type Agent struct {
 	// pathsUnsupported is set once the master has answered that it has no
 	// route for path changes, so that is logged once and not every push.
 	pathsUnsupported bool
+	// warned is the last problem logged per target that mirror skipped, so a
+	// pull every minute does not repeat it. Only the pull loop touches it.
+	warned map[int64]string
 }
 
 const (
@@ -187,7 +190,13 @@ func (a *Agent) pull(ctx context.Context) error {
 	// Says this agent can measure a target over both families. A master that
 	// does not know the header ignores it and sends v4 or v6, which the agent
 	// mirrors as it always did.
-	req.Header.Set("X-Agent-Features", "both")
+	// It also names every later probe type it can measure (tree.ProbeFeature):
+	// the master sends a target of such a type only to an agent that says so.
+	features := []string{"both"}
+	for _, pt := range tree.LaterProbeTypes {
+		features = append(features, tree.ProbeFeature(pt))
+	}
+	req.Header.Set("X-Agent-Features", strings.Join(features, ","))
 	resp, err := a.client.Do(req)
 	if err != nil {
 		return err
@@ -227,8 +236,8 @@ func (a *Agent) mirror(ctx context.Context, targets []assignment) error {
 		return err
 	}
 	wanted := map[int64]bool{}
+	problems := map[int64]string{}
 	for _, t := range targets {
-		wanted[t.TargetID] = true
 		node := tree.Target{
 			ID:            t.TargetID,
 			ParentID:      new(int64(1)),
@@ -265,10 +274,20 @@ func (a *Agent) mirror(ctx context.Context, targets []assignment) error {
 				TraceIntervalS: &t.TraceIntervalS,
 			},
 		}
+		// A target this agent cannot validate (a probe type newer than it) is
+		// left out rather than stored: one invalid node fails tree.New for the
+		// whole tree, and the probe engine would then measure nothing at all.
+		// It is not wanted either, so a copy mirrored earlier is disabled below.
+		if err := node.Validate(); err != nil {
+			problems[t.TargetID] = err.Error()
+			continue
+		}
 		if err := a.st.UpsertTarget(ctx, &node); err != nil {
 			return fmt.Errorf("agent: mirror %s: %w", t.Path, err)
 		}
+		wanted[t.TargetID] = true
 	}
+	a.reportMirrorProblems(targets, problems)
 	// Anything no longer assigned stops being probed. Its buffered results
 	// are kept: they were valid when taken and the master still wants them.
 	for _, n := range existing {
@@ -281,6 +300,29 @@ func (a *Agent) mirror(ctx context.Context, targets []assignment) error {
 		}
 	}
 	return nil
+}
+
+// reportMirrorProblems names each skipped target once, and again only if the
+// problem changes, as probe.Engine does for a target it cannot measure: the
+// pull runs every minute and the problem lasts until the agent is upgraded.
+func (a *Agent) reportMirrorProblems(targets []assignment, problems map[int64]string) {
+	for _, t := range targets {
+		if msg, ok := problems[t.TargetID]; ok && a.warned[t.TargetID] != msg {
+			if a.warned == nil {
+				a.warned = map[int64]string{}
+			}
+			a.warned[t.TargetID] = msg
+			log.Printf("agent: target %d (%s) is not being measured: %s (is this agent older than the master?)",
+				t.TargetID, t.Host, msg)
+		}
+	}
+	// Forget a target that is fine again, so a problem that returns is
+	// reported again.
+	for id := range a.warned {
+		if _, still := problems[id]; !still {
+			delete(a.warned, id)
+		}
+	}
 }
 
 // Drain pushes whatever is still buffered. Call it after the probing engine
