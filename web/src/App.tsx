@@ -24,13 +24,15 @@ import {
   screenTitle,
   seriesKey,
   seriesLabel,
+  STATUS_COLOR,
+  STATUS_LABEL,
   graphGroups,
   toLocalInput,
   type FamilyChoice,
   type PlotSeries,
   type Route,
 } from './util'
-import { announce, Announcer, ErrorText, Hint, keepInView, LivePill, ResetZoom, useTimeWindow } from './shared'
+import { announce, Announcer, ErrorText, Hint, keepInView, LivePill, ResetZoom, StatusDot, useTimeWindow } from './shared'
 
 type View = Route['view']
 type HeaderMenu = 'user' | 'a11y' | 'bell' | null
@@ -724,7 +726,8 @@ function Unmeasured({
   return (
     <section className="card plot">
       <div className="plot-head">
-        <span className="dot" style={{ background: 'var(--dim)' }} aria-hidden="true" />
+        {/* Nothing is sent for it, which is what "no data" means everywhere. */}
+        <StatusDot background={STATUS_COLOR.nodata} label={STATUS_LABEL.nodata} />
         <Heading>
           <button className="plot-title link-title" onClick={onOpenDetail}>
             {target.title ?? target.path}

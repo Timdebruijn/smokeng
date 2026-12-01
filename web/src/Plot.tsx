@@ -14,10 +14,13 @@ import {
   FLAG_SEND_FAILED,
   isV6,
   POSITIONAL_TITLE,
-  measurementLabel,
   PROBE_ERROR_TITLE,
   probeErrorCounts,
   QUALITY_FLAGS as FLAGS,
+  seriesStatus,
+  STATUS_COLOR,
+  STATUS_LABEL,
+  type RowStatus,
   type Family,
 } from './util'
 import { setCursor, subscribeCursor } from './crosshair'
@@ -255,6 +258,10 @@ export default function Plot({
   const [rowCount, setRowCount] = useState(0)
   const [hasRows, setHasRows] = useState(false)
   const [summary, setSummary] = useState('')
+  // The state of the window shown, as on the overview row. Null until the read
+  // of this window has come back, and again after a failed one: there is
+  // nothing measured to claim then, so the mark stays blank, never "clean".
+  const [status, setStatus] = useState<RowStatus | null>(null)
   // Set only when the measurements fetch itself failed — not when it
   // succeeded with zero rows, which is a legitimate (and different) thing to
   // show. Cleared on the next successful fetch.
@@ -410,10 +417,13 @@ export default function Plot({
     const cssW = stackRef.current?.clientWidth || width
     const columns = Math.round(cssW * dpr) - Math.round(AXIS_W * dpr)
     if (cssW === 0 || columns <= 0) return
+    setStatus(null)
     fetchSeries(target.id, agentId, from, to, columns, family)
       .then((series) => {
         if (cancelled || !workerRef.current) return
         setFetchError(null)
+        // Before the buffers go to the worker below.
+        setStatus(seriesStatus(series, probeType))
         const n = series.ts.length
         const rows: RowIndex = {
           ts: series.ts.slice(),
@@ -504,6 +514,7 @@ export default function Plot({
         setHasRows(false)
         setRowCount(0)
         setQuality([])
+        setStatus(null)
         setFetchError(e.message)
         setSummary(`${plotName}: measurements failed to load.`)
         workerRef.current?.postMessage({ type: 'clear' })
@@ -562,8 +573,6 @@ export default function Plot({
     setCursor(null)
   }
 
-  const flagged = quality.filter((q) => !q.aboutTarget && !q.expected).length
-
   // The keyboard moves the same shared cursor the mouse does, one row at a time;
   // the draw it triggers leaves the readout lines in linesRef, which go into the
   // live region as text.
@@ -620,7 +629,11 @@ export default function Plot({
   return (
     <section className="card plot">
       <div className="plot-head">
-        <StatusDot background={dotColour(flagged)} label={measurementLabel({ flagged })} />
+        {status ? (
+          <StatusDot background={STATUS_COLOR[status]} label={STATUS_LABEL[status]} />
+        ) : (
+          <span className="dot" aria-hidden="true" />
+        )}
         {onOpenDetail ? (
           <Heading>
             <button className="plot-title link-title" onClick={onOpenDetail}>
@@ -693,13 +706,4 @@ export default function Plot({
       </div>
     </section>
   )
-}
-
-// The status dot beside a plot's name. It reports whether smokeng could measure
-// cleanly, not whether the network is fast: a widened band with a flag on it
-// has an attributable cause, and that is what the colour is for. A badge about
-// the target (aboutTarget) is not counted: the measurement it sits on was clean.
-// Nor is an expected one: that probe type has it on every interval with a reply.
-function dotColour(flagged: number): string {
-  return flagged === 0 ? 'var(--good)' : 'var(--warn)'
 }
