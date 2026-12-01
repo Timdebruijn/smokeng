@@ -31,11 +31,13 @@ region was given, the names the accessibility tree computes. The sign-in of task
 announcement of a new firing alert in task 5 were only read from the code. None of them was
 heard through a screen reader, so a miss there is a finding and not a mistake in your round.
 
-1. **Find your way.** Open smokeng. Use the skip link. Go to every tab and back to Overview.
-   Open and close the `Aa` menu and the bell.
+1. **Find your way.** Open smokeng. Use the skip link. Go to every tab and back to Overview;
+   tabs and targets are links, so Enter follows them and Space does not.
+   Open and close the `Aa` menu and the bell. If something is firing, open a row in the bell.
    *Expect:* the page title and a heading name the screen you are on; the current tab is
    announced as current; focus starts at the top of the new screen; each menu closes with Esc
-   and gives the focus back, and closes by itself when you tab out of it.
+   and gives the focus back, and closes by itself when you tab out of it; a bell row opens the
+   target's screen and closes the bell, and the last item in the bell opens Alerts.
 2. **Read a plot.** On Graphs, change the range, pause and resume live updates, switch the
    log scale. Go from plot to plot by heading. Tab to a plot and move its cursor with the
    arrow keys, Home and End. Turn on compare and read the comparison. Open the explanation of
@@ -45,34 +47,40 @@ heard through a screen reader, so a miss there is a finding and not a mistake in
    custom range, a zoom, zoom out, reset zoom), the log scale, pausing and resuming are
    announced. Turning compare on or off is not.
 3. **Prove a problem on one target.** Open a target's detail. Read its figures, the
-   explanations behind Spread, Availability and Coverage, and the availability table. Export
+   explanations behind Spread, Availability and Coverage, the availability table and the Alerts
+   section (the rules that cover the target, each firing or not, and its recent history). Export
    what can be exported.
    *Expect:* every figure has a label; the table has headers; an explanation opens with Enter
-   and closes with Esc.
+   and closes with Esc; each rule says in words where it comes from and whether it is firing,
+   and the rules and the history are lists.
 4. **Change the target tree.** On Targets, select a node, change a setting and reset it.
    Add a child with an empty name, then with a name that exists, then properly. Delete it.
    Open the TOML import and leave it again; do that once more at 400% zoom.
    *Expect:* each row of the tree says whether it is a group or a target and at which level,
-   and the row you choose is announced; a saved setting is announced; the add-child form takes
-   the focus and gives it back to its button; the browser points at the empty required field;
+   and the row you choose is announced; a saved setting is announced and also shown for about
+   five seconds in a bar at the bottom of the screen; the add-child form takes the focus and
+   gives it back to its button; the browser points at the empty required field;
    the server's refusal marks the name field, moves the focus there and is read once; deleting
    asks for confirmation and Cancel puts the focus back; after the delete the focus is at the
    start of the screen; the dialog keeps the focus inside, returns it when closed, and keeps
    its buttons in reach at 400% zoom.
 5. **Set up alerting.** On Alerts, add a rule with a threshold that cannot be right (a loss
    of 150%), then a valid one. Edit that rule, save it, and edit it again and cancel. Schedule
-   a silence and cancel it. If something is firing, acknowledge it.
+   a silence and cancel it. If something is firing, acknowledge it, then open its target from
+   the firing table.
    *Expect:* the browser stops the wrong value at its field; the buttons in a row say which
    rule or alert they act on (Edit, Disable, Delete); the edit form says which rule it edits
    and the focus goes back to that row's Edit button after Save and after Cancel; what you
-   created, saved, silenced, cancelled or acknowledged is
-   announced; a silence set from a firing row leaves the focus at the start of the screen; a
-   new firing alert is announced without moving the focus; a rule's state is given in words,
-   not only as a coloured dot.
+   created, saved, silenced, cancelled or acknowledged is announced and shown in the same bar;
+   a silence set from a firing row leaves the focus at the start of the screen; a new firing
+   alert is announced without moving the focus; a rule's state is given in words, not only as
+   a coloured dot; a firing alert's target, in the table, the history and the bell, is named
+   "Open" plus its path, and a bell row says the rule, the condition and the state as well.
 6. **Manage agents and access.** On Agents, issue a token, copy the command, revoke the
    token. On Access, add a grant and remove it.
-   *Expect:* "Copied" is announced, and so are issuing, revoking and removing; the one-time
-   token is reachable and readable; revoking the token and removing the grant ask for
+   *Expect:* "Copied" is announced, and so are issuing, revoking and removing, each also shown
+   in the bar (once, and above a dialog if one is open; the bar is not read a second time);
+   the one-time token is reachable and readable; revoking the token and removing the grant ask for
    confirmation; after dismissing the token's panel the focus is on "Add an agent…".
 7. **Jump and sign in.** Open the command palette with Cmd K or Ctrl K, find a target, go to
    it. If the instance has authentication, sign out and in again.

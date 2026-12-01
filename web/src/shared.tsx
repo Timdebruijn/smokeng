@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
-import { csvCell, rangeWords, refreshMs, zoomOut } from './util'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type AnchorHTMLAttributes, type ReactNode, type RefObject } from 'react'
+import { csvCell, isPlainClick, rangeWords, refreshMs, routeSearch, zoomOut, type Route, parseWindow, windowSearch, type Zoom, openTargetName } from './util'
 import { fmtWhen } from './layout'
 import { errorField, type ErrorForm } from './format'
 
@@ -10,6 +10,30 @@ import { errorField, type ErrorForm } from './format'
  * `run` clears the error, does the mutation, reloads, and answers whether the
  * mutation worked.
  */
+/**
+ * A link to a screen. It has the screen's address, so the browser can open it
+ * in a new tab or copy it; a plain click is kept in the page and goes through
+ * `onGo`, which is what a button here used to do. The overview's address is the
+ * bare path: an empty href would mean the current address, query included.
+ */
+export function NavLink({
+  route,
+  onGo,
+  ...rest
+}: { route: Route; onGo: () => void } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'onClick'>) {
+  return (
+    <a
+      {...rest}
+      href={location.pathname + routeSearch(route)}
+      onClick={(e) => {
+        if (!isPlainClick(e)) return
+        e.preventDefault()
+        onGo()
+      }}
+    />
+  )
+}
+
 /**
  * A ref for a header popover, which hangs from the right edge of its button.
  * That is right while the button sits at the right of the bar. Once the bar
@@ -69,7 +93,7 @@ export function useAction(load: () => Promise<void>) {
       try {
         await fn()
         await reload()
-        if (done) announce(done)
+        if (done) notify(done)
         return null
       } catch (e) {
         return (e as Error).message
@@ -96,10 +120,15 @@ export function useAction(load: () => Promise<void>) {
 }
 
 let announcement = ''
+// The text of the on-screen confirmation, and how many dialogs are open.
+let confirmation = ''
+let dialogs = 0
+let confirmationTimer: ReturnType<typeof setTimeout> | undefined
 const announcers = new Set<() => void>()
+const changed = () => announcers.forEach((f) => f())
 const setAnnouncement = (text: string) => {
   announcement = text
-  announcers.forEach((f) => f())
+  changed()
 }
 
 /**
@@ -112,22 +141,52 @@ export function announce(text: string) {
 }
 
 /**
- * The live region `announce` writes to. The page renders one, always, and so
- * does every modal: an open modal makes the rest of the page inert, and a
- * status region in inert content is not read out.
+ * Announce the outcome of something the user did that changed something (on
+ * the server, or the clipboard), and show it on screen for a few seconds: the
+ * form that did it has often closed and the result may be scrolled out of
+ * sight. What a sighted user already sees (a selection, a window, a toggle)
+ * stays with `announce`.
  */
-export function Announcer() {
-  const text = useSyncExternalStore(
-    (f) => {
-      announcers.add(f)
-      return () => announcers.delete(f)
-    },
-    () => announcement,
-  )
+export function notify(text: string) {
+  announce(text)
+  confirmation = text
+  clearTimeout(confirmationTimer)
+  confirmationTimer = setTimeout(() => {
+    confirmation = ''
+    changed()
+  }, 5000)
+  changed()
+}
+
+const subscribeAnnouncers = (f: () => void) => {
+  announcers.add(f)
+  return () => announcers.delete(f)
+}
+
+/**
+ * The live region `announce` writes to, and the bar `notify` shows. The page
+ * renders one, always, and so does every modal: an open modal makes the rest of
+ * the page inert, and a status region in inert content is not read out. A
+ * dialog also sits in the top layer, above anything the page draws, so while
+ * one is open only its own bar is shown (`inDialog`) and the page's is not;
+ * otherwise the message would show twice. The bar is aria-hidden because the
+ * status region already speaks the text.
+ */
+export function Announcer({ inDialog = false }: { inDialog?: boolean }) {
+  const text = useSyncExternalStore(subscribeAnnouncers, () => announcement)
+  const shown = useSyncExternalStore(subscribeAnnouncers, () => confirmation)
+  const modalOpen = useSyncExternalStore(subscribeAnnouncers, () => dialogs > 0)
   return (
-    <div role="status" className="visually-hidden">
-      {text}
-    </div>
+    <>
+      <div role="status" className="visually-hidden">
+        {text}
+      </div>
+      {shown && inDialog === modalOpen && (
+        <div className="toast" aria-hidden="true">
+          {shown}
+        </div>
+      )}
+    </>
   )
 }
 
@@ -197,7 +256,7 @@ export function useCopy(text: string): [boolean, () => Promise<void>] {
     try {
       await navigator.clipboard.writeText(text)
       setCopied(true)
-      announce('Copied to clipboard')
+      notify('Copied to clipboard')
       setTimeout(() => setCopied(false), 2000)
     } catch {
       // Clipboard access can be refused; the text is selectable either way.
@@ -411,7 +470,11 @@ export function Modal({
     const d = ref.current!
     const prev = document.activeElement as HTMLElement | null
     d.showModal()
+    dialogs++
+    changed()
     return () => {
+      dialogs--
+      changed()
       d.close()
       prev?.focus()
     }
@@ -429,7 +492,7 @@ export function Modal({
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
       {children}
-      <Announcer />
+      <Announcer inDialog />
     </dialog>
   )
 }
@@ -444,13 +507,22 @@ export function Modal({
  * The window is frozen per refresh tick, so every plot on the screen shares one
  * time axis — the precondition for the shared crosshair meaning anything.
  */
-export function useTimeWindow(initialRangeS = 3600) {
-  const [rangeS, setRangeS] = useState(initialRangeS)
+export function useTimeWindow() {
+  // The address holds the window, so a link, a reload and back all show it
+  // again. Read once; after that the state is the source and the address a copy.
+  const [initial] = useState(() => parseWindow(location.search))
+  const [rangeS, setRangeS] = useState(initial.rangeS)
   const [refreshKey, setRefreshKey] = useState(0)
   const [live, setLive] = useState(true)
   // Null means a trailing live window. Free ranges are the mechanism, the
   // presets are only sugar over it.
-  const [zoom, setZoom] = useState<{ from: number; to: number } | null>(null)
+  const [zoom, setZoom] = useState<Zoom | null>(initial.zoom)
+
+  // replaceState, not pushState: choosing a window is not a place to go back to.
+  useEffect(() => {
+    const next = windowSearch(location.search, { rangeS, zoom })
+    if (next !== location.search) history.replaceState(history.state, '', location.pathname + next + location.hash)
+  }, [rangeS, zoom])
 
   useEffect(() => {
     if (!live || zoom) return
@@ -562,4 +634,18 @@ export function downloadCSV(filename: string, rows: (string | number)[][]) {
   a.download = filename
   a.click()
   URL.revokeObjectURL(url)
+}
+
+/**
+ * A target's path, as the control that opens its detail screen. Without an id
+ * (an event whose target has been deleted) there is nowhere to go, so it stays
+ * plain text rather than a button that does nothing.
+ */
+export function TargetLink({ path, id, onOpen }: { path: string; id?: number; onOpen: (id: number) => void }) {
+  if (id === undefined || path === '') return <code>{path}</code>
+  return (
+    <button className="target-link" aria-label={openTargetName(path)} onClick={() => onOpen(id)}>
+      <code>{path}</code>
+    </button>
+  )
 }

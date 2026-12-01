@@ -20,24 +20,33 @@ import {
   fromLocalInput,
   parseRoute,
   resolveSeries,
-  routeSearch,
   screenTitle,
   seriesKey,
   seriesLabel,
   graphGroups,
+  graphsChoicesSearch,
+  nextSearch,
+  parseGraphsChoices,
   toLocalInput,
   type FamilyChoice,
   type PlotSeries,
   type Route,
 } from './util'
-import { announce, Announcer, ErrorText, Hint, keepInView, LivePill, ResetZoom, useTimeWindow } from './shared'
+import { announce, Announcer, ErrorText, Hint, keepInView, LivePill, NavLink, ResetZoom, useTimeWindow } from './shared'
 
 type View = Route['view']
+
+// The search string Graphs last wrote to the address, so the Graphs tab comes
+// back as it was left. Not stored: a reload has the address itself.
+let graphsMemory: string | null = null
 type HeaderMenu = 'user' | 'a11y' | 'bell' | null
 
 export default function App() {
   // The screen lives in the URL, so the browser's back and forward buttons walk
-  // through the screens, and a reload or a shared link opens the same one.
+  // through the screens, and a reload or a shared link opens the same one. So
+  // do the time window and the Graphs choices (log, compare, hidden targets):
+  // the screens write them with replaceState, so copying the address shares
+  // that view.
   // Not across sign-in: that returns to the bare path, so to the overview.
   const [route, setRoute] = useState(() => parseRoute(location.search))
   // Which target the detail screen is showing. Detail is reached from a plot,
@@ -54,7 +63,7 @@ export default function App() {
   const [detailName, setDetailName] = useState<string | null>(null)
   const show = (next: Route, push: boolean) => {
     if (next.view === route.view && next.detailId === route.detailId) return
-    if (push) history.pushState(null, '', location.pathname + routeSearch(next))
+    if (push) history.pushState(null, '', location.pathname + nextSearch(location.search, route, next, graphsMemory))
     if (next.detailId !== route.detailId) setDetailName(null)
     setRoute(next)
   }
@@ -146,6 +155,7 @@ export default function App() {
         view={view}
         views={views}
         onView={setView}
+        onOpenDetail={openDetail}
         menu={menu}
         onMenu={setMenu}
         a11y={a11y}
@@ -184,7 +194,7 @@ export default function App() {
       ) : view === 'targets' ? (
         <Admin isAdmin={isAdmin} />
       ) : view === 'alerts' ? (
-        <Alerts isAdmin={isAdmin} />
+        <Alerts isAdmin={isAdmin} onOpenDetail={openDetail} />
       ) : view === 'agents' ? (
         <Agents readOnly={!isAdmin} externalURL={me?.external_url} />
       ) : (
@@ -236,6 +246,7 @@ function AppHeader({
   view,
   views,
   onView,
+  onOpenDetail,
   onOpenPalette,
   a11y,
   onToggleA11y,
@@ -248,6 +259,7 @@ function AppHeader({
   view: View
   views: View[]
   onView: (v: View) => void
+  onOpenDetail: (id: number) => void
   onOpenPalette: () => void
   a11y: A11yState
   onToggleA11y: (k: keyof A11yState) => void
@@ -330,28 +342,29 @@ function AppHeader({
   return (
     <header className="appbar" ref={headerRef}>
       <div className="appbar-inner">
-        <button className="brand" onClick={() => onView('overview')}>
+        <NavLink className="brand" route={{ view: 'overview', detailId: null }} onGo={() => onView('overview')}>
           {/* The same ribbon as the tab icon: the smoke and its median. */}
           <img className="brand-mark" src="/favicon.svg" alt="" width={28} height={28} />
           <span className="brand-name">
             smoke<span className="brand-ng">ng</span>
           </span>
           {me?.version && <span className="version-tag">{me.version}</span>}
-        </button>
+        </NavLink>
         <nav className="tabs" ref={tabsRef}>
           {views.map((v) => (
-            <button
+            <NavLink
               key={v}
               className={view === v ? 'tab active' : 'tab'}
               aria-current={view === v ? 'page' : undefined}
-              onClick={() => onView(v)}
+              route={{ view: v, detailId: null }}
+              onGo={() => onView(v)}
               // In the phone's scrolling row a browser brings a focused tab
               // into view only when it is wholly outside it: one that is half
               // cut off stays half cut off, with its focus ring.
               onFocus={(e) => e.currentTarget.scrollIntoView({ inline: 'nearest', block: 'nearest' })}
             >
               {v[0].toUpperCase() + v.slice(1)}
-            </button>
+            </NavLink>
           ))}
         </nav>
         <span className="spacer" />
@@ -378,6 +391,10 @@ function AppHeader({
           onOpenAlerts={() => {
             onMenu(null)
             onView('alerts')
+          }}
+          onOpenDetail={(id) => {
+            onMenu(null)
+            onOpenDetail(id)
           }}
         />
         {me?.auth_enabled && me.authenticated && (
@@ -427,7 +444,8 @@ function Graphs({ family, onOpenDetail }: { family: FamilyChoice; onOpenDetail: 
   // from a list that came back without the name a target asked for.
   const [agentsError, setAgentsError] = useState<string | null>(null)
   const { rangeS, from, to, refreshKey, live, zoom, setZoom, pickRange, onZoomOut, toggleLive } = useTimeWindow()
-  const [logScale, setLogScale] = useState(true)
+  const [initial] = useState(() => parseGraphsChoices(location.search))
+  const [logScale, setLogScale] = useState(initial.log)
 
   useEffect(() => {
     fetchTargets()
@@ -463,13 +481,27 @@ function Graphs({ family, onOpenDetail }: { family: FamilyChoice; onOpenDetail: 
 
   // Which targets are on screen. Everything, until someone narrows it: a
   // monitoring page that starts empty is a page that hides a problem.
-  const [hidden, setHidden] = useState<Set<number>>(new Set())
+  const [hidden, setHidden] = useState<Set<number>>(new Set(initial.hidden))
   const [graphSearch, setGraphSearch] = useState('')
   // Closed on a phone, where the filter list would otherwise sit above every
   // graph; the toolbar button opens it.
   const [sidebarOpen, setSidebarOpen] = useState(() => !window.matchMedia('(max-width: 640px)').matches)
-  const [compareOn, setCompareOn] = useState(false)
+  const [compareOn, setCompareOn] = useState(initial.compare)
   const shown = leaves.filter((t) => !hidden.has(t.id))
+  // Ids that no longer exist drop out of the address once the targets are
+  // known; before that they are kept, not guessed to be gone.
+  const hideList = [...hidden].filter((id) => !targets.length || leaves.some((t) => t.id === id)).sort((a, b) => a - b).join(',')
+  // After the window's own write (the hook's effect is declared first), so the
+  // memory holds the whole search string. It also reruns when the window changes.
+  useEffect(() => {
+    const next = graphsChoicesSearch(location.search, {
+      log: logScale,
+      compare: compareOn,
+      hidden: hideList ? hideList.split(',').map(Number) : [],
+    })
+    if (next !== location.search) history.replaceState(history.state, '', location.pathname + next + location.hash)
+    graphsMemory = next
+  }, [logScale, compareOn, hideList, rangeS, zoom])
   const toggleShown = (id: number) =>
     setHidden((prev) => {
       const next = new Set(prev)
@@ -726,18 +758,23 @@ function Unmeasured({
       <div className="plot-head">
         <span className="dot" style={{ background: 'var(--dim)' }} aria-hidden="true" />
         <Heading>
-          <button className="plot-title link-title" onClick={onOpenDetail}>
+          <NavLink className="plot-title link-title" route={{ view: 'detail', detailId: target.id }} onGo={onOpenDetail}>
             {target.title ?? target.path}
-          </button>
+          </NavLink>
         </Heading>
         <span className="host">
           {target.host} · {target.address_family}
         </span>
         <span className="agent">not enrolled</span>
         <span className="spacer" />
-        <button className="pill" onClick={onOpenDetail} aria-label={`Detail: ${target.title ?? target.path}`}>
+        <NavLink
+          className="pill"
+          route={{ view: 'detail', detailId: target.id }}
+          onGo={onOpenDetail}
+          aria-label={`Detail: ${target.title ?? target.path}`}
+        >
           Detail <span aria-hidden="true">→</span>
-        </button>
+        </NavLink>
       </div>
       {listFailed ? (
         <p className="hint">

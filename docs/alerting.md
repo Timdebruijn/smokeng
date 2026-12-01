@@ -241,7 +241,10 @@ it, and its ancestors' rules are ignored.
 This is a deliberate choice. Accumulation makes the effective rule set of a node something
 you reconstruct by reading every ancestor, and makes "this one host is allowed to be
 slower" impossible to express without disabling rules from a distance. With replacement,
-what applies to a node is visible in one place.
+what applies to a node is visible in one place. A target's detail screen shows it: the rules
+that cover the target and where they come from, whether each is firing for it now, and its
+last ten transitions. A disabled rule on a node counts as one of its own rules (it is shown as
+disabled and replaces the inherited ones, but never fires).
 
 The practical consequence: if you want a node to keep the inherited loss rule *and* add a
 latency rule, restate both on that node.
@@ -405,8 +408,10 @@ never posted anywhere. `GET /api/v1/alerts` reports `enabled` (rules are being
 evaluated) and `delivering` (transitions are being posted) as separate facts, so the UI
 never has to guess which one is true.
 
-Currently firing alerts are also visible in the UI under **Alerts**, and the count is
-exported to Prometheus as `smokeng_alerts_firing`. If you would rather alert from
+Currently firing alerts are also visible in the UI under **Alerts**, and in the bell in the
+header. The target's path in each of them, on the Overview and in the history opens that
+target's detail screen; in the history only while the target still exists. The bell has a
+last item that opens Alerts. The count is exported to Prometheus as `smokeng_alerts_firing`. If you would rather alert from
 Prometheus, scrape [`/metrics`](operations.md) and skip the webhook entirely.
 
 Webhook delivery is the only notifier implemented. Email and chat integrations are

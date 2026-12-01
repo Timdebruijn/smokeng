@@ -97,6 +97,35 @@
   border: 0;
 }
 
+/* The on-screen confirmation of an action (notify in shared.tsx). Inverted
+   against the page so it reads in either theme and the contrast setting;
+   fixed, never in the way of a click, no fixed height so long texts wrap and
+   text spacing and zoom just make it taller. Centred with auto margins, not
+   left: 50%: that leaves it half the viewport to lay out in, so a path
+   wrapped at 195 px on a phone. The border only shows in forced colours,
+   where the background is taken away. */
+.toast {
+  position: fixed;
+  z-index: 200;
+  bottom: 8px;
+  left: 0;
+  right: 0;
+  width: fit-content;
+  max-width: min(90vw, 480px);
+  margin-inline: auto;
+  box-sizing: border-box;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--fg);
+  color: var(--card);
+  box-shadow: var(--shadow-pop);
+  font-size: 14px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
 /* Accessibility menu and the firing bell, both in the header. */
 .a11y,
 .bell,
@@ -1477,6 +1506,12 @@ html {
   font-weight: 600;
 }
 
+.panel h3 {
+  font-size: 13px;
+  margin: 14px 0 4px;
+  font-weight: 600;
+}
+
 .setting-line,
 .rule-line {
   display: flex;
@@ -1484,6 +1519,17 @@ html {
   gap: 10px;
   padding: 5px 0;
   font-size: 13px;
+}
+
+.rule-line {
+  flex-wrap: wrap;
+}
+
+/* One state of a rule on its own line, under the rule's name. */
+.alert-state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .setting-line {
@@ -1515,6 +1561,56 @@ html {
 
 .link-title:hover {
   color: var(--accent-text);
+}
+
+/* The tabs, brand, pills, titles and overview rows were written for buttons and
+   are links now. A link has no underline here, and is inline unless told
+   otherwise, which would drop the padding of the ones that are not flex or grid
+   items; a button's box is border-box, centres its text and is inline-block.
+   :where() keeps these at the specificity of the class rules above, so a rule
+   in the phone block or in a container still overrides them. The colour is
+   not repeated: each of those classes already sets it, :visited included. */
+:where(a).tab,
+:where(a).brand,
+:where(a).pill,
+:where(a).link-title,
+:where(a).health-row {
+  text-decoration: none;
+  /* All five: the brand's 44px minimum on a phone counted its padding as a
+     button and not as a link, which made the header 12px taller. */
+  box-sizing: border-box;
+}
+
+:where(a).tab,
+:where(a).pill,
+:where(a).link-title {
+  display: inline-block;
+  text-align: center;
+}
+
+/* A target's path where it is the way to that target: in the firing list, the
+   history and the overview's panels. The text around it stays as it was, so it
+   takes the font and colour of where it stands; the underline is what says it
+   can be followed, since nothing else would. A path has no spaces to break at,
+   and a button does not wrap otherwise. */
+.target-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  max-width: 100%;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--dim);
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+.target-link:hover {
+  color: var(--accent-text);
+  text-decoration-color: currentColor;
 }
 
 /* ── Overview ──────────────────────────────────────────────────────────── */
@@ -2115,6 +2211,9 @@ dialog.modal-host::backdrop {
 
   .tab {
     flex: none;
+    /* A button centres its label in its height by itself; a link does not. */
+    display: flex;
+    align-items: center;
     min-height: 44px;
     padding: 0 10px;
     /* A tab scrolled into view on focus stops clear of the faded edge. */
