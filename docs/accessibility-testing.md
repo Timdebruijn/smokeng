@@ -53,7 +53,7 @@ heard through a screen reader, so a miss there is a finding and not a mistake in
    Add a child with an empty name, then with a name that exists, then properly. Delete it.
    Open the TOML import and leave it again; do that once more at 400% zoom.
    *Expect:* each row of the tree says whether it is a group or a target and at which level,
-   and the row you choose is announced; a saved setting is announced; the add-child form takes
+   and the row you choose is announced; a saved setting is announced and also shown for about five seconds in a bar at the bottom of the screen; the add-child form takes
    the focus and gives it back to its button; the browser points at the empty required field;
    the server's refusal marks the name field, moves the focus there and is read once; deleting
    asks for confirmation and Cancel puts the focus back; after the delete the focus is at the
@@ -64,12 +64,12 @@ heard through a screen reader, so a miss there is a finding and not a mistake in
    acknowledge it.
    *Expect:* the browser stops the wrong value at its field; the buttons in a row say which
    rule or alert they act on; what you created, silenced, cancelled or acknowledged is
-   announced; a silence set from a firing row leaves the focus at the start of the screen; a
+   announced and shown in the same bar; a silence set from a firing row leaves the focus at the start of the screen; a
    new firing alert is announced without moving the focus; a rule's state is given in words,
    not only as a coloured dot.
 6. **Manage agents and access.** On Agents, issue a token, copy the command, revoke the
    token. On Access, add a grant and remove it.
-   *Expect:* "Copied" is announced, and so are issuing, revoking and removing; the one-time
+   *Expect:* "Copied" is announced, and so are issuing, revoking and removing, each also shown in the bar (once, and above a dialog if one is open; the bar is not read a second time); the one-time
    token is reachable and readable; revoking the token and removing the grant ask for
    confirmation; after dismissing the token's panel the focus is on "Add an agent…".
 7. **Jump and sign in.** Open the command palette with Cmd K or Ctrl K, find a target, go to

@@ -97,6 +97,29 @@
   border: 0;
 }
 
+/* The on-screen confirmation of an action (notify in shared.tsx). Inverted
+   against the page so it reads in either theme and the contrast setting;
+   fixed, never in the way of a click, no fixed height so long texts wrap and
+   text spacing and zoom just make it taller. */
+.toast {
+  position: fixed;
+  z-index: 200;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(90vw, 480px);
+  box-sizing: border-box;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--fg);
+  color: var(--card);
+  box-shadow: var(--shadow-pop);
+  font-size: 14px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
 /* Accessibility menu and the firing bell, both in the header. */
 .a11y,
 .bell,

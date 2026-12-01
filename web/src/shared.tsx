@@ -69,7 +69,7 @@ export function useAction(load: () => Promise<void>) {
       try {
         await fn()
         await reload()
-        if (done) announce(done)
+        if (done) notify(done)
         return null
       } catch (e) {
         return (e as Error).message
@@ -96,10 +96,15 @@ export function useAction(load: () => Promise<void>) {
 }
 
 let announcement = ''
+// The text of the on-screen confirmation, and how many dialogs are open.
+let confirmation = ''
+let dialogs = 0
+let confirmationTimer: ReturnType<typeof setTimeout> | undefined
 const announcers = new Set<() => void>()
+const changed = () => announcers.forEach((f) => f())
 const setAnnouncement = (text: string) => {
   announcement = text
-  announcers.forEach((f) => f())
+  changed()
 }
 
 /**
@@ -112,22 +117,52 @@ export function announce(text: string) {
 }
 
 /**
- * The live region `announce` writes to. The page renders one, always, and so
- * does every modal: an open modal makes the rest of the page inert, and a
- * status region in inert content is not read out.
+ * Announce the outcome of something the user did that changed something (on
+ * the server, or the clipboard), and show it on screen for a few seconds: the
+ * form that did it has often closed and the result may be scrolled out of
+ * sight. What a sighted user already sees (a selection, a window, a toggle)
+ * stays with `announce`.
  */
-export function Announcer() {
-  const text = useSyncExternalStore(
-    (f) => {
-      announcers.add(f)
-      return () => announcers.delete(f)
-    },
-    () => announcement,
-  )
+export function notify(text: string) {
+  announce(text)
+  confirmation = text
+  clearTimeout(confirmationTimer)
+  confirmationTimer = setTimeout(() => {
+    confirmation = ''
+    changed()
+  }, 5000)
+  changed()
+}
+
+const subscribeAnnouncers = (f: () => void) => {
+  announcers.add(f)
+  return () => announcers.delete(f)
+}
+
+/**
+ * The live region `announce` writes to, and the bar `notify` shows. The page
+ * renders one, always, and so does every modal: an open modal makes the rest of
+ * the page inert, and a status region in inert content is not read out. A
+ * dialog also sits in the top layer, above anything the page draws, so while
+ * one is open only its own bar is shown (`inDialog`) and the page's is not;
+ * otherwise the message would show twice. The bar is aria-hidden because the
+ * status region already speaks the text.
+ */
+export function Announcer({ inDialog = false }: { inDialog?: boolean }) {
+  const text = useSyncExternalStore(subscribeAnnouncers, () => announcement)
+  const shown = useSyncExternalStore(subscribeAnnouncers, () => confirmation)
+  const modalOpen = useSyncExternalStore(subscribeAnnouncers, () => dialogs > 0)
   return (
-    <div role="status" className="visually-hidden">
-      {text}
-    </div>
+    <>
+      <div role="status" className="visually-hidden">
+        {text}
+      </div>
+      {shown && inDialog === modalOpen && (
+        <div className="toast" aria-hidden="true">
+          {shown}
+        </div>
+      )}
+    </>
   )
 }
 
@@ -197,7 +232,7 @@ export function useCopy(text: string): [boolean, () => Promise<void>] {
     try {
       await navigator.clipboard.writeText(text)
       setCopied(true)
-      announce('Copied to clipboard')
+      notify('Copied to clipboard')
       setTimeout(() => setCopied(false), 2000)
     } catch {
       // Clipboard access can be refused; the text is selectable either way.
@@ -411,7 +446,11 @@ export function Modal({
     const d = ref.current!
     const prev = document.activeElement as HTMLElement | null
     d.showModal()
+    dialogs++
+    changed()
     return () => {
+      dialogs--
+      changed()
       d.close()
       prev?.focus()
     }
@@ -429,7 +468,7 @@ export function Modal({
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
       {children}
-      <Announcer />
+      <Announcer inDialog />
     </dialog>
   )
 }

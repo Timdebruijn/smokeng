@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { announce, StatusDot } from './shared'
+import { announce, notify, StatusDot } from './shared'
 import { afterName, alertKey, alertName, countUnacked, firingAnnouncement, seriesLabel } from './util'
 import { acknowledgeAlert, fetchFiringAlerts, type FiringAlert } from './api'
 import { keepInView } from './shared'
@@ -60,7 +60,7 @@ export default function Bell({
   const ack = async (a: FiringAlert) => {
     await acknowledgeAlert(a, !a.acked)
     await poll() // reflect the new state at once rather than waiting 30s
-    announce(`${a.acked ? 'Unacknowledged' : 'Acknowledged'} ${alertName(a)}`)
+    notify(`${a.acked ? 'Unacknowledged' : 'Acknowledged'} ${alertName(a)}`)
   }
 
   // The badge counts what still needs attention: alerts that are neither
