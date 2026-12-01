@@ -66,6 +66,23 @@
   outline-width: 3px;
 }
 
+/* The system's own request for more contrast gets what the setting gives. The
+   two blocks are held together by a test (layout.test.ts). */
+@media (prefers-contrast: more) {
+  :root {
+    --fg: light-dark(#0a1118, #ffffff);
+    --dim: light-dark(#2e3b47, #c9d4de);
+    --border: light-dark(#5a6b7c, #a3b3c2);
+    --control-border: var(--border);
+    --shadow: none;
+    --shadow-pop: 0 10px 30px light-dark(rgba(20, 35, 50, 0.3), rgba(0, 0, 0, 0.8));
+  }
+
+  :focus-visible {
+    outline-width: 3px;
+  }
+}
+
 /* Scales the whole page, graphs included — the canvas is laid out in CSS
    pixels, so it grows with everything else rather than staying a small island
    of unreadable text. */

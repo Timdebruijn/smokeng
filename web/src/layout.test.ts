@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { compareColumns, compareReadout, gapsBefore, lineStyle, lossColour, stepRow } from './layout.ts'
+import { INK, SMOKE, compareColumns, compareReadout, contrastAlpha, gapsBefore, lineStyle, lossColour, stepRow, timeParts } from './layout.ts'
 
 test('the keyboard steps one row, stops at the ends and starts from the right side', () => {
   assert.equal(stepRow('ArrowRight', 2, 5), 3)
@@ -136,4 +136,60 @@ test('the loss rail is at least 3:1 against the card at every loss, and moves aw
       assert.ok(at(k / 20) > at((k - 1) / 20), `${dark ? 'dark' : 'light'}, loss ${k * 5}%: ${at(k / 20).toFixed(2)}`)
     }
   }
+})
+
+test('with more contrast the faintest smoke is 3:1 against the card, in four steps that only darken', () => {
+  const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8')
+  const m = css.match(/--card: light-dark\((#\w{6}), (#\w{6})\);/)
+  assert.ok(m, '--card is not a light-dark() pair of #rrggbb')
+  const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  const hex = (c: number[]) => '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')
+  for (const [dark, card] of [[false, m[1]], [true, m[2]]] as const) {
+    const over = (alpha: number) => hex(rgb(card).map((c, i) => c + (SMOKE[dark ? 'dark' : 'light'][i] - c) * alpha))
+    const steps = new Set<number>()
+    let last = 0
+    // From the least density that is drawn to the most.
+    for (let k = 1; k <= 100; k++) {
+      const a = contrastAlpha(k / 100, dark)
+      assert.ok(contrast(over(a), card) >= 3, `${dark ? 'dark' : 'light'}, ${k}%: ${contrast(over(a), card).toFixed(2)}`)
+      assert.ok(a >= last, `${dark ? 'dark' : 'light'}, ${k}%: ${a} after ${last}`)
+      steps.add(a)
+      last = a
+    }
+    assert.equal(steps.size, 4)
+    assert.equal(last, 1)
+  }
+  // Under one percent the plain curve cannot be seen either: not drawn.
+  assert.equal(contrastAlpha(0.009, false), 0)
+  assert.equal(contrastAlpha(0, true), 0)
+  assert.equal(contrastAlpha(NaN, true), 0)
+})
+
+test('the time axis has as many labels as fit beside each other', () => {
+  assert.equal(timeParts(800, 27, 8, 18), 4)
+  // A phone: a clock time in the plain size fits five times, a date in the
+  // larger size does not, because the first one stands 22 px inside the plot.
+  assert.equal(timeParts(256, 27, 8, 18), 4)
+  assert.equal(timeParts(256, 40, 8, 22), 2)
+  // At 400 percent zoom the plot is 188 px wide.
+  assert.equal(timeParts(188, 27, 8, 18), 2)
+  assert.equal(timeParts(100, 64, 8, 34), 1)
+})
+
+test("the system's request for more contrast sets the tokens the setting sets", () => {
+  const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8')
+  const decls = (block: string) =>
+    [...block.matchAll(/^\s*(--[\w-]+): (.+);$/gm)].map((d) => `${d[1]}: ${d[2]}`).sort()
+  const setting = css.match(/:root\[data-contrast="high"\] \{([^}]+)\}/)
+  const system = css.match(/@media \(prefers-contrast: more\) \{\s*:root \{([^}]+)\}/)
+  assert.ok(setting && system, 'one of the two blocks is gone')
+  assert.ok(decls(setting[1]).length >= 6)
+  assert.deepEqual(decls(system[1]), decls(setting[1]))
+})
+
+test('the ink a canvas uses with more contrast is the --fg of that setting', () => {
+  const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8')
+  const m = css.match(/:root\[data-contrast="high"\] \{\s*--fg: light-dark\((#\w{6}), (#\w{6})\);/)
+  assert.ok(m, '--fg is no longer the first token of the contrast setting, as a light-dark() pair')
+  assert.deepEqual(INK, { light: m[1], dark: m[2] })
 })

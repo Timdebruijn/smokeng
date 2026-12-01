@@ -3,8 +3,8 @@ import { SERIES_LABELS, fetchSeries, type SeriesName } from './api'
 import { SERIES_TABLE } from './series'
 import { setCursor, subscribeCursor } from './crosshair'
 import { chartFigures, chartSummary, fmtUs } from './format'
-import { AXIS_W, fmtClock, fmtSigned, fmtWhen, inferSpan, rowAt, stepRow } from './layout'
-import { useRenderWorker, useWidth, PlotFigures, downloadCSV } from './shared'
+import { AXIS_W, fmtClock, fmtSigned, fmtWhen, inferSpan, rowAt, stepRow, INK } from './layout'
+import { useRenderWorker, useWidth, useLookTick, wantsContrast, PlotFigures, downloadCSV } from './shared'
 import { csvFileName, extraSeriesRows } from './seriesCSV'
 import type { Family } from './util'
 
@@ -67,6 +67,7 @@ export default function SeriesPlot({
   const [readout, setReadoutState] = useState<string | null>(null)
   const [summary, setSummary] = useState('')
   const [figures, setFigures] = useState('')
+  const look = useLookTick()
   const setReadout = (r: string | null) => {
     readoutRef.current = r
     setReadoutState(r)
@@ -160,6 +161,7 @@ export default function SeriesPlot({
               t0: from,
               t1: to,
               dark,
+              contrast: wantsContrast(),
               log: false,
               signed: SERIES_TABLE[name].signed,
               rail: false,
@@ -181,7 +183,7 @@ export default function SeriesPlot({
     return () => {
       cancelled = true
     }
-  }, [targetId, agentId, family, name, from, to, width])
+  }, [targetId, agentId, family, name, from, to, width, look])
 
   // The shared cursor: one crosshair across every stacked plot.
   useEffect(() => {
@@ -208,9 +210,10 @@ export default function SeriesPlot({
       }
       const plotW = cv.width - Math.round(AXIS_W * dpr)
       const x = Math.round(AXIS_W * dpr) + ((t - from) / (to - from)) * plotW
-      ctx.strokeStyle = matchMedia('(prefers-color-scheme: dark)').matches
-        ? 'rgba(255,255,255,0.35)'
-        : 'rgba(0,0,0,0.3)'
+      const dark = matchMedia('(prefers-color-scheme: dark)').matches
+      ctx.strokeStyle = wantsContrast()
+        ? dark ? INK.dark : INK.light
+        : dark ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.3)'
       ctx.lineWidth = Math.max(1, Math.round(dpr / 2))
       ctx.beginPath()
       ctx.moveTo(x + 0.5, 0)

@@ -553,6 +553,37 @@ export function PlotFigures({ text }: { text: string }) {
   )
 }
 
+/** Whether the reader asked for more contrast: the Aa setting, or the system's own. */
+export function wantsContrast(): boolean {
+  return document.documentElement.dataset.contrast === 'high' || matchMedia('(prefers-contrast: more)').matches
+}
+
+/**
+ * A number that changes when the look a canvas was drawn for no longer holds:
+ * the Aa settings (attributes on the root) or the system's theme or contrast
+ * changed. A canvas keeps the colours it was drawn with, so a plot depends on
+ * this to draw again; without it a plot drawn in the light theme stays light
+ * on a dark card until its next refresh, which a paused screen never has.
+ */
+export function useLookTick(): number {
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    const bump = () => setTick((t) => t + 1)
+    const mo = new MutationObserver(bump)
+    mo.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-contrast', 'data-cb', 'data-theme'],
+    })
+    const queries = ['(prefers-color-scheme: dark)', '(prefers-contrast: more)'].map((q) => matchMedia(q))
+    for (const q of queries) q.addEventListener('change', bump)
+    return () => {
+      mo.disconnect()
+      for (const q of queries) q.removeEventListener('change', bump)
+    }
+  }, [])
+  return tick
+}
+
 /** Offers rows as a CSV file download. */
 export function downloadCSV(filename: string, rows: (string | number)[][]) {
   const text = rows.map((r) => r.map(csvCell).join(',')).join('\n')

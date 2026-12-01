@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { fetchSeries, type Series } from './api'
 import { compareSummary, fmtUs } from './format'
 import { compareColumns, compareReadout, fmtWhen, gapsBefore, lineStyle, rowAt, stepRow } from './layout'
-import { useWidth, downloadCSV } from './shared'
+import { useWidth, useLookTick, downloadCSV } from './shared'
 import { compareRows, csvFileName } from './seriesCSV'
 import type { Family } from './util'
 
@@ -78,9 +78,9 @@ export default function Compare({
   // The axis reads --dim/--border via getComputedStyle at draw time, so a
   // change to the accessibility contrast or colour-blind setting — which
   // rewrites those tokens on the root — leaves the gridlines their old colour
-  // until the next data refresh. Watch the root's a11y attributes and redraw
-  // when they change, so the toggle takes effect at once even while paused.
-  const [theme, setTheme] = useState(0)
+  // until the next data refresh. Redraw when they change, or the system's
+  // theme or contrast does, so it takes effect at once even while paused.
+  const theme = useLookTick()
 
   const keys = series.map((s) => s.key).join('|')
 
@@ -157,15 +157,6 @@ export default function Compare({
     }
     // keys rather than series: the array identity changes on every render.
   }, [keys, from, to, refreshKey, boxW])
-
-  useEffect(() => {
-    const mo = new MutationObserver(() => setTheme((t) => t + 1))
-    mo.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['data-contrast', 'data-cb', 'data-theme'],
-    })
-    return () => mo.disconnect()
-  }, [])
 
   useEffect(() => {
     const canvas = canvasRef.current
