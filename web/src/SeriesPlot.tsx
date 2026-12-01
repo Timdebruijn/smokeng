@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { SERIES_LABELS, fetchSeries, type SeriesName } from './api'
 import { setCursor, subscribeCursor } from './crosshair'
-import { chartSummary, fmtUs } from './format'
+import { chartFigures, chartSummary, fmtUs } from './format'
 import { AXIS_W, fmtClock, fmtSigned, fmtWhen, inferSpan, rowAt, stepRow } from './layout'
-import { useRenderWorker, useWidth, downloadCSV } from './shared'
+import { useRenderWorker, useWidth, PlotFigures, downloadCSV } from './shared'
 import { csvFileName, extraSeriesRows } from './seriesCSV'
 import type { Family } from './util'
 
@@ -65,6 +65,7 @@ export default function SeriesPlot({
   const [state, setState] = useState<'loading' | 'ok' | 'unmeasured' | 'empty' | 'error'>('loading')
   const [readout, setReadoutState] = useState<string | null>(null)
   const [summary, setSummary] = useState('')
+  const [figures, setFigures] = useState('')
   const setReadout = (r: string | null) => {
     readoutRef.current = r
     setReadoutState(r)
@@ -108,8 +109,9 @@ export default function SeriesPlot({
           // is the one thing this project must not do.
           setReadout(null)
           setState(s.ts.length === 0 ? 'empty' : 'unmeasured')
+          setFigures('')
           setSummary(
-            `${plotName}, ${when}: ${s.ts.length === 0 ? 'no data in this window' : 'not measured in this session'}.`,
+            chartSummary(plotName, when, s.ts.length === 0 ? 'no data in this window' : 'not measured in this session'),
           )
           workerRef.current.postMessage({ type: 'clear' })
           return
@@ -132,15 +134,13 @@ export default function SeriesPlot({
           ends: s.pooled?.ends.slice(),
         }
         setState('ok')
-        setSummary(
-          chartSummary({
-            name: plotName,
-            when,
-            medians: median,
-            intervals: s.pooled ? s.pooled.rounds.reduce((a, b) => a + b, 0) : n,
-            fmt: name === 'server_processing' ? fmtUs : fmtSigned,
-          }),
-        )
+        const fig = chartFigures({
+          medians: median,
+          intervals: s.pooled ? s.pooled.rounds.reduce((a, b) => a + b, 0) : n,
+          fmt: name === 'server_processing' ? fmtUs : fmtSigned,
+        })
+        setFigures(fig)
+        setSummary(chartSummary(plotName, when, fig))
         workerRef.current.postMessage(
           {
             type: 'render',
@@ -173,6 +173,7 @@ export default function SeriesPlot({
         rowsRef.current = null
         setReadout(null)
         setState('error')
+        setFigures('')
         setSummary(`${plotName}: could not be loaded.`)
         workerRef.current?.postMessage({ type: 'clear' })
       })
@@ -331,6 +332,7 @@ export default function SeriesPlot({
         )}
         {state === 'error' && <p className="series-note">Could not load this series.</p>}
       </div>
+      <PlotFigures text={figures} />
     </figure>
   )
 }
