@@ -380,6 +380,9 @@ export function Stat({
       <div className="stat-label">{hint ? <Hint text={hint}>{label}</Hint> : label}</div>
       <p className="stat-value">
         <span className={tone}>{value}</span>
+        {/* Two inline spans with nothing between them read as one word: a
+            screen reader said "74 reporting" for 7 series, 4 reporting. */}
+        {sub && <span className="visually-hidden">, </span>}
         {sub && <span className="stat-sub">{sub}</span>}
       </p>
     </div>
