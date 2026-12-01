@@ -179,3 +179,27 @@ export function lineStyle(i: number): { prop: string; dash: number[] } {
   const n = i % DASHES.length
   return { prop: `--line-${n + 1}`, dash: DASHES[n] }
 }
+
+// Sequential viridis stops (perceptually uniform), dark purple to yellow.
+const VIRIDIS: [number, number, number][] = [
+  [68, 1, 84], [72, 40, 120], [62, 74, 137], [49, 104, 142], [38, 130, 142],
+  [31, 158, 137], [53, 183, 121], [109, 205, 89], [180, 222, 44], [253, 231, 37],
+]
+
+/**
+ * Colour of the loss rail for a loss fraction above zero (zero is not drawn).
+ * The further from the card, the more loss: on the light card from teal down
+ * to dark purple, on the dark card from teal up to yellow. Each theme uses the
+ * part of viridis that is at least 3:1 against its card. The whole scale on
+ * both cards put total loss in yellow on white and a few percent of loss in
+ * dark purple on the dark card, about 1.2:1 each.
+ */
+export function lossColour(loss: number, dark: boolean): [number, number, number] {
+  const t = Math.min(Math.max(loss, 0), 1)
+  const x = dark ? 4 + 5 * t : 5 - 5 * t
+  const i = Math.min(Math.floor(x), VIRIDIS.length - 2)
+  const f = x - i
+  const [r1, g1, b1] = VIRIDIS[i]
+  const [r2, g2, b2] = VIRIDIS[i + 1]
+  return [r1 + f * (r2 - r1), g1 + f * (g2 - g1), b1 + f * (b2 - b1)]
+}

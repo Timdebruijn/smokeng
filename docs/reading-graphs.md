@@ -65,7 +65,8 @@ number in mind:
 The solid line is the median of the samples pooled into that column — a true median of the
 underlying round-trip times, never a median of per-interval medians. It **breaks at gaps**
 rather than interpolating across them: a discontinuity means smokeng has no data there,
-and it will not draw a line implying otherwise.
+and it will not draw a line implying otherwise. The line has a thin edge in the colour of the
+card, which keeps it apart from the smoke where the smoke is dense.
 
 Under each plot on Graphs, and under each extra series on a target's detail, a line of text
 gives the window in figures: how many intervals it holds, the lowest and the highest point of
@@ -75,9 +76,12 @@ p95 and spread of every sample in the window, open the target's detail.
 
 ## The loss rail
 
-The thin strip beneath the plot, labelled `loss`, colours packet loss per column on a
-viridis scale from dark purple to yellow. Zero loss stays background-coloured, so a
-healthy target has a silent rail and any mark on it is worth looking at.
+The thin strip beneath the plot, labelled `loss`, colours packet loss per column. The further
+the colour is from the background, the more loss: in the light theme from teal for a little
+loss to dark purple for total loss, in the dark theme from teal to yellow. Both are part of
+the viridis scale, the part that stands out against that theme's background. Zero loss stays
+background-coloured, so a healthy target has a silent rail and any mark on it is worth looking
+at.
 
 Loss and latency are shown together on purpose: "slow" and "lossy" are different faults
 with different causes, and the pair distinguishes them at a glance.
