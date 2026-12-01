@@ -1032,8 +1032,10 @@ measuring nothing. Two rules close that. The master sends a target of a later pr
 (`tree.LaterProbeTypes`) only to an agent that announced its feature word, `probe-<type>`, and
 records what each agent announced (`agents.features`) so the Agents page and the target's page
 can say that an agent cannot measure a type; an agent that has never said is unknown, not unable.
-And an agent validates a target before it stores it, skips and logs one it cannot (once per
-problem), and disables a copy mirrored earlier. The header is unsigned, like `X-Agent-Version`:
+And an agent validates a target's own settings before it stores it, skips and logs one it cannot
+(once per problem), and disables a copy mirrored earlier. That is the per-node check; the ones
+`tree.New` makes over the whole tree (timing after inheritance, sibling names) still run after
+storing and can still fail it, and the master makes those before it accepts a target. The header is unsigned, like `X-Agent-Version`:
 a wrong value only changes what that same agent is sent and shown.
 
 ## 9a. Path correlation (v0.5)

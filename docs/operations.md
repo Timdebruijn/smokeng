@@ -448,8 +448,8 @@ sends a target of such a type only to an agent that listed its word:
 | old | old | not present, for the same reason |
 
 No combination drops a target sync: an older agent never receives what it cannot validate, and
-an agent of this version or later skips a target it cannot validate instead of stopping. Either
-side may be upgraded first.
+an agent of this version or later skips a target whose own settings it cannot validate instead
+of stopping. Either side may be upgraded first.
 
 **Path changes need both sides at v0.26.0.** The master asks for them through
 `trace_interval_s` in the assignments, and an agent discovers paths only when its master

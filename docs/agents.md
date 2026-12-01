@@ -277,8 +277,12 @@ master records the words at each pull, and the Agents page and the target's page
 the agent cannot measure that probe type and should be upgraded (`cannot_measure` in
 [the API](api.md)). An agent that has not pulled from a master of this version or later has said
 nothing, which is not taken to mean it cannot. An agent of this version or later also skips a
-target it cannot validate, whatever the reason, and logs it once; the rest of its targets keep
-being measured. Before this, one such target stopped the whole agent.
+target whose own settings it cannot validate, such as a probe type it does not know or a value
+out of range, and logs it once; the rest of its targets keep being measured. Before this, one
+such target stopped the whole agent. The checks that need the whole tree, a burst that fits its
+interval and names that are unique, are still made after the targets are stored, so a target
+that fails one of those still stops the agent. The master makes the same checks before it
+accepts a target.
 
 Downgrades are not supported. An agent put back to an older version while its local store holds
 a `both` target measures nothing until its first successful pull, which replaces the target by
