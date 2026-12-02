@@ -325,12 +325,17 @@ smokeng records *how well it was able to measure* alongside *what it measured*, 
 it beside the target name rather than leaving you to infer it. A badge with a count like
 `(3/166)` affected only some intervals in view.
 
-The dot before a plot's target name is yellow when a badge is there and green when none is, with
-two exceptions that are shown and do not turn it yellow: `positional loss`, which says
-something about the target and not about the measurement, and `userspace TX` / `userspace RX`
-on a `tcp`, `http(s)` or `irtt` target, where they are on every interval that got a reply.
-On the overview a row's dot is red on loss and grey without data first, and otherwise follows
-the same rule; its "Flagged" figure counts series by it too.
+The dot before a plot's target name is the same mark as on the overview and on a target's page,
+with the same shape, colour and word: a grey ring for no data, a red square for loss, a yellow
+triangle when a badge is there, a green circle when none is. No data is decided first, then loss,
+then badges. Two badges do not count: `positional loss`, which says something about the target and
+not about the measurement, and `userspace TX` / `userspace RX` on a `tcp`, `http(s)` or `irtt`
+target, where they are on every interval that got a reply. The plot's dot describes the window the
+plot shows, from 15 minutes to 30 days or a zoom; the overview counts over its last hour, so the
+two can differ for the same target. Until a plot has loaded once, and when its load failed, there
+is no dot; while another window loads the dot is still that of the one before, like the plot
+under it. A target assigned to an agent that is not enrolled has the no data dot. The overview's
+"Flagged" figure counts series by the same rule.
 
 A flagged row on the overview says by what under its host: each badge that counts, in how
 many of the hour's intervals, and when the last of them started, for example `cut short in 1

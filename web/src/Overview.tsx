@@ -27,7 +27,7 @@ import {
   rowStatus,
   worstStatus,
   showsFamily,
-  measurementLabel,
+  STATUS_LABEL,
   minMax,
   seriesKey,
   seriesLabel,
@@ -50,8 +50,6 @@ function loadCollapsed(): string[] {
     return []
   }
 }
-
-const STATUS_WORD = { nodata: 'no data', loss: 'loss', flagged: 'flagged', ok: 'ok' }
 
 interface Row {
   target: Target
@@ -316,7 +314,7 @@ export default function Overview({
                           aria-expanded={open}
                           onClick={() => toggle(g.path)}
                         >
-                          <StatusDot background={STATUS_COLOR[status]} label={STATUS_WORD[status]} />
+                          <StatusDot background={STATUS_COLOR[status]} label={STATUS_LABEL[status]} />
                           <span className="group-label">{label}</span>
                           <span className="group-meta">
                             {nTargets} {nTargets === 1 ? 'target' : 'targets'} ·{' '}
@@ -354,7 +352,7 @@ export default function Overview({
                             >
                               <StatusDot
                                 background={STATUS_COLOR[rowStatus(r, counted(r))]}
-                                label={measurementLabel({ sent: r.sent, loss: r.loss, flagged: counted(r) })}
+                                label={STATUS_LABEL[rowStatus(r, counted(r))]}
                               />
                               <span className="health-name">
                                 <span className="health-title">

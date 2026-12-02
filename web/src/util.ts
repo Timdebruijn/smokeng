@@ -531,17 +531,6 @@ export function firingAnnouncement(prev: number | null, now: number): string | n
   return now === 1 ? '1 alert firing' : `${now} alerts firing`
 }
 
-/**
- * What a measurement status dot says in words. `sent` and `loss` are left out
- * where the dot does not know them (a plot header knows only its flags).
- */
-export function measurementLabel(s: { sent?: number; loss?: number; flagged?: number }): string {
-  if (s.sent === 0) return 'no data'
-  if ((s.loss ?? 0) > 0) return 'loss'
-  if ((s.flagged ?? 0) > 0) return 'flagged'
-  return 'clean'
-}
-
 // mayChange says whether a field on a node takes edits from this caller, the
 // way the server decides it: write access comes per node from a grant, and a
 // setting whose effect leaves the subtree stays with a global admin on every
@@ -599,6 +588,31 @@ export function rowStatus(r: { sent: number; loss: number }, flagged: number): R
 }
 
 export const STATUS_COLOR: Record<RowStatus, string> = { nodata: 'var(--dim)', loss: 'var(--bad)', flagged: 'var(--warn)', ok: 'var(--good)' }
+
+/**
+ * What a status dot says in words, for the state rowStatus decided. Every
+ * screen that draws the dot (Overview, a target's page, a plot's head on
+ * Graphs, the unenrolled card) takes its word from here and its colour from
+ * STATUS_COLOR; the shape follows from the colour (styles.css, .dot).
+ */
+export const STATUS_LABEL: Record<RowStatus, string> = { nodata: 'no data', loss: 'loss', flagged: 'flagged', ok: 'clean' }
+
+/**
+ * The status of the rows a plot shows, over its own window: the same four
+ * states as the overview row, from the same rowStatus. Not the overview's
+ * window (its last hour), on purpose: the mark describes what the plot shows.
+ */
+export function seriesStatus(s: { sent: ArrayLike<number>; received: ArrayLike<number>; flags: ArrayLike<number> }, probeType: unknown): RowStatus {
+  let sent = 0
+  let received = 0
+  let flags = 0
+  for (let i = 0; i < s.sent.length; i++) {
+    sent += s.sent[i]
+    received += s.received[i]
+    flags |= s.flags[i]
+  }
+  return rowStatus({ sent, loss: sent - received }, countedFlags(flags, probeType))
+}
 
 const STATUS_RANK: RowStatus[] = ['nodata', 'ok', 'flagged', 'loss']
 
