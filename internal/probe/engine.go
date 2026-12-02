@@ -28,6 +28,12 @@ const (
 	writerMaxBatch = 512 // measurements per transaction at most
 )
 
+// drainMax is how long a stop or a reload may wait for a bucket to finish
+// rather than cut it short. A burst fits, even 20 pings 1 s apart; a spread
+// interval or an irtt session mostly does not, and is cut as before. Well
+// inside systemd's default 90 s stop timeout. A variable so a test can shorten it.
+var drainMax = 30 * time.Second
+
 // Engine runs the local agent: it schedules every enabled leaf target whose
 // effective agent list includes "local", probes it per bucket, and batches
 // finalized measurements into the store (single writer, DESIGN.md §6).
@@ -118,6 +124,7 @@ func (e *Engine) Run(ctx context.Context) error {
 			// Orderly teardown: stop target loops first (so nothing sends on
 			// a closing socket), then the sockets, then the writer — which
 			// drains and flushes every measurement the loops produced.
+			log.Printf("probe: finishing intervals in progress, at most %s", drainMax)
 			e.mu.Lock()
 			e.shuttingDown = true
 			for _, rt := range e.running {
@@ -483,16 +490,36 @@ func (e *Engine) runTarget(ctx context.Context, spec TargetSpec) {
 		// skip buckets whenever the phase offset is shorter than the timeout.
 		finalizeAt := time.Unix(bucket, 0).Add(interval).Add(timeout)
 
+		// When every probe of this bucket has answered or run out its timeout.
+		// A burst is decided long before finalizeAt; an irtt or stamp session
+		// runs to finalizeAt itself.
+		decided := times[len(times)-1].Add(timeout)
+		if spec.ProbeType == "irtt" || spec.ProbeType == "stamp" {
+			decided = finalizeAt
+		}
+		// A stop or a reload finishes the bucket rather than cutting it short
+		// when what is left of it fits in drainMax: a restart then leaves whole
+		// intervals behind instead of flagging every series "cut short" for as
+		// long as the window shows it. The bucket's sends and probes run under
+		// bctx, which outlives ctx by at most that much.
+		limit := drainMax
+		bctx, bcancel := context.WithCancel(context.WithoutCancel(ctx))
+		stopDrain := context.AfterFunc(ctx, func() {
+			if time.Until(decided) > limit {
+				bcancel()
+			}
+		})
+
 		if spec.ProbeType == "irtt" {
 			// One session covers the whole interval: the far end paces the
 			// train and reports every packet, so there is nothing to schedule
 			// here beyond when it starts.
-			if !sleepUntil(ctx, times[0]) {
+			if !sleepUntil(bctx, times[0]) {
 				aborted = true
 			} else {
 				probeWG.Go(func() {
 					defer e.recoverProbe(spec, "irtt session")
-					probeIRTT(ctx, col, addr, spec, finalizeAt)
+					probeIRTT(bctx, col, addr, spec, finalizeAt)
 				})
 			}
 		} else if spec.ProbeType == "stamp" {
@@ -504,12 +531,12 @@ func (e *Engine) runTarget(ctx context.Context, spec TargetSpec) {
 			// part of when that packet leaves.
 			probeWG.Go(func() {
 				defer e.recoverProbe(spec, "stamp session")
-				probeStamp(ctx, col, addr, spec, times, finalizeAt)
+				probeStamp(bctx, col, addr, spec, times, finalizeAt)
 			})
 			// The loop itself waits for the first send time, as the other two
 			// branches do: until that has passed, the top of the loop picks this
 			// same bucket again and would start it a second time.
-			if !sleepUntil(ctx, times[0]) {
+			if !sleepUntil(bctx, times[0]) {
 				aborted = true
 			}
 		} else {
@@ -518,7 +545,7 @@ func (e *Engine) runTarget(ctx context.Context, spec TargetSpec) {
 			// that is twenty lines saying one thing.
 			sendLogged := false
 			for i, at := range times {
-				if !sleepUntil(ctx, at) {
+				if !sleepUntil(bctx, at) {
 					aborted = true
 					break
 				}
@@ -535,18 +562,23 @@ func (e *Engine) runTarget(ctx context.Context, spec TargetSpec) {
 				// the schedule is what the distribution means.
 				probeWG.Go(func() {
 					defer e.recoverProbe(spec, "probe")
-					runUserspaceProbe(ctx, col, i, addr, spec)
+					runUserspaceProbe(bctx, col, i, addr, spec)
 				})
 			}
 		}
 
 		e.targetWG.Go(func() {
 			defer e.recoverProbe(spec, "finalize")
-			// On shutdown this returns early: the bucket finalizes with
-			// whatever was measured, and the writer still flushes it. What it
-			// must not do is call the probes that were still in flight lost,
-			// so the truncation is passed through and finalize excludes them.
-			full := sleepUntil(ctx, finalizeAt)
+			defer bcancel()
+			defer stopDrain()
+			// On shutdown this returns early. A bucket that fits in drainMax is
+			// finished first: once it is decided, finalizing it now counts what
+			// finalizeAt would have, since a reply later than the timeout is
+			// lost either way. Otherwise it finalizes with whatever was
+			// measured, and the writer still flushes it. What it must not do is
+			// call the probes that were still in flight lost, so the truncation
+			// is passed through and finalize excludes them.
+			full := sleepUntil(ctx, finalizeAt) || sleepUntil(bctx, decided)
 			// Drops are counted per socket, not per target, so any target
 			// sharing this socket during the overflow is suspect: its loss
 			// may be ours rather than the network's.
