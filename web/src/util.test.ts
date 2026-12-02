@@ -50,7 +50,9 @@ import {
   isPlainClick,
   DEFAULT_RANGE_S,
   graphsChoicesSearch,
+  logSearch,
   nextSearch,
+  parseLog,
   parseGraphsChoices,
   parseWindow,
   windowSearch,
@@ -831,11 +833,20 @@ test('nextSearch carries the window to a detail screen only from graphs or detai
   const detail = (id: number) => ({ view: 'detail', detailId: id }) as const
   const overview = { view: 'overview', detailId: null } as const
   const zoomed = '?view=graphs&range=900&from=1000&to=2000&log=0&hide=3'
-  assert.equal(nextSearch(zoomed, graphs, detail(4), null), '?target=4&range=900&from=1000&to=2000')
+  assert.equal(nextSearch(zoomed, graphs, detail(4), null), '?target=4&range=900&from=1000&to=2000&log=0')
+  assert.equal(nextSearch('?target=4&from=1000&to=2000&log=0', detail(4), detail(5), null), '?target=5&from=1000&to=2000&log=0')
   assert.equal(nextSearch('?target=4&from=1000&to=2000', detail(4), detail(5), null), '?target=5&from=1000&to=2000')
   assert.equal(nextSearch('?view=graphs', graphs, detail(4), null), '?target=4')
   assert.equal(nextSearch(zoomed, overview, detail(4), null), '?target=4')
   assert.equal(nextSearch('', overview, detail(4), '?view=graphs&range=900'), '?target=4')
+})
+
+test('parseLog and logSearch: only log=0 is linear, and other parameters stay', () => {
+  assert.equal(parseLog('?target=4&log=0'), false)
+  assert.equal(parseLog('?target=4&log=1'), true)
+  assert.equal(parseLog(''), true)
+  assert.equal(logSearch('?target=4&range=900', false), '?target=4&range=900&log=0')
+  assert.equal(logSearch('?target=4&log=0&range=900', true), '?target=4&range=900')
 })
 
 test('nextSearch brings Graphs back as it was left, and sends other screens to the bare route', () => {
