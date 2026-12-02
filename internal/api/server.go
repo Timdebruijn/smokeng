@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -266,10 +267,16 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	json.NewEncoder(w).Encode(body)
 }
 
-// badRequest reports a caller mistake verbatim: validation messages name the
-// offending field and are meant to be shown in the admin UI.
+// treePrefix is the package name internal/tree puts in front of its errors,
+// optionally behind the node it wraps them in ("target 8 (core): tree: ...").
+// It helps in a log line and means nothing to the person reading the form, so
+// it is dropped here, where the text leaves for a response; the errors keep it.
+var treePrefix = regexp.MustCompile(`^(target \d+ \(.*\): )?tree: `)
+
+// badRequest reports a caller mistake: validation messages name the offending
+// field and are meant to be shown in the admin UI, without the package prefix.
 func badRequest(w http.ResponseWriter, err error) {
-	writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+	writeJSON(w, http.StatusBadRequest, map[string]string{"error": treePrefix.ReplaceAllString(err.Error(), "$1")})
 }
 
 // badRequestMsg reports a caller mistake without wrapping a Go error.

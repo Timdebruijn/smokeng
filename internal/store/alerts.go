@@ -4,10 +4,26 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"errors"
 	"fmt"
+
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/timdebruijn/smokeng/internal/alert"
 )
+
+// ErrRuleNameTaken is a rule written under a name another rule on the same node
+// already has. It carries no "store:" prefix because the API shows it as it is:
+// the text is for the person who typed the name, not for a log.
+var ErrRuleNameTaken = errors.New("a rule with this name already exists on this node: choose another name")
+
+// isUniqueViolation reports a UNIQUE or PRIMARY KEY refusal by the driver's own
+// error code, not by its message.
+func isUniqueViolation(err error) bool {
+	var se *sqlite.Error
+	return errors.As(err, &se) && se.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE
+}
 
 // SessionKey returns the persisted session signing key, generating one on
 // first use. Persisting it is what lets sessions survive a restart; deleting
@@ -86,6 +102,9 @@ func (s *SQLite) UpsertAlertRule(ctx context.Context, r *alert.Rule) error {
 			mode = excluded.mode, baseline = excluded.baseline, severity = excluded.severity`,
 		r.ID, r.TargetID, r.Name, string(r.Metric), string(r.Op), r.Threshold,
 		r.For, r.ClearFor, r.Enabled, string(r.Mode), string(r.Baseline), string(r.Severity))
+	if isUniqueViolation(err) {
+		return ErrRuleNameTaken
+	}
 	return err
 }
 

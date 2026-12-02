@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { chartFigures, chartSummary, compareSummary, errorField, fmtDuration, fmtPositions, parseDuration, readDuration, positionalTitle, replyLines } from './format.ts'
+import { chartFigures, chartSummary, compareSummary, errorField, fmtDuration, formMessage, fmtPositions, parseDuration, readDuration, positionalTitle, replyLines } from './format.ts'
 
 test('a duration takes a whole number and an optional unit, and a bare number is seconds', () => {
   assert.equal(parseDuration('90'), 90)
@@ -135,6 +135,64 @@ test('a server error marks the field it names, and nothing when it names none', 
   assert.equal(errorField('agent', 'an agent named "edge-1" already exists'), 'name')
   assert.equal(errorField('agent', 'an enrolment token may not live longer than 24 hours'), null)
   assert.equal(errorField('agent', 'internal error'), null)
+  // As the server sends them now, without the Go package's "tree: ".
+  assert.equal(errorField('target', 'name "a/b" must not contain a slash'), 'name')
+  assert.equal(errorField('target', 'target 8 (x): duplicate sibling name "core" under target 3'), 'name')
+  assert.equal(errorField('target', 'host "not a host!" contains \' \', which is not part of a DNS name'), 'host')
+  assert.equal(errorField('target', 'host and address_family must be set together (a node with neither is a group)'), null)
+  // The duplicate rule name, from store.ErrRuleNameTaken (internal/store/alerts.go).
+  assert.equal(errorField('rule', 'a rule with this name already exists on this node: choose another name'), 'name')
+})
+
+// Each pair is the server's text, copied from the Go source named, and what the
+// form shows. A reworded server message fails here, which is the point.
+test('a server message that names API fields is said in the form\'s own words', () => {
+  const cases: [string, string][] = [
+    // internal/api/silences.go
+    [
+      'a silence needs an end after its start: set ends_at, or duration_s',
+      'Give the silence an end after its start: a duration above zero, or an end time later than the start.',
+    ],
+    // internal/alert/alert.go, Rule.Validate
+    ['alert: name is required', 'Give the rule a name.'],
+    ['alert: `for_intervals` must be at least 1 interval', 'Consecutive intervals before firing must be at least 1.'],
+    ['alert: `clear_intervals` must be at least 1 interval', 'Intervals before clearing must be at least 1.'],
+    // internal/store/grants.go
+    ['store: a grant needs a group name', 'Give the group this grant is for.'],
+    // internal/tree/tree.go (bare, and wrapped in its node)
+    ['duplicate sibling name "core" under target 3', 'A target named "core" already exists here. Choose another name.'],
+    ['target 8 (core): duplicate sibling name "core" under target 3', 'A target named "core" already exists here. Choose another name.'],
+    [
+      'host and address_family must be set together (a node with neither is a group)',
+      'Give the target both a host and an address family, or neither to make it a group.',
+    ],
+    // internal/tree/limits.go, checkDNSName
+    [
+      'host "not a host!" contains \' \', which is not part of a DNS name',
+      'The host "not a host!" contains \' \'. Use letters, digits, hyphens and dots.',
+    ],
+    // internal/tree/limits.go, bound and zeroOr
+    ['interval_s must be between 1 and 86400, got 172800', 'Interval must be between 1 and 86400 seconds, got 172800.'],
+    ['packet_size must be between 12 and 9000, got 5', 'Packet size must be between 12 and 9000 bytes, got 5.'],
+    ['pings_per_interval must be between 1 and 1000, got 0', 'Pings per interval must be between 1 and 1000, got 0.'],
+    ['retention_s must be 0 or between 3600 and 315360000, got 5', 'Retention must be 0 or between 3600 and 315360000 seconds, got 5.'],
+    // internal/tree/tree.go
+    ['dscp must be between 0 and 63', 'DSCP must be between 0 and 63'],
+    ['interval_s must be positive', 'Interval must be positive'],
+  ]
+  for (const [server, shown] of cases) assert.equal(formMessage(server), shown, server)
+})
+
+test('a message that reads well in the form, or is not known, is shown as it came', () => {
+  for (const m of [
+    'a rule with this name already exists on this node: choose another name', // internal/store/alerts.go
+    'an agent named "edge-1" already exists', // internal/api/enrol.go
+    'an enrolment token may not live longer than 24 hours',
+    'internal error',
+    'some message nobody has seen',
+  ]) {
+    assert.equal(formMessage(m), m)
+  }
 })
 
 test('a typed duration is a value to save, no change, or an error naming the accepted forms', () => {
