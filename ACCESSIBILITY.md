@@ -1,6 +1,6 @@
 # Accessibility statement for smokeng
 
-This statement covers the web interface that the smokeng binary serves. It follows the structure of the [W3C accessibility statement](https://www.w3.org/WAI/planning/statements/) and describes smokeng v0.36.0.
+This statement covers the web interface that the smokeng binary serves. It follows the structure of the [W3C accessibility statement](https://www.w3.org/WAI/planning/statements/) and describes smokeng v0.37.0.
 
 ## Conformance status
 
@@ -18,6 +18,8 @@ On 1 December 2026 the interface, then v0.34.3, was audited a third time in the 
 
 For v0.36.0 there was no fourth audit. The interface changes of this release were measured by their authors in a running instance, each as its pull request describes: mostly by reading the DOM and computed styles in Chrome at 1024 and 390 px, some by looking at the page in a browser at desktop width and at 390 px, one of them (the target list on Graphs above the plots) also at 320 px, and the comparison's text alternative only in tests. On 2 December 2026 the changes that had not touched this statement were read in the source against it, and the lists below were corrected where they no longer fitted.
 
+For v0.37.0 there was no audit either. It changes the interface in two places, both measured by their authors in a running instance as their pull requests describe: `quic` as a probe type in the add form and on a target's page, at desktop width and at 390 px, and a status line that says smokeng is not answering while it restarts, read in the DOM at desktop width and at 390 px (#260). On 2 December 2026 both were read in the source against this statement.
+
 What is left, from all of this, is listed under [Known limitations](#known-limitations).
 
 Not part of any of these assessments:
@@ -34,7 +36,7 @@ The round that would cover most of this is written out in [Testing accessibility
 
 - Keyboard use: a skip link, one visible focus ring on every control, and plots whose cursor moves with the arrow keys; on a target's plot, Enter zooms in around it. The forms for adding a target, adding or editing a rule, a silence, an agent or a grant, and the custom window on Graphs and on a target's detail, take the focus when they open and give it back when they close; a control that removes itself, such as a confirmed delete or "reset zoom", leaves the focus at the start of the screen; a header menu closes when the focus leaves it.
 - Each screen has its own address, so the browser's back and forward buttons move between screens and a reload stays on the same one. Back and forward put the focus at the start of the screen they bring, as a tab does, and close an open header menu or command palette. The tabs, the brand, a target's row on Overview, its title and Detail link on Graphs, the two links on a detail screen, a target's path where it opens that target (the firing list, the history, the overview's panels), the bell's rows and its link to Alerts, Graphs on a target's pane on Targets and Open Targets on an empty overview are real links with that address, so they can be opened in a new tab or window and their address copied; a link is activated with Enter, not Space.
-- What an action did is announced: acknowledging, silencing, saving, creating and deleting, every change of the time window on Graphs and on a target's detail, and the log scale. The outcome of an action that changed something (saving, creating, deleting, acknowledging, silencing, copying) is also shown for about five seconds in a bar at the bottom of the screen; the bar is hidden from assistive technology, so nothing is read twice.
+- What an action did is announced: acknowledging, silencing, saving, creating and deleting, every change of the time window on Graphs and on a target's detail, and the log scale. While smokeng is not answering, as during a restart, a status line says so and the screen keeps its last figures; that smokeng answers again is announced. The outcome of an action that changed something (saving, creating, deleting, acknowledging, silencing, copying) is also shown for about five seconds in a bar at the bottom of the screen; the bar is hidden from assistive technology, so nothing is read twice.
 - Structure a screen reader can use: a heading on every screen and on each target's plot on Graphs, lists for repeated rows, and a target tree whose rows say whether they are a group or a target and how deep they sit. Buttons in a row name the rule, agent, token, grant or target they act on.
 - When the server refuses one of the forms and its message names one field, that field is marked and takes the focus.
 - Plots are drawn on a canvas. Each has a text summary of its figures, given when the plot takes the keyboard focus, and a keyboard cursor that reads the interval under it, and the series behind each plot can be downloaded as a CSV file. The figures of the window (the number of intervals, the lowest and highest point of the median line, loss) also stand as a line of ordinary text under each plot on Graphs and under each extra series on a target's detail, where they follow the reader's zoom, font and colours. The round-trip plot on a target's detail has the tiles above it instead.
@@ -80,7 +82,7 @@ If something in smokeng does not work for you, open an issue at <https://github.
 
 ## Date
 
-This statement was written on 25 November 2026 for v0.30.0, reviewed on 26 November 2026 for v0.31.0, on 27 November 2026 for v0.32.0, v0.33.0 and v0.34.0, on 1 December 2026 for v0.35.0, after the third audit, and on 2 December 2026 for v0.36.0, in the source and without a new audit. It is reviewed with every release that changes the interface.
+This statement was written on 25 November 2026 for v0.30.0, reviewed on 26 November 2026 for v0.31.0, on 27 November 2026 for v0.32.0, v0.33.0 and v0.34.0, on 1 December 2026 for v0.35.0, after the third audit, and on 2 December 2026 for v0.36.0 and v0.37.0, in the source and without a new audit. It is reviewed with every release that changes the interface.
 
 What v0.31.0 to v0.34.0 added had mostly been reviewed in the source when it was released: settings edited in place, a probe type in the add form and an irtt key block on Targets; the Overview and Graphs grouped by target group; the text that says by what a series is flagged, why a probe failed and that an agent has gone quiet; the warning when webhook deliveries fail; and the header in two rows on a phone. The audit of 1 December 2026 checked all of it in a browser, with the keyboard and in the accessibility tree. No screen reader was tried on it.
 
