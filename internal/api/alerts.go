@@ -293,7 +293,18 @@ func (s *server) handleAlertEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	events, err := s.st.ListAlertEvents(r.Context(), limit)
+	// 0 is every target. A filter on one is applied by the query, before the
+	// limit, so that limit means that many of its events.
+	var onlyTarget int64
+	if v := r.URL.Query().Get("target_id"); v != "" {
+		id, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || id <= 0 {
+			badRequestMsg(w, "target_id must be a positive integer")
+			return
+		}
+		onlyTarget = id
+	}
+	events, err := s.st.ListAlertEventsFor(r.Context(), onlyTarget, limit)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -309,11 +320,17 @@ func (s *server) handleAlertEvents(w http.ResponseWriter, r *http.Request) {
 		if !sc.Visible(e.TargetID) {
 			continue
 		}
-		out = append(out, map[string]any{
+		ev := map[string]any{
 			"id": e.ID, "ts": e.TS, "firing": e.Firing,
 			"rule": e.RuleName, "describes": e.Describes, "value": e.Value,
 			"target": paths[e.TargetID], "agent_id": e.AgentID, "family": e.Family.String(),
-		})
+		}
+		// Only for a target that still exists, so a link built from it never
+		// leads to a screen for something that has been deleted.
+		if _, ok := paths[e.TargetID]; ok {
+			ev["target_id"] = e.TargetID
+		}
+		out = append(out, ev)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"events": out})
 }

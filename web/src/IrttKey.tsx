@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { deleteIrttKey, fetchIrttKey, putIrttKey, type IrttKey } from './api'
-import { announce, ConfirmButton, ErrorText } from './shared'
+import { notify, ConfirmButton, ErrorText } from './shared'
 
 // The HMAC key an irtt server is started with (`irtt server --hmac=<key>`).
 // It belongs to the server, so it is keyed on host:port: two targets measuring
@@ -52,7 +52,7 @@ export default function IrttKeyPanel({ endpoint, agents }: { endpoint: string; a
     try {
       const next = await fn()
       setState(next ?? { endpoint, source: 'none' })
-      announce(done)
+      notify(done)
       return true
     } catch (e) {
       setError((e as Error).message)
