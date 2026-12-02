@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type AnchorHTMLAttributes, type ReactNode, type RefObject } from 'react'
 import { csvCell, isPlainClick, rangeWords, refreshMs, routeSearch, zoomOut, type Route, parseWindow, windowSearch, type Zoom, openTargetName, guideURL, fromLocalInput, toLocalInput } from './util'
 import { fmtWhen } from './layout'
-import { errorField, fmtDateTime, fmtTime, type ErrorForm } from './format'
+import { errorField, formMessage, type ErrorForm, fmtDateTime, fmtTime } from './format'
 
 /**
  * The reload / run-a-mutation / busy / error shape the admin screens share.
@@ -145,7 +145,7 @@ export function useAction(load: () => Promise<void>) {
     async (fn: () => Promise<unknown>, done?: string) => {
       setError(null)
       const failure = await attempt(fn, done)
-      setError(failure)
+      setError(failure === null ? null : formMessage(failure))
       return failure === null
     },
     [attempt],
@@ -267,7 +267,7 @@ export function useFormError(form: ErrorForm) {
     setError: (message: string | null) => {
       const name = message ? errorField(form, message) : null
       const shown = name !== null && fields.current[name] ? name : null
-      set(message)
+      set(message === null ? null : formMessage(message))
       setAbout(shown)
       setMarked(shown !== null)
     },

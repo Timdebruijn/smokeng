@@ -4,10 +4,30 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"errors"
 	"fmt"
+
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/timdebruijn/smokeng/internal/alert"
 )
+
+// ErrRuleNameTaken is a rule written under a name another rule on the same node
+// already has. It carries no "store:" prefix because the API shows it as it is:
+// the text is for the person who typed the name, not for a log.
+var ErrRuleNameTaken = errors.New("a rule with this name already exists on this node: choose another name")
+
+// ErrRuleNodeMissing is a rule written for a node that is not in the tree.
+// Like ErrRuleNameTaken it is shown as it is.
+var ErrRuleNodeMissing = errors.New("the node this rule is for does not exist")
+
+// isConstraint reports a refusal with the given extended result code, by the
+// driver's own error code and not by its message.
+func isConstraint(err error, code int) bool {
+	var se *sqlite.Error
+	return errors.As(err, &se) && se.Code() == code
+}
 
 // SessionKey returns the persisted session signing key, generating one on
 // first use. Persisting it is what lets sessions survive a restart; deleting
@@ -86,6 +106,12 @@ func (s *SQLite) UpsertAlertRule(ctx context.Context, r *alert.Rule) error {
 			mode = excluded.mode, baseline = excluded.baseline, severity = excluded.severity`,
 		r.ID, r.TargetID, r.Name, string(r.Metric), string(r.Op), r.Threshold,
 		r.For, r.ClearFor, r.Enabled, string(r.Mode), string(r.Baseline), string(r.Severity))
+	switch {
+	case isConstraint(err, sqlite3.SQLITE_CONSTRAINT_UNIQUE):
+		return ErrRuleNameTaken
+	case isConstraint(err, sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY):
+		return ErrRuleNodeMissing
+	}
 	return err
 }
 

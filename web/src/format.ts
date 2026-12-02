@@ -190,25 +190,28 @@ export function positionalTitle(positions: readonly number[], window: number): s
  * response.
  */
 const FIELD_ERRORS = {
-  // The tree wraps a node's error as "target 8 (name): tree: …".
+  // The tree wraps a node's error as "target 8 (name): …". The messages are
+  // matched as the API sends them, without the Go package prefix (see
+  // withoutPackagePrefixes in internal/api/server.go). The UI is embedded in
+  // the binary, so it never talks to a master that still sends the prefix.
   target: {
-    name: /^(target \d+ \(.*\): )?tree: (name\b|duplicate sibling name)/,
+    name: /^(target \d+ \(.*\): )?(name\b|duplicate sibling name)/,
     // "host and address_family must be set together" names both fields.
-    host: /^(target \d+ \(.*\): )?tree: host\b(?! and address_family)/,
-    family: /^(target \d+ \(.*\): )?tree: address_family\b/,
+    host: /^(target \d+ \(.*\): )?host\b(?! and address_family)/,
+    family: /^(target \d+ \(.*\): )?address_family\b/,
   },
   rule: {
-    name: /^alert: name is required/,
-    threshold: /^alert: (loss )?threshold must be/,
-    for: /^alert: `for_intervals`/,
-    clear: /^alert: `clear_intervals`/,
+    name: /^(name is required|a rule with this name already exists on this node)/,
+    threshold: /^(loss )?threshold must be/,
+    for: /^`for_intervals`/,
+    clear: /^`clear_intervals`/,
   },
   // The end is the duration in "now" mode and Until in "window" mode; the form
   // knows which of the two it shows.
-  silence: { end: /^(a silence needs an end after its start|alert: silence must end after it starts)/ },
-  grant: { group: /^store: a grant needs a group name/ },
+  silence: { end: /^(a silence needs an end after its start|silence must end after it starts)/ },
+  grant: { group: /^a grant needs a group name/ },
   agent: {
-    name: /^(store: (".*" is not a usable agent name|an agent name is at most|agent name ".*" contains)|an agent named ".*" already exists$)/,
+    name: /^(".*" is not a usable agent name|an agent name is at most|agent name ".*" contains|an agent named ".*" already exists$|an agent with that name already exists$)/,
   },
 } as const
 
@@ -217,6 +220,108 @@ export type ErrorForm = keyof typeof FIELD_ERRORS
 export function errorField(form: ErrorForm, message: string): string | null {
   const hits = Object.entries(FIELD_ERRORS[form]).filter(([, re]) => re.test(message))
   return hits.length === 1 ? hits[0][0] : null
+}
+
+// A setting's name in the API, its label on the row and, where the number in a
+// refusal has one, its unit. Keep in step with SETTINGS in Admin.tsx.
+const SETTING_NAMES: Record<string, [label: string, unit?: string]> = {
+  probe_type: ['Probe type'],
+  interval_s: ['Interval', 'seconds'],
+  pings_per_interval: ['Pings per interval'],
+  probe_mode: ['Probe mode'],
+  burst_gap_ms: ['Burst gap', 'ms'],
+  timeout_ms: ['Timeout', 'ms'],
+  packet_size: ['Packet size', 'bytes'],
+  probe_port: ['Port'],
+  dns_query: ['DNS query'],
+  dns_rr_type: ['DNS record type'],
+  http_path: ['HTTP path'],
+  dscp: ['DSCP'],
+  agents: ['Agents'],
+  trace_interval_s: ['Path discovery', 'seconds'],
+  retention_s: ['Retention', 'seconds'],
+  graph_series: ['Extra graphs'],
+  positional_loss: ['Positional loss'],
+}
+
+const SETTING_KEYS = Object.keys(SETTING_NAMES).join('|')
+
+// A refused value: the bounds are sent in the API's unit, so the unit is said.
+const BOUNDS = new RegExp(`^(${SETTING_KEYS}) (must be (?:0 or )?between \\d+ and \\d+), got (-?\\d+)$`)
+// Any other message that starts with a setting's API name.
+const LEADS_WITH_SETTING = new RegExp(`^(${SETTING_KEYS}) (.+)$`)
+
+// Messages that are right for someone calling the API and name things the form
+// does not have. Each pattern is the server's text, copied from the Go source
+// named beside it (format.test.ts holds the same strings); a message not listed
+// here, or reworded there, is shown as it comes.
+const FORM_MESSAGES: [RegExp, (m: RegExpExecArray) => string][] = [
+  // internal/api/silences.go
+  [
+    /^a silence needs an end after its start: set ends_at, or duration_s$/,
+    () => 'Give the silence an end after its start: a duration above zero, or an end time later than the start.',
+  ],
+  // internal/alert/alert.go, Rule.Validate (the "alert: " the Go package puts in front is dropped on the way out)
+  [/^name is required$/, () => 'Type a name.'],
+  [/^`for_intervals` must be at least 1 interval$/, () => 'Consecutive intervals before firing must be at least 1.'],
+  [/^`clear_intervals` must be at least 1 interval$/, () => 'Intervals before clearing must be at least 1.'],
+  // internal/store/grants.go
+  [/^a grant needs a group name$/, () => 'Give the group this grant is for.'],
+  // internal/tree/tree.go: the sibling's id means nothing on the form.
+  [
+    /^duplicate sibling name (".*") under target \d+$/,
+    (m) => `A target named ${m[1]} already exists here. Choose another name.`,
+  ],
+  [
+    /^host and address_family must be set together/,
+    () => 'Give the target both a host and an address family, or neither to make it a group.',
+  ],
+  // internal/tree/limits.go, checkDNSName
+  [
+    /^host (".*") contains (.+), which is not part of a DNS name$/,
+    (m) => `The host ${m[1]} contains ${m[2]}. Use letters, digits, hyphens and dots.`,
+  ],
+  // internal/tree/limits.go, bound and zeroOr; the setting's name becomes its label.
+  [BOUNDS, (m) => `${SETTING_NAMES[m[1]][0]} ${m[2]}${SETTING_NAMES[m[1]][1] ? ' ' + SETTING_NAMES[m[1]][1] : ''}, got ${m[3]}.`],
+  // internal/tree/tree.go, Validate: the number is milliseconds.
+  [
+    /^timeout_ms must be at most (\d+) \((.*)\)$/,
+    (m) => `Timeout must be at most ${m[1]} ms (${m[2]}).`,
+  ],
+  // internal/tree/limits.go, resolvedLimits: milliseconds against seconds.
+  [
+    /^timeout_ms (\d+) is longer than the (\d+)s interval$/,
+    (m) => `A timeout of ${m[1]} ms is longer than the interval of ${m[2]} seconds. Shorten the timeout or lengthen the interval.`,
+  ],
+  // internal/tree/tree.go and limits.go, other refusals of a setting.
+  [LEADS_WITH_SETTING, (m) => `${SETTING_NAMES[m[1]][0]} ${m[2]}`],
+]
+
+// The tree puts "target <id> (<name>): " in front of a refusal it finds while
+// checking one node: its own fields (Target.Validate, in internal/tree/tree.go,
+// which is where "timeout_ms must be at most 600000" comes from), the timing of
+// its resolved values and the load it puts on probing (internal/tree/limits.go,
+// resolvedLimits). A refusal of a changed field (CheckLimits: the bounds,
+// "must be between", the host and text checks) and the tree-wide ones come
+// without it. The node can be another than the one edited, so the wrapper stays,
+// but as the UI names nodes: by name, and the root, whose name is empty, as "/".
+// It holds the id and the name, not the path, so two nodes with the same name
+// under different parents read the same here; the path needs a server change.
+const NODE_WRAPPER = /^target \d+ \((.*)\): (.*)$/s
+
+/** What a form shows for a server message: the sentence for the form when the table has one, else the message as it came. */
+export function formMessage(message: string): string {
+  const wrapped = NODE_WRAPPER.exec(message)
+  const inner = wrapped ? wrapped[2] : message
+  let shown = inner
+  for (const [re, say] of FORM_MESSAGES) {
+    const m = re.exec(inner)
+    if (m) {
+      shown = say(m)
+      break
+    }
+  }
+  return wrapped ? `Target ${wrapped[1] || '/'}: ${shown}` : shown
 }
 
 // Durations in the settings are stored and sent as seconds; the units are only

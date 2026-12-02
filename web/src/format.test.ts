@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fmtDateTime, fmtTime, chartFigures, chartSummary, compareSummary, errorField, fmtDuration, fmtPositions, parseDuration, readDuration, positionalTitle, replyLines } from './format.ts'
+import { chartFigures, chartSummary, compareSummary, errorField, fmtDuration, formMessage, fmtPositions, parseDuration, readDuration, positionalTitle, replyLines, fmtDateTime, fmtTime } from './format.ts'
 
 test('a duration takes a whole number and an optional unit, and a bare number is seconds', () => {
   assert.equal(parseDuration('90'), 90)
@@ -116,25 +116,118 @@ test('the readout says no data for an interval that sent nothing, and the replie
 })
 
 test('a server error marks the field it names, and nothing when it names none', () => {
-  assert.equal(errorField('target', 'tree: name "a/b" must not contain a slash'), 'name')
-  assert.equal(errorField('target', 'tree: duplicate sibling name "core" under target 3'), 'name')
+  assert.equal(errorField('target', 'name "a/b" must not contain a slash'), 'name')
+  assert.equal(errorField('target', 'duplicate sibling name "core" under target 3'), 'name')
   // As the running server sends it: wrapped in the node it is about.
-  assert.equal(errorField('target', 'target 8 (a/b): tree: name "a/b" must not contain a slash'), 'name')
-  assert.equal(errorField('target', 'target 8 (x): tree: host and address_family must be set together'), null)
-  assert.equal(errorField('target', 'tree: host "not a host!!" contains \' \', which is not part of a DNS name'), 'host')
-  assert.equal(errorField('target', 'tree: address_family both needs a hostname, and host "192.0.2.1" is an IP address'), 'family')
+  assert.equal(errorField('target', 'target 8 (a/b): name "a/b" must not contain a slash'), 'name')
+  assert.equal(errorField('target', 'target 8 (x): host and address_family must be set together'), null)
+  assert.equal(errorField('target', 'host "not a host!!" contains \' \', which is not part of a DNS name'), 'host')
+  assert.equal(errorField('target', 'address_family both needs a hostname, and host "192.0.2.1" is an IP address'), 'family')
   // Names two fields: no field is marked.
-  assert.equal(errorField('target', 'tree: host and address_family must be set together (a node with neither is a group)'), null)
-  assert.equal(errorField('target', 'tree: 600 targets is more than the 500 smokeng will hold'), null)
-  assert.equal(errorField('rule', 'alert: name is required'), 'name')
-  assert.equal(errorField('rule', 'alert: `for_intervals` must be at least 1 interval'), 'for')
-  assert.equal(errorField('rule', 'alert: `clear_intervals` must be at least 1 interval'), 'clear')
-  assert.equal(errorField('rule', 'alert: loss threshold must be a percentage between 0 and 100'), 'threshold')
+  assert.equal(errorField('target', 'host and address_family must be set together (a node with neither is a group)'), null)
+  assert.equal(errorField('target', '600 targets is more than the 500 smokeng will hold'), null)
+  assert.equal(errorField('rule', 'name is required'), 'name')
+  assert.equal(errorField('rule', '`for_intervals` must be at least 1 interval'), 'for')
+  assert.equal(errorField('rule', '`clear_intervals` must be at least 1 interval'), 'clear')
+  assert.equal(errorField('rule', 'loss threshold must be a percentage between 0 and 100'), 'threshold')
   assert.equal(errorField('silence', 'a silence needs an end after its start: set ends_at, or duration_s'), 'end')
-  assert.equal(errorField('grant', 'store: a grant needs a group name'), 'group')
+  assert.equal(errorField('grant', 'a grant needs a group name'), 'group')
   assert.equal(errorField('agent', 'an agent named "edge-1" already exists'), 'name')
   assert.equal(errorField('agent', 'an enrolment token may not live longer than 24 hours'), null)
   assert.equal(errorField('agent', 'internal error'), null)
+  assert.equal(errorField('target', 'target 8 (x): duplicate sibling name "core" under target 3'), 'name')
+  // A rename to a taken agent name, from store.ErrNameTaken (internal/store/enrol.go).
+  assert.equal(errorField('agent', 'an agent with that name already exists'), 'name')
+  // The duplicate rule name, from store.ErrRuleNameTaken (internal/store/alerts.go).
+  assert.equal(errorField('rule', 'a rule with this name already exists on this node: choose another name'), 'name')
+})
+
+// Each pair is the server's text, copied from the Go source named, and what the
+// form shows. A reworded server message fails here, which is the point.
+test('a server message that names API fields is said in the form\'s own words', () => {
+  const cases: [string, string][] = [
+    // internal/api/silences.go
+    [
+      'a silence needs an end after its start: set ends_at, or duration_s',
+      'Give the silence an end after its start: a duration above zero, or an end time later than the start.',
+    ],
+    // internal/alert/alert.go, Rule.Validate
+    ['name is required', 'Type a name.'],
+    ['`for_intervals` must be at least 1 interval', 'Consecutive intervals before firing must be at least 1.'],
+    ['`clear_intervals` must be at least 1 interval', 'Intervals before clearing must be at least 1.'],
+    // internal/store/grants.go
+    ['a grant needs a group name', 'Give the group this grant is for.'],
+    // internal/tree/tree.go (bare, and wrapped in its node)
+    ['duplicate sibling name "core" under target 3', 'A target named "core" already exists here. Choose another name.'],
+    ['target 8 (core): duplicate sibling name "core" under target 3', 'Target core: A target named "core" already exists here. Choose another name.'],
+    [
+      'host and address_family must be set together (a node with neither is a group)',
+      'Give the target both a host and an address family, or neither to make it a group.',
+    ],
+    // internal/tree/limits.go, checkDNSName
+    [
+      'host "not a host!" contains \' \', which is not part of a DNS name',
+      'The host "not a host!" contains \' \'. Use letters, digits, hyphens and dots.',
+    ],
+    // internal/tree/limits.go, bound and zeroOr
+    ['interval_s must be between 1 and 86400, got 172800', 'Interval must be between 1 and 86400 seconds, got 172800.'],
+    ['packet_size must be between 12 and 9000, got 5', 'Packet size must be between 12 and 9000 bytes, got 5.'],
+    ['pings_per_interval must be between 1 and 1000, got 0', 'Pings per interval must be between 1 and 1000, got 0.'],
+    ['retention_s must be 0 or between 3600 and 315360000, got 5', 'Retention must be 0 or between 3600 and 315360000 seconds, got 5.'],
+    // A negative number keeps its unit.
+    ['interval_s must be between 1 and 3600, got -5', 'Interval must be between 1 and 3600 seconds, got -5.'],
+    // internal/tree/tree.go
+    ['dscp must be between 0 and 63', 'DSCP must be between 0 and 63'],
+    ['interval_s must be positive', 'Interval must be positive'],
+  ]
+  for (const [server, shown] of cases) assert.equal(formMessage(server), shown, server)
+})
+
+// The tree wraps what it finds on one node as "target <id> (<name>): " (internal/tree/tree.go,
+// Validate and validateTiming; limits.go, resolvedLimits). The node stays, named as the UI names it.
+test('a refusal behind the node wrapper keeps the node, by name, and still says the form\'s words', () => {
+  // Seen in the running app, root selected, Timeout 99999999 (internal/tree/tree.go).
+  assert.equal(
+    formMessage('target 1 (): timeout_ms must be at most 600000 (10 minutes)'),
+    'Target /: Timeout must be at most 600000 ms (10 minutes).',
+  )
+  // The wrapper on a named node, another than the one edited.
+  assert.equal(
+    formMessage('target 8 (core): interval_s must be between 1 and 86400, got 172800'),
+    'Target core: Interval must be between 1 and 86400 seconds, got 172800.',
+  )
+  assert.equal(
+    formMessage('target 8 (core): duplicate sibling name "core" under target 3'),
+    'Target core: A target named "core" already exists here. Choose another name.',
+  )
+  assert.equal(
+    formMessage('target 8 (x): host and address_family must be set together (a node with neither is a group)'),
+    'Target x: Give the target both a host and an address family, or neither to make it a group.',
+  )
+  // Not in the table: the node is renamed and the rest comes as it is.
+  assert.equal(
+    formMessage('target 8 (core): name "a/b" must not contain a slash'),
+    'Target core: name "a/b" must not contain a slash',
+  )
+  assert.equal(
+    formMessage('target 8 (core): timeout_ms 5000 is longer than the 2s interval'),
+    'Target core: A timeout of 5000 ms is longer than the interval of 2 seconds. Shorten the timeout or lengthen the interval.',
+  )
+  // The field is still found from the raw text.
+  assert.equal(errorField('target', 'target 8 (a/b): name "a/b" must not contain a slash'), 'name')
+  assert.equal(errorField('target', 'target 8 (core): host "x y" contains \' \', which is not part of a DNS name'), 'host')
+})
+
+test('a message that reads well in the form, or is not known, is shown as it came', () => {
+  for (const m of [
+    'a rule with this name already exists on this node: choose another name', // internal/store/alerts.go
+    'an agent named "edge-1" already exists', // internal/api/enrol.go
+    'an enrolment token may not live longer than 24 hours',
+    'internal error',
+    'some message nobody has seen',
+  ]) {
+    assert.equal(formMessage(m), m)
+  }
 })
 
 test('a typed duration is a value to save, no change, or an error naming the accepted forms', () => {

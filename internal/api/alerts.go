@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/timdebruijn/smokeng/internal/alert"
+	"github.com/timdebruijn/smokeng/internal/store"
 	"github.com/timdebruijn/smokeng/internal/tree"
 )
 
@@ -153,10 +154,22 @@ func (s *server) handleCreateAlertRule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.st.UpsertAlertRule(r.Context(), &rule); err != nil {
-		badRequest(w, err)
+		upsertRuleError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, ruleJSON(&rule))
+}
+
+// upsertRuleError answers a refused rule write. A taken name and a node that
+// does not exist are the caller's mistake, a 400 like the other refusals of
+// this kind; any other database error is ours, so it goes to the log and the
+// caller gets "internal error".
+func upsertRuleError(w http.ResponseWriter, err error) {
+	if errors.Is(err, store.ErrRuleNameTaken) || errors.Is(err, store.ErrRuleNodeMissing) {
+		badRequest(w, err)
+		return
+	}
+	internalError(w, err)
 }
 
 func (s *server) handleUpdateAlertRule(w http.ResponseWriter, r *http.Request) {
@@ -185,7 +198,7 @@ func (s *server) handleUpdateAlertRule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.st.UpsertAlertRule(r.Context(), rule); err != nil {
-		badRequest(w, err)
+		upsertRuleError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, ruleJSON(rule))

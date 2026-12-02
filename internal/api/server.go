@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -266,10 +267,43 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	json.NewEncoder(w).Encode(body)
 }
 
-// badRequest reports a caller mistake verbatim: validation messages name the
-// offending field and are meant to be shown in the admin UI.
+// pkgPrefix is a Go package name in front of an error: internal/tree, alert,
+// store and config put theirs on what they return, and it helps in a log line
+// and means nothing to the person reading the form. It is dropped where the
+// text leaves for a response; the errors keep it.
+var pkgPrefix = regexp.MustCompile(`^(?:tree|alert|store|config): `)
+
+// wrapper is what the callers put between prefixes to say where a refusal is:
+// the tree's node ("target 8 (core): "), and the TOML import's quoted path
+// ("\"/A/b\": "), "alert rule \"x\": ", "upsert \"/A\": ", "resulting tree
+// invalid: " and "parse: ". It is information and stays. A wrapper is taken as
+// one unit, so what a person typed inside its quotes or parentheses is never
+// read as a prefix. A node name that itself contains ")" ends the match early;
+// the walk then stops and a prefix stays visible, which is the harmless way to
+// be wrong.
+var wrapper = regexp.MustCompile(`^(?:target \d+ \([^)]*\): |(?:alert rule |upsert |delete )?"(?:[^"\\]|\\.)*": |(?:resulting|existing) tree invalid: |parse: )`)
+
+// withoutPackagePrefixes walks the message from its start: a package prefix is
+// dropped, a wrapper is kept and walked past, anything else ends the walk. It
+// never looks inside the text behind the last prefix or wrapper.
+func withoutPackagePrefixes(msg string) string {
+	var kept strings.Builder
+	for {
+		if loc := pkgPrefix.FindStringIndex(msg); loc != nil {
+			msg = msg[loc[1]:]
+		} else if loc := wrapper.FindStringIndex(msg); loc != nil {
+			kept.WriteString(msg[:loc[1]])
+			msg = msg[loc[1]:]
+		} else {
+			return kept.String() + msg
+		}
+	}
+}
+
+// badRequest reports a caller mistake: validation messages name the offending
+// field and are meant to be shown in the admin UI, without the package prefix.
 func badRequest(w http.ResponseWriter, err error) {
-	writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+	writeJSON(w, http.StatusBadRequest, map[string]string{"error": withoutPackagePrefixes(err.Error())})
 }
 
 // badRequestMsg reports a caller mistake without wrapping a Go error.
