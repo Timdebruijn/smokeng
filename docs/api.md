@@ -60,7 +60,7 @@ The class says who may call a route:
 | `GET /api/v1/agents` | read | Agents, when they were last seen, and whether they report as often as they should (`report_every_s`, `state`: `reporting`, `late`, `silent` or `never`; see [Agents](agents.md#late-and-silent-agents)), and `cannot_measure`: the sorted probe types of the targets assigned to the agent that it did not announce it can measure, so the master does not send them (absent when there are none; see [Versions](agents.md#versions)). |
 | `GET /api/v1/alert-rules` | read | Alert rules. |
 | `POST /api/v1/alert-rules` | write | Create a rule. |
-| `PATCH /api/v1/alert-rules/{id}` | write | Change a rule. |
+| `PATCH /api/v1/alert-rules/{id}` | write | Change a rule. Its `target_id`, `metric` and `baseline` are fixed: a request that changes one is refused with a 400, see [Alerting](alerting.md). |
 | `DELETE /api/v1/alert-rules/{id}` | write | Delete a rule. |
 | `GET /api/v1/alerts` | read | What is firing now. |
 | `POST /api/v1/alerts/ack` | write | Acknowledge a firing alert, or clear the acknowledgement. |

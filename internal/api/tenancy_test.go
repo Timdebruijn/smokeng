@@ -694,33 +694,37 @@ func TestAForeignIdIsAnsweredExactlyLikeAMissingOne(t *testing.T) {
 		// refused for the first, before the second is looked at, and that is
 		// 403: it is about something they can see.
 		ownObject bool
+		// fixed marks a request for something nobody may do. Whoever may write
+		// the object is told so, with a 400 that is the same for a foreign id
+		// and a missing one.
+		fixed bool
 	}
 	targetPath := func(format string) func(int64) string {
 		return func(id int64) string { return strings.Replace(format, "%d", num(id), 1) }
 	}
 	_ = targetPath
 	routes := []route{
-		{"measurements", "GET", "/api/v1/measurements?target_id=%d&agent_id=0&from=0&to=100", nil, f.hostB, missing, false},
-		{"paths", "GET", "/api/v1/paths?target_id=%d", nil, f.hostB, missing, false},
-		{"availability", "GET", "/api/v1/availability?target_id=%d", nil, f.hostB, missing, false},
-		{"shape-reference target", "GET", "/api/v1/shape-reference?rule_id=" + num(f.ruleA) + "&target_id=%d", nil, f.hostB, missing, false},
-		{"patch target", "PATCH", "/api/v1/targets/%d", func(int64) any { return map[string]any{"title": "x"} }, f.hostB, missing, false},
-		{"delete target", "DELETE", "/api/v1/targets/%d", nil, f.hostB, missing, false},
+		{"measurements", "GET", "/api/v1/measurements?target_id=%d&agent_id=0&from=0&to=100", nil, f.hostB, missing, false, false},
+		{"paths", "GET", "/api/v1/paths?target_id=%d", nil, f.hostB, missing, false, false},
+		{"availability", "GET", "/api/v1/availability?target_id=%d", nil, f.hostB, missing, false, false},
+		{"shape-reference target", "GET", "/api/v1/shape-reference?rule_id=" + num(f.ruleA) + "&target_id=%d", nil, f.hostB, missing, false, false},
+		{"patch target", "PATCH", "/api/v1/targets/%d", func(int64) any { return map[string]any{"title": "x"} }, f.hostB, missing, false, false},
+		{"delete target", "DELETE", "/api/v1/targets/%d", nil, f.hostB, missing, false, false},
 		{"create under", "POST", "/api/v1/targets", func(id int64) any {
 			return map[string]any{"parent_id": id, "name": "n", "host": "198.51.100.9", "address_family": "v4"}
-		}, f.groupB, missing, false},
-		{"move into", "PATCH", "/api/v1/targets/" + num(f.hostA), func(id int64) any { return map[string]any{"parent_id": id} }, f.groupB, missing, true},
+		}, f.groupB, missing, false, false},
+		{"move into", "PATCH", "/api/v1/targets/" + num(f.hostA), func(id int64) any { return map[string]any{"parent_id": id} }, f.groupB, missing, true, false},
 		{"rule on", "POST", "/api/v1/alert-rules", func(id int64) any {
 			return map[string]any{"target_id": id, "name": "r", "metric": "loss", "op": ">", "threshold": 1}
-		}, f.groupB, missing, false},
-		{"move rule to", "PATCH", "/api/v1/alert-rules/" + num(f.ruleA), func(id int64) any { return map[string]any{"target_id": id} }, f.groupB, missing, true},
-		{"patch rule", "PATCH", "/api/v1/alert-rules/%d", func(int64) any { return map[string]any{"threshold": 5} }, f.ruleB, missing, false},
-		{"delete rule", "DELETE", "/api/v1/alert-rules/%d", nil, f.ruleB, missing, false},
-		{"capture", "POST", "/api/v1/alert-rules/%d/baseline", func(int64) any { return map[string]any{"target_id": f.hostA, "agent_id": 0} }, f.ruleB, missing, false},
-		{"clear baseline", "DELETE", "/api/v1/alert-rules/%d/baseline", nil, f.ruleB, missing, false},
-		{"ack", "POST", "/api/v1/alerts/ack", func(id int64) any { return map[string]any{"rule_id": f.ruleA, "target_id": id, "agent_id": 0} }, f.hostB, missing, false},
-		{"silence on", "POST", "/api/v1/silences", func(id int64) any { return map[string]any{"target_id": id, "duration_s": 60} }, f.groupB, missing, false},
-		{"delete silence", "DELETE", "/api/v1/silences/%d", nil, sB.ID, missing, false},
+		}, f.groupB, missing, false, false},
+		{"move rule to", "PATCH", "/api/v1/alert-rules/" + num(f.ruleA), func(id int64) any { return map[string]any{"target_id": id} }, f.groupB, missing, true, true},
+		{"patch rule", "PATCH", "/api/v1/alert-rules/%d", func(int64) any { return map[string]any{"threshold": 5} }, f.ruleB, missing, false, false},
+		{"delete rule", "DELETE", "/api/v1/alert-rules/%d", nil, f.ruleB, missing, false, false},
+		{"capture", "POST", "/api/v1/alert-rules/%d/baseline", func(int64) any { return map[string]any{"target_id": f.hostA, "agent_id": 0} }, f.ruleB, missing, false, false},
+		{"clear baseline", "DELETE", "/api/v1/alert-rules/%d/baseline", nil, f.ruleB, missing, false, false},
+		{"ack", "POST", "/api/v1/alerts/ack", func(id int64) any { return map[string]any{"rule_id": f.ruleA, "target_id": id, "agent_id": 0} }, f.hostB, missing, false, false},
+		{"silence on", "POST", "/api/v1/silences", func(id int64) any { return map[string]any{"target_id": id, "duration_s": 60} }, f.groupB, missing, false, false},
+		{"delete silence", "DELETE", "/api/v1/silences/%d", nil, sB.ID, missing, false, false},
 	}
 	for _, role := range []string{"viewer", "editor"} {
 		h := f.server(t, "team-a-"+role, f.groupA, role)
@@ -743,6 +747,8 @@ func TestAForeignIdIsAnsweredExactlyLikeAMissingOne(t *testing.T) {
 			want := http.StatusNotFound
 			if rt.ownObject && role == "viewer" {
 				want = http.StatusForbidden
+			} else if rt.fixed {
+				want = http.StatusBadRequest
 			}
 			if cf != want {
 				t.Errorf("%s %s: a foreign id answered %d %s, want %d", role, rt.name, cf, bf, want)

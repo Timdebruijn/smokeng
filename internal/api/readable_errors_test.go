@@ -52,13 +52,6 @@ func TestRuleOnAMissingNodeIsACallersMistake(t *testing.T) {
 		t.Errorf("create: %d %q", code, msg)
 	}
 
-	rule["target_id"] = 1
-	_, made := do(t, h, "POST", "/api/v1/alert-rules", rule)
-	id := int64(made["id"].(float64))
-	code, body = do(t, h, "PATCH", "/api/v1/alert-rules/"+itoa(id), map[string]any{"target_id": 9999})
-	if msg, _ := body["error"].(string); code != http.StatusBadRequest || msg != "the node this rule is for does not exist" {
-		t.Errorf("move: %d %q", code, msg)
-	}
 }
 
 // alert: and store: are package names too. A threshold out of range and an
