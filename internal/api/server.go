@@ -268,24 +268,35 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 }
 
 // pkgPrefix is a Go package name in front of an error: internal/tree, alert,
-// store and config put theirs on what they return, and the errors that reach
-// badRequest carry them at the start or after a wrapper ("target 8 (core):
-// tree: ...", "config: alert rule \"x\": alert: ..."). It helps in a log line
-// and means nothing to the person reading the form, so it is dropped where the
-// text leaves for a response; the errors keep it. What sits between prefixes
-// (a node, a path, a rule name) is information and stays.
-var pkgPrefix = regexp.MustCompile(`(^|: )(?:tree|alert|store|config): `)
+// store and config put theirs on what they return, and it helps in a log line
+// and means nothing to the person reading the form. It is dropped where the
+// text leaves for a response; the errors keep it.
+var pkgPrefix = regexp.MustCompile(`^(?:tree|alert|store|config): `)
 
-// withoutPackagePrefixes drops each package prefix. A second pass is needed
-// because two in a row ("config: store: ...") share the ": " the first match
-// consumed.
+// wrapper is what the callers put between prefixes to say where a refusal is:
+// the tree's node ("target 8 (core): "), and the TOML import's quoted path
+// ("\"/A/b\": "), "alert rule \"x\": ", "upsert \"/A\": ", "resulting tree
+// invalid: " and "parse: ". It is information and stays. A wrapper is taken as
+// one unit, so what a person typed inside its quotes or parentheses is never
+// read as a prefix. A node name that itself contains ")" ends the match early;
+// the walk then stops and a prefix stays visible, which is the harmless way to
+// be wrong.
+var wrapper = regexp.MustCompile(`^(?:target \d+ \([^)]*\): |(?:alert rule |upsert |delete )?"(?:[^"\\]|\\.)*": |(?:resulting|existing) tree invalid: |parse: )`)
+
+// withoutPackagePrefixes walks the message from its start: a package prefix is
+// dropped, a wrapper is kept and walked past, anything else ends the walk. It
+// never looks inside the text behind the last prefix or wrapper.
 func withoutPackagePrefixes(msg string) string {
+	var kept strings.Builder
 	for {
-		next := pkgPrefix.ReplaceAllString(msg, "$1")
-		if next == msg {
-			return msg
+		if loc := pkgPrefix.FindStringIndex(msg); loc != nil {
+			msg = msg[loc[1]:]
+		} else if loc := wrapper.FindStringIndex(msg); loc != nil {
+			kept.WriteString(msg[:loc[1]])
+			msg = msg[loc[1]:]
+		} else {
+			return kept.String() + msg
 		}
-		msg = next
 	}
 }
 

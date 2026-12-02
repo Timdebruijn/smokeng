@@ -211,7 +211,7 @@ const SETTING_NAMES: Record<string, [label: string, unit?: string]> = {
 const SETTING_KEYS = Object.keys(SETTING_NAMES).join('|')
 
 // A refused value: the bounds are sent in the API's unit, so the unit is said.
-const BOUNDS = new RegExp(`^(${SETTING_KEYS}) (must be (?:0 or )?between \\d+ and \\d+), got (\\d+)$`)
+const BOUNDS = new RegExp(`^(${SETTING_KEYS}) (must be (?:0 or )?between \\d+ and \\d+), got (-?\\d+)$`)
 // Any other message that starts with a setting's API name.
 const LEADS_WITH_SETTING = new RegExp(`^(${SETTING_KEYS}) (.+)$`)
 
@@ -247,6 +247,16 @@ const FORM_MESSAGES: [RegExp, (m: RegExpExecArray) => string][] = [
   ],
   // internal/tree/limits.go, bound and zeroOr; the setting's name becomes its label.
   [BOUNDS, (m) => `${SETTING_NAMES[m[1]][0]} ${m[2]}${SETTING_NAMES[m[1]][1] ? ' ' + SETTING_NAMES[m[1]][1] : ''}, got ${m[3]}.`],
+  // internal/tree/tree.go, Validate: the number is milliseconds.
+  [
+    /^timeout_ms must be at most (\d+) \((.*)\)$/,
+    (m) => `Timeout must be at most ${m[1]} ms (${m[2]}).`,
+  ],
+  // internal/tree/limits.go, resolvedLimits: milliseconds against seconds.
+  [
+    /^timeout_ms (\d+) is longer than the (\d+)s interval$/,
+    (m) => `A timeout of ${m[1]} ms is longer than the interval of ${m[2]} seconds. Shorten the timeout or lengthen the interval.`,
+  ],
   // internal/tree/tree.go and limits.go, other refusals of a setting.
   [LEADS_WITH_SETTING, (m) => `${SETTING_NAMES[m[1]][0]} ${m[2]}`],
 ]

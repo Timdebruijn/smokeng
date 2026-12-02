@@ -174,6 +174,8 @@ test('a server message that names API fields is said in the form\'s own words', 
     ['packet_size must be between 12 and 9000, got 5', 'Packet size must be between 12 and 9000 bytes, got 5.'],
     ['pings_per_interval must be between 1 and 1000, got 0', 'Pings per interval must be between 1 and 1000, got 0.'],
     ['retention_s must be 0 or between 3600 and 315360000, got 5', 'Retention must be 0 or between 3600 and 315360000 seconds, got 5.'],
+    // A negative number keeps its unit.
+    ['interval_s must be between 1 and 3600, got -5', 'Interval must be between 1 and 3600 seconds, got -5.'],
     // internal/tree/tree.go
     ['dscp must be between 0 and 63', 'DSCP must be between 0 and 63'],
     ['interval_s must be positive', 'Interval must be positive'],
@@ -187,7 +189,7 @@ test('a refusal behind the node wrapper keeps the node, by name, and still says 
   // Seen in the running app, root selected, Timeout 99999999 (internal/tree/tree.go).
   assert.equal(
     formMessage('target 1 (): timeout_ms must be at most 600000 (10 minutes)'),
-    'Target /: Timeout must be at most 600000 (10 minutes)',
+    'Target /: Timeout must be at most 600000 ms (10 minutes).',
   )
   // The wrapper on a named node, another than the one edited.
   assert.equal(
@@ -209,7 +211,7 @@ test('a refusal behind the node wrapper keeps the node, by name, and still says 
   )
   assert.equal(
     formMessage('target 8 (core): timeout_ms 5000 is longer than the 2s interval'),
-    'Target core: Timeout 5000 is longer than the 2s interval',
+    'Target core: A timeout of 5000 ms is longer than the interval of 2 seconds. Shorten the timeout or lengthen the interval.',
   )
   // The field is still found from the raw text.
   assert.equal(errorField('target', 'target 8 (a/b): name "a/b" must not contain a slash'), 'name')

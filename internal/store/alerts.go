@@ -18,11 +18,15 @@ import (
 // the text is for the person who typed the name, not for a log.
 var ErrRuleNameTaken = errors.New("a rule with this name already exists on this node: choose another name")
 
-// isUniqueViolation reports a UNIQUE or PRIMARY KEY refusal by the driver's own
-// error code, not by its message.
-func isUniqueViolation(err error) bool {
+// ErrRuleNodeMissing is a rule written for a node that is not in the tree.
+// Like ErrRuleNameTaken it is shown as it is.
+var ErrRuleNodeMissing = errors.New("the node this rule is for does not exist")
+
+// isConstraint reports a refusal with the given extended result code, by the
+// driver's own error code and not by its message.
+func isConstraint(err error, code int) bool {
 	var se *sqlite.Error
-	return errors.As(err, &se) && se.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE
+	return errors.As(err, &se) && se.Code() == code
 }
 
 // SessionKey returns the persisted session signing key, generating one on
@@ -102,8 +106,11 @@ func (s *SQLite) UpsertAlertRule(ctx context.Context, r *alert.Rule) error {
 			mode = excluded.mode, baseline = excluded.baseline, severity = excluded.severity`,
 		r.ID, r.TargetID, r.Name, string(r.Metric), string(r.Op), r.Threshold,
 		r.For, r.ClearFor, r.Enabled, string(r.Mode), string(r.Baseline), string(r.Severity))
-	if isUniqueViolation(err) {
+	switch {
+	case isConstraint(err, sqlite3.SQLITE_CONSTRAINT_UNIQUE):
 		return ErrRuleNameTaken
+	case isConstraint(err, sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY):
+		return ErrRuleNodeMissing
 	}
 	return err
 }

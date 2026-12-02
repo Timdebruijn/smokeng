@@ -41,6 +41,26 @@ func TestDuplicateRuleNameIsASentence(t *testing.T) {
 	check("rename", code, body)
 }
 
+// A global admin passes the scope checks for a node that does not exist, and the
+// write then fails on the foreign key. That is the caller's mistake: a 400 that
+// says so, not an "internal error" 500.
+func TestRuleOnAMissingNodeIsACallersMistake(t *testing.T) {
+	h, _ := newTestServer(t)
+	rule := map[string]any{"target_id": 9999, "name": "a", "metric": "loss", "op": ">", "threshold": 5}
+	code, body := do(t, h, "POST", "/api/v1/alert-rules", rule)
+	if msg, _ := body["error"].(string); code != http.StatusBadRequest || msg != "the node this rule is for does not exist" {
+		t.Errorf("create: %d %q", code, msg)
+	}
+
+	rule["target_id"] = 1
+	_, made := do(t, h, "POST", "/api/v1/alert-rules", rule)
+	id := int64(made["id"].(float64))
+	code, body = do(t, h, "PATCH", "/api/v1/alert-rules/"+itoa(id), map[string]any{"target_id": 9999})
+	if msg, _ := body["error"].(string); code != http.StatusBadRequest || msg != "the node this rule is for does not exist" {
+		t.Errorf("move: %d %q", code, msg)
+	}
+}
+
 // alert: and store: are package names too. A threshold out of range and an
 // agent renamed to a taken name come back as the sentence alone.
 func TestAlertAndStoreRefusalsHaveNoPackagePrefix(t *testing.T) {
@@ -81,7 +101,14 @@ func TestWithoutPackagePrefixes(t *testing.T) {
 		"config: resulting tree invalid: tree: no root node":      "resulting tree invalid: no root node",
 		"config: store: a grant needs a target":                   "a grant needs a target",
 		"name: json: cannot unmarshal string into Go value":       "name: json: cannot unmarshal string into Go value",
-		`a rule named "tree: x" is fine`:                          `a rule named "tree: x" is fine`,
+		// Typed text is never read as a prefix: not in a quoted name, not in a node's name.
+		`duplicate sibling name "a: tree: b" under target 1`:        `duplicate sibling name "a: tree: b" under target 1`,
+		`target 8 (a: store: b): tree: name is required`:            `target 8 (a: store: b): name is required`,
+		`config: "/A: alert: x": tree: host must not be empty`:      `"/A: alert: x": host must not be empty`,
+		`config: alert rule "a: store: b": alert: name is required`: `alert rule "a: store: b": name is required`,
+		// A name with the wrapper's closing character: the walk stops early and the prefix stays.
+		`target 8 (a)b): tree: name is required`: `target 8 (a)b): tree: name is required`,
+		`a rule named "tree: x" is fine`:         `a rule named "tree: x" is fine`,
 	} {
 		if got := withoutPackagePrefixes(in); got != want {
 			t.Errorf("%q -> %q, want %q", in, got, want)

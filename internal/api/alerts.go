@@ -160,11 +160,12 @@ func (s *server) handleCreateAlertRule(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, ruleJSON(&rule))
 }
 
-// upsertRuleError answers a refused rule write. A taken name is the caller's
-// mistake, a 400 like the other duplicate-name refusals; any other database
-// error goes to the log and is not shown, as it used to be, verbatim.
+// upsertRuleError answers a refused rule write. A taken name and a node that
+// does not exist are the caller's mistake, a 400 like the other refusals of
+// this kind; any other database error is ours, so it goes to the log and the
+// caller gets "internal error".
 func upsertRuleError(w http.ResponseWriter, err error) {
-	if errors.Is(err, store.ErrRuleNameTaken) {
+	if errors.Is(err, store.ErrRuleNameTaken) || errors.Is(err, store.ErrRuleNodeMissing) {
 		badRequest(w, err)
 		return
 	}
