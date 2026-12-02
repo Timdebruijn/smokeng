@@ -51,7 +51,6 @@ func TestRuleOnAMissingNodeIsACallersMistake(t *testing.T) {
 	if msg, _ := body["error"].(string); code != http.StatusBadRequest || msg != "the node this rule is for does not exist" {
 		t.Errorf("create: %d %q", code, msg)
 	}
-
 }
 
 // alert: and store: are package names too. A threshold out of range and an
