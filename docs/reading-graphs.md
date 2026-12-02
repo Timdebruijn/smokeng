@@ -92,6 +92,18 @@ nothing could be sent at all, because the hostname gave no address or this host 
 that is drawn as a gap, like a missing interval, and left out of the loss figures. Loss under 0.1 % is shown as
 `<0.1%`, never as `0.0%`. What counts as lost for each probe type is in [Probes](probes.md).
 
+## With more contrast
+
+**Higher contrast** in the `Aa` menu, or a system that asks for more contrast, changes how a
+plot is drawn. The smoke loses its gradual fade: it is drawn in four flat steps, and the
+faintest of them stands out plainly against the background. A late reply on its own, which is
+a breath of colour in the plain rendering, is a solid mark here, a few pixels taller than the
+time it stands for. That holds while its column has up to a few hundred samples; in a column
+that pools more, one reply is too thin to draw in either rendering. What is lost is the fine
+difference between two densities that fall in the same step. The median line, the axis
+labels, the crosshair and the readout are drawn in the text colour, and the readout and,
+where they fit, the labels are larger.
+
 ## Path change marks
 
 If `trace_interval_s` is non-zero, smokeng periodically runs a TTL-limited traceroute and
@@ -126,6 +138,13 @@ route is recorded, rather than a wrong one.
 - **custom** — type a start and end. Any window, as far back as the data goes.
 - **zoom out** — twice as much time around the same centre. A window that would reach past
   now becomes a live, trailing one.
+
+The address holds the window and the choices on the graphs view. `range` is the trailing
+window in seconds (left out at 1h), `from` and `to` a fixed window in epoch seconds, `log=0`
+linear latency, `compare=1` compare, and `hide=3,7` the targets unticked in the list. A
+detail view takes `range`, `from` and `to` too. Copying the address shares exactly that
+view, and it survives a reload and a trip to another tab; choosing a window adds no
+history entries. A trailing window is not frozen in the address, only its length.
 
 Logarithmic is the default because latency is multiplicative: the difference between 1 ms
 and 4 ms matters as much as the one between 100 ms and 400 ms, and a linear axis hides the
@@ -194,7 +213,8 @@ with the `not sent` badge, not an empty plot and not loss.
 
 ## The detail view
 
-Clicking a target opens it at length: the pooled median, p95 and spread (p95 − p5) over the
+Clicking a target opens it (a target is an ordinary link, so Ctrl- or Cmd-click, middle click or
+"Open in new tab" puts several side by side to compare) at length: the pooled median, p95 and spread (p95 − p5) over the
 window on screen, computed from the same samples the plot draws, above a full-height smoke
 plot and the target's effective settings, alert rules and vantage points. For a target
 measured over both families the figures, the plot, any extra plots, the route-change marks and
@@ -245,7 +265,23 @@ ones draw is set by `graph_series`; see [Configuration](configuration.md).
 The jitter plots are the difference between consecutive packets, so the sign is kept: a
 packet that caught up with its predecessor is below zero. The two ends' clocks need not agree.
 A series the far end returned no timestamps for reads as "not measured", not as zero. ICMP,
-DNS, HTTP and TCP targets have no such plots.
+DNS, HTTP and TCP targets have no jitter plots.
+
+## Phase plots for http and https
+
+An `http` target gets two extra plots under its round-trip smoke, an `https` target three:
+the time to connect (`phase_connect`), the time in the TLS handshake (`phase_tls`, `https`
+only) and the time waiting for the answer (`phase_wait`). They split the round trip into where
+it went. The round trip itself is unchanged, and the parts of one probe fit inside that probe's
+round trip. The plots draw a median per interval, and medians do not add up: the three
+medians together can be more than the median round trip.
+
+Connect is the path: a TCP handshake is one round trip to the target and touches nothing of the
+service. Wait minus connect is roughly the server's think time, since wait is one round trip
+plus the time the server took. TLS includes the cryptography on both ends, the prober's own
+included, so a slow prober shows there too. A slow application shows in wait and leaves connect
+flat; a slow path moves both. Intervals from before the phases existed, or from an agent older
+than the master, read as "not measured", not as zero.
 
 ## Compare
 

@@ -22,8 +22,8 @@ import {
 } from './util'
 import { setCursor, subscribeCursor } from './crosshair'
 import { chartFigures, chartSummary, positionalTitle, replyLines } from './format'
-import { AXIS_W, PLOT_HEIGHT, densityHeight, fmtClock, fmtWhen, inferSpan, rowAt, stepRow } from './layout'
-import { useRenderWorker, useWidth, StatusDot, ErrorText, Hint, PlotFigures, downloadCSV } from './shared'
+import { AXIS_W, PLOT_HEIGHT, densityHeight, fmtClock, fmtWhen, inferSpan, rowAt, stepRow, INK } from './layout'
+import { useRenderWorker, useWidth, useLookTick, wantsContrast, StatusDot, ErrorText, Hint, NavLink, PlotFigures, downloadCSV } from './shared'
 import { zoomIn } from './util'
 import { csvFileName, roundTripRows } from './seriesCSV'
 
@@ -259,6 +259,7 @@ export default function Plot({
   const [empty, setEmpty] = useState(false)
   const [summary, setSummary] = useState('')
   const [figures, setFigures] = useState('')
+  const look = useLookTick()
   // Set only when the measurements fetch itself failed — not when it
   // succeeded with zero rows, which is a legitimate (and different) thing to
   // show. Cleared on the next successful fetch.
@@ -341,7 +342,9 @@ export default function Plot({
     if (t === null) return
     const x = timeToX(t, cssW)
     if (x < AXIS_W || x > cssW) return
-    ctx.strokeStyle = dark ? 'rgba(255,255,255,0.45)' : 'rgba(0,0,0,0.4)'
+    const contrast = wantsContrast()
+    const ink = dark ? INK.dark : INK.light
+    ctx.strokeStyle = contrast ? ink : dark ? 'rgba(255,255,255,0.45)' : 'rgba(0,0,0,0.4)'
     ctx.lineWidth = 1
     vline(Math.round(x) + 0.5)
 
@@ -379,20 +382,22 @@ export default function Plot({
       lines.push(`path: ${named.length ? named.join(' → ') : 'no hops answered'}`)
     }
     linesRef.current = lines
-    ctx.font = '11px system-ui, sans-serif'
+    // Larger, on an opaque box with a plain border, when more contrast is asked for.
+    const pitch = contrast ? 16 : 14
+    ctx.font = `${contrast ? 13 : 11}px system-ui, sans-serif`
     const boxW = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 14
-    const boxH = lines.length * 14 + 10
+    const boxH = lines.length * pitch + 10
     const bx = x + 8 + boxW > cssW ? x - 8 - boxW : x + 8
-    ctx.fillStyle = dark ? 'rgba(20,20,22,0.92)' : 'rgba(255,255,255,0.94)'
-    ctx.strokeStyle = dark ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.14)'
+    ctx.fillStyle = contrast ? (dark ? '#141416' : '#ffffff') : dark ? 'rgba(20,20,22,0.92)' : 'rgba(255,255,255,0.94)'
+    ctx.strokeStyle = contrast ? ink : dark ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.14)'
     ctx.beginPath()
     ctx.roundRect(bx, 6, boxW, boxH, 5)
     ctx.fill()
     ctx.stroke()
-    ctx.fillStyle = dark ? '#e6e6e6' : '#1a1a1a'
+    ctx.fillStyle = contrast ? ink : dark ? '#e6e6e6' : '#1a1a1a'
     ctx.textAlign = 'left'
     ctx.textBaseline = 'top'
-    lines.forEach((l, i) => ctx.fillText(l, bx + 7, 12 + i * 14))
+    lines.forEach((l, i) => ctx.fillText(l, bx + 7, 12 + i * pitch))
   }, [timeToX, target.settings.interval_s.effective])
 
   // Redraw the overlay whenever the shared cursor moves — no React re-render.
@@ -476,7 +481,7 @@ export default function Plot({
           {
             type: 'render',
             series: { ...series, pooled: series.pooled !== undefined },
-            view: { cssW, cssH: PLOT_HEIGHT, dpr, t0: from, t1: to, dark, log: logScale },
+            view: { cssW, cssH: PLOT_HEIGHT, dpr, t0: from, t1: to, dark, contrast: wantsContrast(), log: logScale },
           },
           [
             series.ts.buffer,
@@ -524,7 +529,7 @@ export default function Plot({
     return () => {
       cancelled = true
     }
-  }, [target.id, target.path, probeType, agentId, family, from, to, refreshKey, logScale, width, drawOverlay])
+  }, [target.id, target.path, probeType, agentId, family, from, to, refreshKey, logScale, width, look, drawOverlay])
 
   const onMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect()
@@ -623,9 +628,9 @@ export default function Plot({
         <StatusDot background={dotColour(flagged)} label={measurementLabel({ flagged })} />
         {onOpenDetail ? (
           <Heading>
-            <button className="plot-title link-title" onClick={onOpenDetail}>
+            <NavLink className="plot-title link-title" route={{ view: 'detail', detailId: target.id }} onGo={onOpenDetail}>
               {target.title ?? target.path}
-            </button>
+            </NavLink>
             {/* Two plots of one target differ in family or agent only; a list
                 of headings must tell them apart as well. */}
             {(family || agentName) && (
@@ -656,9 +661,14 @@ export default function Plot({
         </button>
         {onOpenDetail && (
           <>
-            <button className="pill" onClick={onOpenDetail} aria-label={`Detail: ${target.title ?? target.path}`}>
+            <NavLink
+              className="pill"
+              route={{ view: 'detail', detailId: target.id }}
+              onGo={onOpenDetail}
+              aria-label={`Detail: ${target.title ?? target.path}`}
+            >
               Detail <span aria-hidden="true">→</span>
-            </button>
+            </NavLink>
           </>
         )}
       </div>
