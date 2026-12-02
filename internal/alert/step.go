@@ -1,6 +1,10 @@
 package alert
 
-import "github.com/timdebruijn/smokeng/internal/tree"
+import (
+	"strings"
+
+	"github.com/timdebruijn/smokeng/internal/tree"
+)
 
 // step advances one rule's state for one series by one measurement and reports
 // what changed. It is the whole of evaluation — a shape metric's value read
@@ -90,6 +94,10 @@ type Applicable struct {
 	// both. A rule is evaluated per family, and a series of any other family is
 	// not evaluated (Observe) and has no state (Reload).
 	Families []tree.Family
+	// Agents names the agents the target is measured from, "local" for the
+	// master itself. Like a family: a series from any other agent is not
+	// evaluated and has no state.
+	Agents []string
 	// ExcludePositionalLoss is the target's positional_loss setting: true when a
 	// rule on loss reads an interval flagged as losing at fixed send positions
 	// as one without loss.
@@ -127,6 +135,7 @@ func Resolve(targets []tree.Target, rules []Rule) (map[int64]Applicable, error) 
 		}
 		app := Applicable{
 			IntervalS: res.IntervalS.Effective, Path: path, Host: *n.Host, Families: n.Families(),
+			Agents:                strings.Fields(res.Agents.Effective),
 			ExcludePositionalLoss: res.PositionalLoss.Effective == tree.PositionalExclude,
 		}
 		if node, ok := NearestRuleNode(tr, func(id int64) bool { return len(byNode[id]) > 0 }, n.ID); ok {

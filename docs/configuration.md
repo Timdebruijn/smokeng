@@ -86,7 +86,9 @@ name (rename it in the same request), if anything would end up deeper than the
 
 An alert that is firing on the node carries its path as the `target` label of the webhook, so a
 move changes that label, as a rename does: a receiver such as Alertmanager takes the next
-notification for a new alert, and the old one expires there.
+notification for a new alert, and the old one expires there. That goes for a rule that still
+reaches the node in its new place. An alert of a rule that no longer does is
+[ended](alerting.md) at the next reload.
 
 A node with **both** `host` and `address_family` is a *target* and gets probed. A node
 with neither is a *group*: it exists to hold settings and to organise the UI. Setting only

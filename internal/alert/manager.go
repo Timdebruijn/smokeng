@@ -157,30 +157,49 @@ func (m *Manager) Reload(ctx context.Context) error {
 			kept[key] = live
 		}
 	}
-	// A state of a family its target is not measured over has no series left
-	// to clear it: no interval of that family will arrive, so keyed on the
-	// family the alert would fire, and be repeated to the webhook, for good.
-	// Such a state is ended, and so is its shape memory. No resolve is sent,
-	// since nothing recovered: Alertmanager expires an alert it stops hearing
-	// about.
+	// A state that no interval will advance again is ended here, because
+	// nothing else can: it would fire, and be repeated to the webhook, until its
+	// rule was deleted. There are three ways to get one.
+	//
+	// The series is no longer measured: its family is not one the target is
+	// measured over, or its agent is not one the target is measured from. No
+	// interval of that series will arrive, and Observe does not evaluate one
+	// that does: the prober's old loop is stopped only after this returns, and
+	// an agent's batch can pass the ingest check just before the change and
+	// reach Observe just after it.
+	//
+	// The rule no longer reaches the target: a nearer node got rules of its
+	// own, which replace the inherited ones, or the target was moved out from
+	// under the rule's node. Observe evaluates only the rules that reach it.
+	//
+	// The rule is disabled: evaluate leaves the state of a disabled rule as it
+	// is. Its shape memory is kept, since the baseline of a disabled shape rule
+	// goes on rolling and is still true when the rule is enabled again.
+	//
+	// No resolve is sent, since nothing recovered: Alertmanager expires an
+	// alert it stops hearing about.
 	//
 	// This is a standing rule applied at every reload, the first after a start
 	// included, not a reaction to a change: it needs no memory of what the
-	// target was before, so a family dropped while the master was stopped is
-	// ended too, and so is a state that comes back after it was ended. Two
-	// things can bring one back: an Observe that took its snapshot before this
-	// reload and saves it afterwards, and a save below that failed. Both leave a
-	// firing row in the store, which the next reload reads and ends again.
-	// Observe, for its part, does not evaluate an interval of such a family: the
-	// prober's old loop is stopped only after this returns and can still
-	// deliver one.
+	// tree was before, so a change made while the master was stopped is seen
+	// too, and so is a state that comes back after it was ended. Two things can
+	// bring one back: an Observe that took its snapshot before this reload and
+	// saves it afterwards, and a save below that failed. Both leave a firing
+	// row in the store, which the next reload reads and ends again.
 	//
 	// A target that is not in the resolved set (a group, disabled, deleted) is
-	// not judged here: it has no families to compare with.
+	// not judged here: it has no series to compare with, and Firing does not
+	// list it.
 	var ended []State
 	for key, st := range kept {
 		app, ok := resolved[key.targetID]
-		if !ok || slices.Contains(app.Families, key.family) {
+		if !ok {
+			continue
+		}
+		rule := byID[key.ruleID]
+		measured := slices.Contains(app.Families, key.family) && slices.Contains(app.Agents, agentNames[key.agentID])
+		reached := slices.Contains(app.Rules, rule)
+		if measured && reached && rule.Enabled {
 			continue
 		}
 		if st.Firing {
@@ -190,7 +209,9 @@ func (m *Manager) Reload(ctx context.Context) error {
 			ended = append(ended, e)
 		}
 		delete(kept, key)
-		delete(m.shapes, key)
+		if !measured || !reached {
+			delete(m.shapes, key)
+		}
 	}
 	// Drop the shape memory of rules that no longer exist, so it does not grow
 	// without bound as rules come and go.
@@ -241,6 +262,14 @@ func (m *Manager) Observe(ctx context.Context, ms []Input) {
 		// late one of the family it was changed away from. It would start a
 		// state that nothing after it could clear.
 		if !slices.Contains(app.Families, meas.Family) {
+			continue
+		}
+		// The same for an agent the target is not measured from: the master's own
+		// late interval after the target went to an agent alone, or a batch that
+		// passed the ingest check just before the agent was taken off. An agent
+		// enrolled since the last reload has no name here yet; what it sends was
+		// checked against the tree on the way in, and the next reload knows it.
+		if name, known := m.agentNames[meas.AgentID]; known && !slices.Contains(app.Agents, name) {
 			continue
 		}
 		for _, r := range app.Rules {

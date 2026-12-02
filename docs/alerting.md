@@ -248,7 +248,8 @@ slower" impossible to express without disabling rules from a distance. With repl
 what applies to a node is visible in one place. A target's detail screen shows it: the rules
 that cover the target and where they come from, whether each is firing for it now, and its
 last ten transitions. A disabled rule on a node counts as one of its own rules (it is shown as
-disabled and replaces the inherited ones, but never fires).
+disabled and replaces the inherited ones, but never fires; what it had firing when it was
+disabled is ended at the next reload).
 
 The practical consequence: if you want a node to keep the inherited loss rule *and* add a
 latency rule, restate both on that node.
@@ -369,12 +370,28 @@ A rule on a target with `address_family = "both"` is evaluated per family: the v
 v6 series each have their own streak and state, fire and resolve apart, and carry their family in
 the `family` label. A healthy v6 never resolves a broken v4.
 
-A state of a family the target is not measured over has no series left to clear it. Every reload
-ends such a state, the first after a start included: changing a target from `both` to `v4` ends
-what was firing on v6, and so does a change made while the master was stopped (an offline `config
-import`), seen when the master starts. No resolve is sent, since nothing recovered; Alertmanager
-expires the alert when it stops being repeated. An interval of a family the target is not
-measured over is stored but not evaluated.
+**An alert that nothing can clear is ended.** An alert clears when its series sends good
+intervals, so one whose rule will see no more intervals of that series would fire, and be
+repeated to the webhook, until the rule was deleted. Every reload ends such an alert, the first
+after a start included, so a change made while the master was stopped (an offline `config
+import`) is seen when it starts:
+
+- the series is no longer measured: the target was changed from `both` to `v4` (ends what was
+  firing on v6), or an agent was taken out of its `agents` (ends what was firing from that
+  agent);
+- the rule no longer reaches the target: a node nearer to it got rules of its own, or the target
+  was moved out from under the rule's node;
+- the rule was disabled.
+
+No resolve is sent, since nothing recovered; Alertmanager expires the alert when it stops being
+repeated, and the history shows the alert firing with no line for it clearing. A late interval of
+a series that is no longer measured (the master's own last one, of a family or a target it just
+lost) is stored but not evaluated; what an agent submits for a target it is not assigned to is
+not accepted at all. Put back, the series starts again as a new one does: the rule fires after
+its own count of bad intervals, not at once.
+
+This does not cover a series that stops for another reason: an agent that is offline or disabled
+is still expected back, and what was firing from it stays firing until it reports again.
 
 **Where the URL lives.** A webhook URL is often the credential: a token in the path, a key
 in the query, a user and password before the host. `--alert-webhook` puts it in the
