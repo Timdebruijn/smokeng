@@ -42,6 +42,19 @@ export function csvCell(v: string | number): string {
 // on Overview as on Graphs.
 export const REFRESH_MS = 10_000
 
+const REPO_URL = 'https://github.com/Timdebruijn/smokeng'
+
+/**
+ * Where the guide to reading a plot lives. A release links to the guide as it
+ * was at that tag, so the page matches the screen; a build that is not a
+ * release (dev, a commit hash, v0.35.0-3-gabc) has no tag to point at, so it
+ * links to main.
+ */
+export function guideURL(version?: string): string {
+  const tag = /^v?(\d+\.\d+\.\d+)$/.exec(version ?? '')
+  return `${REPO_URL}/blob/${tag ? `v${tag[1]}` : 'main'}/docs/reading-graphs.md`
+}
+
 export const RANGES: { label: string; seconds: number }[] = [
   { label: '15m', seconds: 900 },
   { label: '1h', seconds: 3600 },
