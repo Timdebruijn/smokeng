@@ -480,3 +480,32 @@ func TestPhaseSeriesRoundTrip(t *testing.T) {
 		t.Error("a series that was never written came back present")
 	}
 }
+
+// clock_offset is signed and keeps its sign through the store; an interval that
+// measured it and had no value (every probe lost) stays present and empty,
+// apart from one that did not measure it.
+func TestClockOffsetRoundTripKeepsSignAndEmptyApartFromAbsent(t *testing.T) {
+	ctx := context.Background()
+	s := openStore(t)
+	writeOne(t, s, Measurement{TargetID: 1, TS: 1000, Sent: 3, Received: 3, Samples: []uint32{10, 20, 30},
+		Series: map[string][]int32{SeriesClockOffset: {-250_000, -3, 250_000}, SeriesServerProcessing: {5, 6, 7}}})
+	writeOne(t, s, Measurement{TargetID: 1, TS: 1060, Sent: 2,
+		Series: map[string][]int32{SeriesClockOffset: {}, SeriesServerProcessing: {}}})
+	writeOne(t, s, Measurement{TargetID: 1, TS: 1120, Sent: 2, Received: 2, Samples: []uint32{10, 20}})
+	got, err := s.QueryRange(ctx, 1, 0, 0, 0, 2000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("got %d measurements, want 3", len(got))
+	}
+	if v := got[0].Series[SeriesClockOffset]; len(v) != 3 || v[0] != -250_000 || v[1] != -3 || v[2] != 250_000 {
+		t.Errorf("clock_offset = %v, want [-250000 -3 250000]", v)
+	}
+	if v, ok := got[1].Series[SeriesClockOffset]; !ok || len(v) != 0 {
+		t.Errorf("an empty clock_offset came back as %v, present %v", v, ok)
+	}
+	if _, ok := got[2].Series[SeriesClockOffset]; ok {
+		t.Error("an absent clock_offset came back present")
+	}
+}

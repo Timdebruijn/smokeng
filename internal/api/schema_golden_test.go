@@ -35,6 +35,7 @@ func TestReadSchemasArePinned(t *testing.T) {
 			`phase_connect list<item: int32, nullable> true`,
 			`phase_tls list<item: int32, nullable> true`,
 			`phase_wait list<item: int32, nullable> true`,
+			`clock_offset list<item: int32, nullable> true`,
 			`probe_error uint16 true`,
 		}},
 		{"pooledSchema", pooledSchema, []string{
@@ -53,6 +54,7 @@ func TestReadSchemasArePinned(t *testing.T) {
 			`phase_connect list<item: int32, nullable> true`,
 			`phase_tls list<item: int32, nullable> true`,
 			`phase_wait list<item: int32, nullable> true`,
+			`clock_offset list<item: int32, nullable> true`,
 			`probe_error uint16 true`,
 			`icmp_error uint16 true`,
 			`send_error uint8 true`,

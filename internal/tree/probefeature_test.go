@@ -17,11 +17,11 @@ func probeTypeTarget(pt string) *Target {
 		AddressFamily: new("v4"), Settings: Settings{ProbeType: &pt}}
 }
 
-// Protects the error text an operator and the API tests already see while no
-// later type exists: it must stay what it was.
-func TestUnknownProbeTypeErrorIsUnchangedWithoutLaterTypes(t *testing.T) {
+// Pins the error text an operator sees for an unknown type: the core types,
+// then the later ones, joined with "or".
+func TestUnknownProbeTypeErrorListsEveryType(t *testing.T) {
 	err := probeTypeTarget("stamp").Validate()
-	want := `tree: probe_type must be icmp, dns, tcp, http, https or irtt, got "stamp"`
+	want := `tree: probe_type must be icmp, dns, tcp, http, https, irtt or ntp, got "stamp"`
 	if err == nil || err.Error() != want {
 		t.Errorf("error = %v, want %q", err, want)
 	}
@@ -38,10 +38,10 @@ func TestALaterProbeTypeValidatesAndHasAFeatureWord(t *testing.T) {
 		t.Errorf("a later type does not validate: %v", err)
 	}
 	err := probeTypeTarget("other").Validate()
-	if err == nil || !strings.Contains(err.Error(), "irtt or stamp, got") {
+	if err == nil || !strings.Contains(err.Error(), "ntp or stamp, got") {
 		t.Errorf("error = %v, want the later type listed", err)
 	}
-	for pt, want := range map[string]string{"stamp": "probe-stamp", "icmp": "", "irtt": "", "nonsense": ""} {
+	for pt, want := range map[string]string{"stamp": "probe-stamp", "ntp": "probe-ntp", "icmp": "", "irtt": "", "nonsense": ""} {
 		if got := ProbeFeature(pt); got != want {
 			t.Errorf("ProbeFeature(%q) = %q, want %q", pt, got, want)
 		}

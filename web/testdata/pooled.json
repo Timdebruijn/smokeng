@@ -72,6 +72,21 @@
   []
  ],
  "series": {
+  "clock_offset": [
+   [
+    -7,
+    0,
+    9
+   ],
+   [],
+   null,
+   [
+    -7,
+    0,
+    9
+   ],
+   []
+  ],
   "ipdv_receive": [
    [],
    null,

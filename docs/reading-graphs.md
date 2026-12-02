@@ -286,6 +286,22 @@ included, so a slow prober shows there too. A slow application shows in wait and
 flat; a slow path moves both. Intervals from before the phases existed, or from an agent older
 than the master, read as "not measured", not as zero.
 
+## Clock offset plot for ntp
+
+An `ntp` target gets two extra plots under its round-trip smoke: the time the server held each
+request (`server_processing`) and the offset of its clock (`clock_offset`). The round trip
+itself has the hold time taken out, so it is the network and not the server.
+
+The offset is the server's clock minus the prober's, so above zero the server is ahead and
+below zero it is behind. It is good to within half the round trip: the calculation assumes both
+directions take equally long, and a path that is slower one way shifts it by half the
+difference, so on a 40 ms path a few milliseconds of offset is not yet a finding. The prober's
+own clock is the reference, so a prober with a wrong clock moves the offset of every server it
+measures by the same amount: if all of them step together, suspect the prober, and compare
+with a second vantage point. An interval where the server's timestamps did not fit inside the
+round trip has neither plot and reads as "not measured", as does one from an agent older than
+the master.
+
 ## Compare
 
 The **compare** button overlays the pooled medians of the shown targets on one axis, which
@@ -331,7 +347,7 @@ the target's page in how many intervals of its window.
 
 | Badge | Meaning | What to do |
 | --- | --- | --- |
-| `userspace TX` / `userspace RX` | Timestamps were taken in userspace, not by the kernel. Scheduler jitter is included in the measurement, so the smoke is wider than the network really is. On Linux, `tcp`, `http(s)` and `irtt` targets always carry both badges, because those probes are timed in userspace. On `icmp` and `dns` targets on Linux it means kernel timestamping was unavailable. Expected for everything on macOS. | Expect it on tcp, http(s) and irtt. On icmp or dns, check the host for scheduler load before blaming the path. |
+| `userspace TX` / `userspace RX` | Timestamps were taken in userspace, not by the kernel. Scheduler jitter is included in the measurement, so the smoke is wider than the network really is. On Linux, `tcp`, `http(s)` and `irtt` targets always carry both badges, because those probes are timed in userspace. On `icmp`, `dns` and `ntp` targets on Linux it means kernel timestamping was unavailable. Expected for everything on macOS. | Expect it on tcp, http(s) and irtt. On icmp or dns, check the host for scheduler load before blaming the path. |
 | `raw socket` | Unprivileged datagram ICMP was unavailable, so smokeng fell back to a raw socket. Accuracy is unaffected; it means the sysctl is not set. See [Getting started](getting-started.md). | Set the sysctl; see Getting started. |
 | `dropped replies` | The kernel receive queue overflowed and discarded replies. **Some of the loss shown is smokeng's, not the network's.** | Do not quote the loss as network loss. Raise the receive buffer or cut the ping rate, then measure again. |
 | `clock step` | The wall clock jumped during these intervals. The affected round-trip times cannot be trusted. | Ignore those intervals' latency. Check NTP on the prober. |

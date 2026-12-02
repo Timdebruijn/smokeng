@@ -2,6 +2,12 @@ interface SeriesEntry {
   title: string
   help: string
   signed: boolean
+  /**
+   * For a signed series, what its axis is centred on: 'zero' (the default) for
+   * jitter, where the sign is the point, or 'data' for a figure that sits
+   * somewhere, like a clock offset, where a symmetric axis would flatten it.
+   */
+  axis?: 'zero' | 'data'
   probeTypes: string[]
   /** What the plot says when no interval in the window measured it. */
   unmeasured: string
@@ -15,6 +21,12 @@ const IRTT_UNMEASURED =
   "Not measured. This session's timestamps do not support it — the far end stamps at the " +
   'midpoint or on one side only, or negotiated the monotonic clock away, and the figure ' +
   'would mean something other than its heading. Check what the irtt server was started with.'
+
+const HOLD_UNMEASURED =
+  "Not measured. For irtt: this session's timestamps do not support it — the far end stamps at the " +
+  'midpoint or on one side only, or negotiated the monotonic clock away, and the figure would mean ' +
+  'something other than its heading; check what the irtt server was started with. For ntp: the ' +
+  "server's two stamps did not fit inside the round trip."
 
 const PHASE_UNMEASURED =
   'Not measured. The prober that measured these intervals does not record it: they are from ' +
@@ -57,10 +69,10 @@ const SERIES = {
       'How long the target held each packet between receiving it and replying. ' +
       'Separates a slow peer from a slow path.',
     signed: false,
-    probeTypes: ['irtt'],
-    unmeasured: IRTT_UNMEASURED,
-    unmeasuredShort: 'not measured in this session',
-    empty: 'nothing to compare',
+    probeTypes: ['irtt', 'ntp'],
+    unmeasured: HOLD_UNMEASURED,
+    unmeasuredShort: 'not measured',
+    empty: 'no reply to take it from',
   },
   phase_connect: {
     title: 'Time to connect',
@@ -94,6 +106,21 @@ const SERIES = {
     unmeasured: PHASE_UNMEASURED,
     unmeasuredShort: 'not measured by this prober',
     empty: 'no successful probe',
+  },
+  clock_offset: {
+    title: 'Clock offset of the server',
+    help:
+      "The server's clock minus this prober's clock, from the four timestamps of each exchange. " +
+      'It assumes both directions take equally long, so a path that is slower one way shifts it by ' +
+      "half the difference: it is good to within half the round trip. A prober whose own clock is " +
+      'off shifts every server it measures by the same amount.',
+    signed: true,
+    axis: 'data',
+    probeTypes: ['ntp'],
+    unmeasured:
+      "Not measured. The server's timestamps did not fit inside the round trip.",
+    unmeasuredShort: 'not measured',
+    empty: 'no value',
   },
 } satisfies Record<string, SeriesEntry>
 

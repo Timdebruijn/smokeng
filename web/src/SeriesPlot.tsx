@@ -164,6 +164,7 @@ export default function SeriesPlot({
               contrast: wantsContrast(),
               log: false,
               signed: SERIES_TABLE[name].signed,
+              signedAxis: SERIES_TABLE[name].axis,
               rail: false,
             },
           },

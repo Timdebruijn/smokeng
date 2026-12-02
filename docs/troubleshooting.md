@@ -58,10 +58,14 @@ Check in this order:
 
 1. **Is anything measuring?** Look for `probe engine: …` in the log. If the engine stopped, the UI
    still loads. An ICMP socket failure is the usual cause: see [below](#icmp-permission-denied).
-2. **Is the target skipped?** The log says `probe: target … (…) is not being measured: …`:
+2. **Is the target skipped?** The Targets screen and the target's page say `This target is not being
+   measured:` with the reason, and the log says `probe: target … (…) is not being measured: …`:
    - `probe_type tcp needs a probe_port, and there is no sensible port to guess`: set `probe_port`.
    - `probe_type irtt needs a positive send interval; in burst mode that means burst_gap_ms > 0`:
      set `burst_gap_ms`.
+   - `probe_type ntp needs probes at least 2 s apart, because NTP servers rate-limit closer ones; in
+     spread mode that means interval_s / pings_per_interval >= 2, in burst mode burst_gap_ms >= 2000`:
+     the defaults (20 probes 10 ms apart) are refused; space the probes out.
    - `probe_type "…" has no prober behind it`: the type is misspelled.
 3. **Does the target name an agent that does not exist?** A target whose `agents` list names no
    enrolled agent is measured by nobody. The `smokeng_targets_unmeasured` metric counts them.

@@ -214,7 +214,7 @@ must produce a distribution of N round-trip times per interval. A check yielding
 number, or up/down, does not belong here however useful it might be elsewhere. That is
 what keeps this a latency instrument rather than a monitoring suite.
 
-Six types, all built:
+Seven types, all built:
 
 | Type | What it times | Why it earns its place |
 | --- | --- | --- |
@@ -223,6 +223,27 @@ Six types, all built:
 | `tcp` | SYN to the handshake completing | Sees firewalls, SYN drops and a port closing, which ICMP cannot |
 | `http` / `https` | Request to response headers | Service latency including TLS, for the thing users actually wait on |
 | `irtt` | A UDP session against `irtt server` | Ordinary UDP: not control-plane rate-limited like ICMP, and never answered by a middlebox |
+| `ntp` | An NTP client request to a time server you run, less the server's hold time | Says how far a time server's clock is out, and whether it still has a time; kernel-timestamped |
+
+**ntp times the exchange and keeps four decisions out of the way of the number.** The request
+carries a random nonce as its Transmit Timestamp, not our clock: the server echoes it as the
+Origin Timestamp, which is how a reply is known to be ours, and our send time stays local. The
+sample is the NTP delay, `(T4 - T1) - (T3 - T2)`: the network part, as irtt's is, because the
+server's two stamps are on one clock and need no synchronisation. The correction is all or
+nothing per interval: if the hold time fits inside the round trip for every probe that gave a
+sample, every sample is corrected and `server_processing` and `clock_offset` are recorded
+(`clock_offset` is `((T2 - T1) + (T3 - T4)) / 2`, signed, good to within half the round trip);
+if it does not for one, none is corrected and both series are absent, so that an absent series
+always means the interval's round trips include the server's hold time. `finalize` does this
+from a per-ping hold value, which a later probe type with a far-end hold time can reuse. NTP
+servers rate-limit clients (an ntpd with `limited` discards packets under two seconds apart),
+so `validateSpec` refuses an `ntp` target whose probes are less than 2 s apart rather than
+record the limiter's work as loss, and it is shown as not measured, on the Targets screen and on
+the target's page (the API's `not_measured`). A Kiss-o'-Death (stratum 0,
+checked before the leap indicator, since a kiss packet also has leap 3) and a server that says
+it has no time (leap 3, or stratum 16 or more) are loss with a probe error, as a DNS answer
+other than NOERROR is; a `RATE` is recorded every time and the probe does not back off. It is
+the first type in `tree.LaterProbeTypes`.
 
 **IRTT's absolute one-way delays are not stored; what holds without synchronised clocks is.**
 The type was admitted partly because it can say *which* direction is slow. Beside the round
@@ -260,7 +281,8 @@ HMAC-protected endpoint gets its own keyfile. Keying on the configured host rath
 resolved address keeps the mapping stable across DNS changes and lets different servers hold
 different keys. Key text is read as irtt reads `--hmac`: `0x` prefix is hex, else raw bytes.
 
-**`icmp` and `dns` are kernel-timestamped; the rest are not.** dns runs on a socket of our
+**`icmp`, `dns` and `ntp` are kernel-timestamped; the rest are not.** dns (and ntp, through the same
+UDP round trip) runs on a socket of our
 own rather than the library's, precisely so SO_TIMESTAMPING can be set on it — a resolver's
 latency deserves the same standard as a ping's. `tcp`, `http`, `https` and `irtt` carry
 `FlagUserspaceTX|FlagUserspaceRX` unconditionally (§5.2), and cannot be fixed the same way:
@@ -309,7 +331,7 @@ asked for.
 like everything else — a value shown in the UI must be able to say where it came from.
 Shared where the meaning genuinely coincides:
 
-- `probe_port` — dns 53, tcp required, http 80, https 443, irtt 2112
+- `probe_port` — dns 53, tcp required, http 80, https 443, irtt 2112, ntp 123
 - `dns_query`, `dns_rr_type` — what to ask for; the target's host is the server
 - `http_path` — what to request; the target's host is the server
 
@@ -1026,7 +1048,7 @@ horrifying — slaves have no local config at all and *eval Perl code sent by th
 The proposed narrow version shares none of that: agents poll
 `GET /api/v1/agent/targets` (authenticated with the same Ed25519 request signing; an optional
 `X-Agent-Features` header lists what the agent can measure: `both`, and `probe-<type>` for
-each probe type added after the six every agent knows) and
+each probe type added after the six every agent knows, of which `ntp` is the first) and
 receive pure data — their assigned targets with resolved effective settings, nothing
 else, never code, pull-only, master remains the single source of truth. Decision
 (2026-08-29): exactly this is allowed; the ban stands for everything beyond it.

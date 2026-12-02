@@ -40,7 +40,7 @@ type Settings struct {
 	DSCP             *int
 	Agents           *string
 	// ProbeType is what the N probes of an interval are: icmp, dns, tcp,
-	// http, https or irtt (DESIGN.md §3.2b). probe_mode says when they go
+	// http, https, irtt or ntp (DESIGN.md §3.2b). probe_mode says when they go
 	// out; this says what they are.
 	ProbeType *string
 	// ProbePort is the port the probe talks to, where the type has one.
@@ -428,7 +428,7 @@ func isIPLiteral(host string) bool {
 // that predates the type would refuse it). It is a variable, not a constant
 // list, only so the tests of the packages that gate on it can add one; nothing
 // else writes to it.
-var LaterProbeTypes []string
+var LaterProbeTypes = []string{"ntp"}
 
 // ProbeFeature is the word an agent announces in X-Agent-Features to say it
 // can measure a later probe type. It is empty for a core type, which every

@@ -1,7 +1,20 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { INK, SMOKE, compareColumns, compareReadout, contrastAlpha, gapsBefore, lineStyle, lossColour, stepRow, timeParts } from './layout.ts'
+import {
+  INK,
+  SMOKE,
+  compareColumns,
+  compareReadout,
+  contrastAlpha,
+  fmtSignedStep,
+  gapsBefore,
+  lineStyle,
+  lossColour,
+  signedRange,
+  stepRow,
+  timeParts,
+} from './layout.ts'
 
 test('the keyboard steps one row, stops at the ends and starts from the right side', () => {
   assert.equal(stepRow('ArrowRight', 2, 5), 3)
@@ -136,6 +149,30 @@ test('the loss rail is at least 3:1 against the card at every loss, and moves aw
       assert.ok(at(k / 20) > at((k - 1) / 20), `${dark ? 'dark' : 'light'}, loss ${k * 5}%: ${at(k / 20).toFixed(2)}`)
     }
   }
+})
+
+test('a clock offset axis follows the data, a jitter axis stays symmetric about zero', () => {
+  // Steady at +2000 µs with ±20 µs spread: about 1950..2050 (the 100 µs
+  // minimum span makes it 1935..2065), not ±2300.
+  const steady = Int32Array.from({ length: 1000 }, (_, i) => 1980 + (i % 41)).sort()
+  const data = signedRange(steady, 'data')
+  assert.ok(data.ymin > 1920 && data.ymin < 1980, String(data.ymin))
+  assert.ok(data.ymax > 2020 && data.ymax < 2080, String(data.ymax))
+  // Jitter: exactly what the old worker computed, 1.15 times the larger tail.
+  const jitter = Int32Array.from([-300, -10, 0, 5, 40, 200]).sort()
+  assert.deepEqual(signedRange(jitter, 'zero'), { ymin: -300 * 1.15, ymax: 300 * 1.15 })
+  assert.deepEqual(signedRange(new Int32Array(0), 'zero'), { ymin: -100, ymax: 100 })
+  // A flat window still gets an axis, centred on the value, 100 µs plus padding.
+  const flat = signedRange(Int32Array.from([2000, 2000, 2000]), 'data')
+  assert.ok(Math.abs(flat.ymax - flat.ymin - 130) < 1e-9)
+  assert.ok(Math.abs((flat.ymax + flat.ymin) / 2 - 2000) < 1e-9)
+})
+
+test('gridlines 25 µs apart do not all read as the same figure', () => {
+  const labels = [1950, 1975, 2000, 2025, 2050].map((v) => fmtSignedStep(v, 25))
+  assert.equal(new Set(labels).size, 5, labels.join(' '))
+  assert.equal(fmtSignedStep(0, 25), '0')
+  assert.equal(fmtSignedStep(-40, 25), '\u221240µs')
 })
 
 test('with more contrast the faintest smoke is 3:1 against the card, in four steps that only darken', () => {

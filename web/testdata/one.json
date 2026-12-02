@@ -30,6 +30,9 @@
   null
  ],
  "series": {
+  "clock_offset": [
+   null
+  ],
   "ipdv_receive": [
    null
   ],

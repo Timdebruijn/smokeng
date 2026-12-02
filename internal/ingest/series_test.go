@@ -380,3 +380,33 @@ func TestBatchCarriesPhaseSeries(t *testing.T) {
 		t.Error("phase_tls was never measured and arrived present")
 	}
 }
+
+// A batch carries clock_offset with its sign, and keeps an empty one apart from
+// an absent one.
+func TestBatchCarriesClockOffset(t *testing.T) {
+	blob, err := EncodeBatch([]store.Measurement{
+		{TargetID: 1, TS: 100, Sent: 3, Received: 3, Samples: []uint32{10, 20, 30},
+			Series: map[string][]int32{store.SeriesClockOffset: {-250_000, -1, 250_000}}},
+		{TargetID: 2, TS: 100, Sent: 1, Series: map[string][]int32{store.SeriesClockOffset: {}}},
+		{TargetID: 3, TS: 100, Sent: 1, Received: 1, Samples: []uint32{50}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := DecodeBatch(blob, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out) != 3 {
+		t.Fatalf("got %d measurements, want 3", len(out))
+	}
+	if v := out[0].Series[series.ClockOffset]; !slices.Equal(v, []int32{-250_000, -1, 250_000}) {
+		t.Errorf("clock_offset = %v, want [-250000 -1 250000]", v)
+	}
+	if v, ok := out[1].Series[series.ClockOffset]; !ok || len(v) != 0 {
+		t.Errorf("an empty clock_offset arrived as %v, present %v", v, ok)
+	}
+	if _, ok := out[2].Series[series.ClockOffset]; ok {
+		t.Error("an absent clock_offset arrived present")
+	}
+}

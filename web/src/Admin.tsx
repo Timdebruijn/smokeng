@@ -57,6 +57,7 @@ const SETTINGS: SettingDef[] = [
       { value: 'http', label: 'http — request, timed to the first byte' },
       { value: 'https', label: 'https — as http, including the TLS handshake' },
       { value: 'irtt', label: 'irtt — UDP session; needs irtt server at the far end' },
+      { value: 'ntp', label: 'ntp — time request to a server you run; needs probes at least 2 s apart' },
     ],
   },
   { key: 'interval_s', label: 'Interval', unit: DURATION_FORMAT, kind: 'duration', min: 1 },
@@ -89,8 +90,8 @@ const SETTINGS: SettingDef[] = [
     kind: 'number',
     min: 1,
     max: 65535,
-    types: ['dns', 'tcp', 'http', 'https', 'irtt'],
-    hint: 'Unset uses the default for the type — 53, 80, 443, 2112. tcp has no default and needs one.',
+    types: ['dns', 'tcp', 'http', 'https', 'irtt', 'ntp'],
+    hint: 'Unset uses the default for the type — 53, 80, 443, 2112, 123. tcp has no default and needs one.',
   },
   {
     key: 'dns_query',
@@ -140,7 +141,7 @@ const SETTINGS: SettingDef[] = [
     label: 'Extra graphs',
     kind: 'series',
     types: SERIES_PROBE_TYPES,
-    hint: 'Which of the per-packet distributions measured beside the round trip are drawn. This changes what is shown, never what is kept — everything measured is stored regardless, so switching one on later shows its history rather than starting it from today. irtt targets measure jitter per direction and the time the far end held a packet, where the far end returns timestamps; http and https targets measure where the time of a request went.',
+    hint: 'Which of the per-packet distributions measured beside the round trip are drawn. This changes what is shown, never what is kept — everything measured is stored regardless, so switching one on later shows its history rather than starting it from today. irtt targets measure jitter per direction and the time the far end held a packet, where the far end returns timestamps; http and https targets measure where the time of a request went; ntp targets measure the time the server held a request and the offset of its clock.',
   },
   {
     key: 'positional_loss',
@@ -329,11 +330,12 @@ function validateSetting(
     return 'a target measured by nobody is not a configuration; disable it instead'
   }
 
-  // A tcp target with no port is refused by the prober, but it is not blocked
-  // here: the port field only appears once the type is tcp, so refusing the
-  // switch would make the combination unreachable rather than invalid. The
-  // banner on the panel names the gap instead, which leaves the target visibly
-  // misconfigured rather than unspellable.
+  // A target the prober refuses (tcp with no port, ntp with probes too close
+  // together) is not blocked here: the port field only appears once the type
+  // is tcp, so refusing the switch would make the combination unreachable
+  // rather than invalid. The banner on the panel gives the server's reason
+  // instead, which leaves the target visibly misconfigured rather than
+  // unspellable.
 
   const eff = (k: SettingKey) => Number(target.settings[k].effective)
   const proposed = (k: SettingKey) => (k === def.key ? Number(next) : eff(k))
@@ -494,15 +496,12 @@ function TargetDetail({ target, agents, busy, isAdmin, onOpenDetail, onPatch, on
       </p>
       {/* The prober skips this target entirely and says so in the log. Saying
           it here too is the difference between a flat graph someone eventually
-          notices and a problem they can see while they are causing it. */}
-      {!target.is_group &&
-        String(target.settings.probe_type.effective) === 'tcp' &&
-        !Number(target.settings.probe_port.effective) && (
-          <p className="field-error">
-            This target is set to <code>tcp</code> with no port, and there is no port to guess — so
-            it is not being measured at all. Set one below.
-          </p>
-        )}
+          notices and a problem they can see while they are causing it. The
+          reason is the server's, so every kind of refusal shows up here
+          without this screen knowing about it. */}
+      {target.not_measured && (
+        <p className="field-error">This target is not being measured: {target.not_measured}.</p>
+      )}
       {/* Not an error, but not something to discover by reading a settings
           table either: these measurements say a service answered, not that it
           was the right service. */}

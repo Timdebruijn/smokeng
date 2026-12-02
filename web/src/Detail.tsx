@@ -80,7 +80,7 @@ const SETTING_LABELS: {
   { key: 'burst_gap_ms', label: 'Burst gap', unit: 'ms' },
   { key: 'timeout_ms', label: 'Timeout', unit: 'ms' },
   { key: 'packet_size', label: 'Packet size', unit: 'bytes', types: ['icmp', 'irtt'] },
-  { key: 'probe_port', label: 'Port', types: ['dns', 'tcp', 'http', 'https', 'irtt'] },
+  { key: 'probe_port', label: 'Port', types: ['dns', 'tcp', 'http', 'https', 'irtt', 'ntp'] },
   { key: 'dns_query', label: 'DNS query', types: ['dns'] },
   { key: 'dns_rr_type', label: 'DNS record type', types: ['dns'] },
   { key: 'http_path', label: 'HTTP path', types: ['http', 'https'] },
@@ -221,6 +221,12 @@ export default function Detail({
         <p className="hint warn-line">
           Certificates are not verified for this target.
         </p>
+      )}
+
+      {/* Why the graphs below are empty: the prober refuses this target as
+          configured, and the log is the only other place that says so. */}
+      {target.not_measured && (
+        <p className="hint warn-line">This target is not being measured: {target.not_measured}.</p>
       )}
 
       {/* Before the figures, because it is why they stop: an agent that is not
