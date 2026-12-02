@@ -224,6 +224,12 @@ export default function Detail({
         </p>
       )}
 
+      {/* Why the graphs below are empty: the prober refuses this target as
+          configured, and the log is the only other place that says so. */}
+      {target.not_measured && (
+        <p className="hint warn-line">This target is not being measured: {target.not_measured}.</p>
+      )}
+
       {/* Before the figures, because it is why they stop: an agent that is not
           reporting leaves "no data" behind it, which says nothing on its own. */}
       {[...quiet, ...cannot].map((q) => (

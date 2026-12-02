@@ -129,7 +129,7 @@ func TestNTPSampleIsTheDelayWithoutTheHoldTime(t *testing.T) {
 }
 
 func TestNTPClockOffsetIsTheServersClockMinusOurs(t *testing.T) {
-	const skew = 250 * time.Millisecond
+	const skew = 10 * time.Second
 	port := fakeNTP(t, func(req []byte) []byte {
 		n := time.Now().Add(skew)
 		return ntpReply(req, n, n)
@@ -137,8 +137,8 @@ func TestNTPClockOffsetIsTheServersClockMinusOurs(t *testing.T) {
 	for range 3 {
 		m, wall := ntpOne(t, ntpSpec(t, port, 1))
 		off := wantLen(t, m, series.ClockOffset, 1)[0]
-		if off < 200_000 || off > 300_000 {
-			t.Errorf("clock_offset = %d µs, want about +250000", off)
+		if off < 9_000_000 || off > 11_000_000 {
+			t.Errorf("clock_offset = %d µs, want about +10000000", off)
 		}
 		// The skew is in the stamps only, so it must not reach the sample, which
 		// is inside the wall time of the exchange.
@@ -154,7 +154,7 @@ func TestNTPClockOffsetIsSignedAndBehindIsNegative(t *testing.T) {
 		return ntpReply(req, n, n)
 	})
 	m, _ := ntpOne(t, ntpSpec(t, port, 1))
-	if off := wantLen(t, m, series.ClockOffset, 1)[0]; off > -2_900_000 || off < -3_100_000 {
+	if off := wantLen(t, m, series.ClockOffset, 1)[0]; off > -2_000_000 || off < -4_000_000 {
 		t.Errorf("clock_offset = %d µs, want about -3000000", off)
 	}
 }

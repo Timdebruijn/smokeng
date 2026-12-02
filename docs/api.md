@@ -198,6 +198,11 @@ ask for a shorter window, or more columns.
 the ancestor that provides the value, or `"outside"` when that ancestor is above the caller's
 scope. A group has `is_group: true` and a null `host`.
 
+`not_measured` is present on a target with a host when the prober refuses it as configured, and
+holds the reason (the same text the log gives: a `tcp` target with no `probe_port`, an `irtt`
+target with no positive send interval, an `ntp` target whose probes are under 2 s apart). It is
+absent when the target is measured, and never on a group.
+
 `writable` says whether the caller may change that node: true where they hold editor through a
 grant on it or an ancestor, and everywhere for a global admin or without authentication. The `role`
 in `/api/v1/me` is the global one and is `viewer` for an editor of a subtree, so it cannot answer

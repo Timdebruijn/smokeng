@@ -11,7 +11,19 @@
  * so text, line weights and the blur keep their intended size on any display.
  */
 import { fmtUs } from './format'
-import { AXIS_W, AXIS_H, RAIL_H, RAIL_GAP, axisLabel, fmtSigned, inferSpan, lossColour } from './layout'
+import {
+  AXIS_W,
+  AXIS_H,
+  RAIL_H,
+  RAIL_GAP,
+  axisLabel,
+  fmtSigned,
+  fmtSignedStep,
+  inferSpan,
+  lossColour,
+  quantile,
+  signedRange,
+} from './layout'
 
 interface SeriesMsg {
   ts: Float64Array
@@ -44,6 +56,12 @@ interface ViewMsg {
    * scale that started at zero would put them on top of each other.
    */
   signed?: boolean
+  /**
+   * What a signed series' axis is centred on: zero (the default) or the data.
+   * With 'data' zero is not forced into view, and it is a gridline only when
+   * the range happens to put one there.
+   */
+  signedAxis?: 'zero' | 'data'
   /**
    * Draw the loss rail. Off for the extra series, where it would repeat the
    * round trip's loss under a graph that did not measure it.
@@ -90,11 +108,6 @@ function gaussianKernel(sigma: number) {
   return kernelCache
 }
 
-function quantile(sorted: Uint32Array | Int32Array, q: number): number {
-  if (sorted.length === 0) return 0
-  return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]
-}
-
 function render(cv: OffscreenCanvas, d: SeriesMsg, view: ViewMsg) {
   const { cssW, cssH, dpr, t0, t1, dark, log } = view
   const signed = view.signed === true
@@ -121,15 +134,7 @@ function render(cv: OffscreenCanvas, d: SeriesMsg, view: ViewMsg) {
   let ymax: number
   let ymin = 0
   if (signed) {
-    // Symmetric about zero, sized from both tails so the two directions are
-    // drawn to the same scale: a plot whose zero drifted off centre would make
-    // a link that only ever bursts late look the same as one that jitters
-    // evenly.
-    const lo = Math.abs(quantile(allSorted, 0.005))
-    const hi = Math.abs(quantile(allSorted, 0.995))
-    ymax = Math.max(lo, hi) * 1.15
-    if (!(ymax > 0)) ymax = 100 // a perfectly flat window still needs an axis
-    ymin = -ymax
+    ;({ ymin, ymax } = signedRange(allSorted, view.signedAxis ?? 'zero'))
   } else if (log) {
     ymax = Math.max((allSorted[allSorted.length - 1] ?? 0) * 1.2, 1000)
     ymin = Math.max(quantile(allSorted, 0.005) * 0.7, 20)
@@ -271,7 +276,14 @@ function render(cv: OffscreenCanvas, d: SeriesMsg, view: ViewMsg) {
     ctx.lineTo(w, y + 0.5)
     ctx.stroke()
     const v = fracVal(frac)
-    const label = log && !signed && i === 0 ? fmtUs(ymin) : signed ? fmtSigned(v) : fmtUs(v)
+    const label =
+      log && !signed && i === 0
+        ? fmtUs(ymin)
+        : signed
+          ? view.signedAxis === 'data'
+            ? fmtSignedStep(v, (ymax - ymin) / 4)
+            : fmtSigned(v)
+          : fmtUs(v)
     ctx.fillText(label, axisW - 6 * dpr, Math.min(Math.max(y, 7 * dpr), plotH - 7 * dpr))
   }
 

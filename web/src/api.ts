@@ -408,6 +408,13 @@ export interface Target {
   enabled: boolean
   sort_order: number
   is_group: boolean
+  /**
+   * Why the prober refuses this target as configured (a tcp target with no
+   * port, an ntp target whose probes are under 2 s apart), in the words the
+   * log uses and without a full stop. Absent when it is measured, and for a
+   * group. A target in this state has no data, so it is the reason a graph is empty.
+   */
+  not_measured?: string
   /** Whether the caller may change this node: a grant is per subtree. */
   writable: boolean
   settings: TargetSettings

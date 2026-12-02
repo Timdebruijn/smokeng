@@ -305,11 +305,12 @@ function validateSetting(
     return 'a target measured by nobody is not a configuration; disable it instead'
   }
 
-  // A tcp target with no port is refused by the prober, but it is not blocked
-  // here: the port field only appears once the type is tcp, so refusing the
-  // switch would make the combination unreachable rather than invalid. The
-  // banner on the panel names the gap instead, which leaves the target visibly
-  // misconfigured rather than unspellable.
+  // A target the prober refuses (tcp with no port, ntp with probes too close
+  // together) is not blocked here: the port field only appears once the type
+  // is tcp, so refusing the switch would make the combination unreachable
+  // rather than invalid. The banner on the panel gives the server's reason
+  // instead, which leaves the target visibly misconfigured rather than
+  // unspellable.
 
   const eff = (k: SettingKey) => Number(target.settings[k].effective)
   const proposed = (k: SettingKey) => (k === def.key ? Number(next) : eff(k))
@@ -425,15 +426,12 @@ function TargetDetail({ target, agents, busy, isAdmin, onPatch, onDelete, onAddC
       </p>
       {/* The prober skips this target entirely and says so in the log. Saying
           it here too is the difference between a flat graph someone eventually
-          notices and a problem they can see while they are causing it. */}
-      {!target.is_group &&
-        String(target.settings.probe_type.effective) === 'tcp' &&
-        !Number(target.settings.probe_port.effective) && (
-          <p className="field-error">
-            This target is set to <code>tcp</code> with no port, and there is no port to guess — so
-            it is not being measured at all. Set one below.
-          </p>
-        )}
+          notices and a problem they can see while they are causing it. The
+          reason is the server's, so every kind of refusal shows up here
+          without this screen knowing about it. */}
+      {target.not_measured && (
+        <p className="field-error">This target is not being measured: {target.not_measured}.</p>
+      )}
       {/* Not an error, but not something to discover by reading a settings
           table either: these measurements say a service answered, not that it
           was the right service. */}

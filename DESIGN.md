@@ -238,7 +238,8 @@ always means the interval's round trips include the server's hold time. `finaliz
 from a per-ping hold value, which a later probe type with a far-end hold time can reuse. NTP
 servers rate-limit clients (an ntpd with `limited` discards packets under two seconds apart),
 so `validateSpec` refuses an `ntp` target whose probes are less than 2 s apart rather than
-record the limiter's work as loss, and it is shown as not measured. A Kiss-o'-Death (stratum 0,
+record the limiter's work as loss, and it is shown as not measured, on the Targets screen and on
+the target's page (the API's `not_measured`). A Kiss-o'-Death (stratum 0,
 checked before the leap indicator, since a kiss packet also has leap 3) and a server that says
 it has no time (leap 3, or stratum 16 or more) are loss with a probe error, as a DNS answer
 other than NOERROR is; a `RATE` is recorded every time and the probe does not back off. It is

@@ -46,7 +46,7 @@ test('a series names its own empty interval and its own short not-measured text'
   // server_processing is shared by irtt and ntp, so its words are true of both.
   assert.equal(SERIES_TABLE.server_processing.empty, 'no reply to take it from')
   assert.equal(SERIES_TABLE.server_processing.unmeasuredShort, 'not measured')
-  assert.equal(SERIES_TABLE.clock_offset.empty, 'no successful probe')
+  assert.equal(SERIES_TABLE.clock_offset.empty, 'no value')
   assert.equal(SERIES_TABLE.clock_offset.unmeasuredShort, 'not measured')
   for (const n of ['phase_connect', 'phase_tls', 'phase_wait'] as const) {
     assert.equal(SERIES_TABLE[n].empty, 'no successful probe')

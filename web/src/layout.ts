@@ -35,6 +35,55 @@ export function fmtSigned(us: number): string {
   return (us > 0 ? '+' : '\u2212') + fmtUs(a)
 }
 
+/** The q-quantile of an ascending list; 0 for an empty one. */
+export function quantile(sorted: ArrayLike<number>, q: number): number {
+  if (sorted.length === 0) return 0
+  return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]
+}
+
+/**
+ * The y range of a signed series, from its values in ascending order.
+ *
+ * 'zero': symmetric about zero, sized from both tails, so the two directions
+ * of a jitter plot are drawn to the same scale and a plot whose zero drifted
+ * off centre cannot make a link that only ever bursts late look like one that
+ * jitters evenly.
+ *
+ * 'data': from the 0.5% to the 99.5% quantile, padded by 15% of that span at
+ * both ends, with zero not forced into view. For a clock offset the figure is
+ * where the server sits, and a symmetric axis would pin a server steady at
+ * +2 ms to a thin line at the top and hide a drift of 0.1 ms. A flat window
+ * still gets a span of 100 µs, as a flat jitter window does.
+ */
+export function signedRange(sorted: ArrayLike<number>, around: 'zero' | 'data'): { ymin: number; ymax: number } {
+  const lo = quantile(sorted, 0.005)
+  const hi = quantile(sorted, 0.995)
+  if (around === 'zero') {
+    let ymax = Math.max(Math.abs(lo), Math.abs(hi)) * 1.15
+    if (!(ymax > 0)) ymax = 100 // a perfectly flat window still needs an axis
+    return { ymin: -ymax, ymax }
+  }
+  // A flat window is centred on its value, not left at the bottom edge.
+  const span = Math.max(hi - lo, 100)
+  const mid = (lo + hi) / 2
+  return { ymin: mid - span * 0.65, ymax: mid + span * 0.65 }
+}
+
+/**
+ * A y-axis label for a signed series whose gridlines are `step` µs apart.
+ * fmtSigned rounds to a tenth of a millisecond, which on an axis that spans
+ * 100 µs would label five gridlines "+2.0ms"; this keeps as many digits as
+ * the step needs to tell neighbours apart.
+ */
+export function fmtSignedStep(us: number, step: number): string {
+  const a = Math.abs(us)
+  const sign = us < 0 ? '\u2212' : '+'
+  if (a < 1000) return Math.round(a) === 0 ? '0' : `${sign}${Math.round(a)}µs`
+  const [unit, name] = a < 1_000_000 ? [1000, 'ms'] : [1_000_000, 's']
+  const decimals = Math.min(6, Math.max(1, Math.ceil(-Math.log10(step / unit)) + 1))
+  return `${sign}${(a / unit).toFixed(decimals)}${name}`
+}
+
 /**
  * A time-axis label for a window `span` seconds wide: the time of day while the
  * window is a day or less, the date and hour up to four days, and the date

@@ -253,9 +253,19 @@ func specFor(res tree.Resolved) TargetSpec {
 	}
 }
 
+// NotMeasured is why a target with these resolved settings is not probed, or
+// "" when it is: the message validateSpec refuses it with, which both the
+// master and an agent act on and the log names.
+func NotMeasured(res tree.Resolved) string {
+	if err := validateSpec(specFor(res)); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
 // Measurable reports whether a target with these resolved settings is probed
 // at all, on the master or an agent: both skip one that fails validateSpec.
-func Measurable(res tree.Resolved) bool { return validateSpec(specFor(res)) == nil }
+func Measurable(res tree.Resolved) bool { return NotMeasured(res) == "" }
 
 // validateSpec checks the settings a probe type needs but the tree cannot
 // enforce. tree.Validate sees one node's own settings; whether a port is set

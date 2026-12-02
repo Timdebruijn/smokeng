@@ -495,10 +495,8 @@ func (c *collector) finalize(spec TargetSpec, bucket int64, cond conditions) sto
 			h := heldProbe{at: len(m.Samples), rtt: rtt, hold: p.hold}
 			// ((T2 - T1) + (T3 - T4)) / 2, in µs; one that does not fit an
 			// int32 is left out, not clamped, for the reason irttMicros gives.
-			if !p.srvRecv.IsZero() {
-				if o := (p.srvRecv.Sub(tx) + p.srvXmit.Sub(p.rx)).Microseconds() / 2; o >= math.MinInt32 && o <= math.MaxInt32 {
-					h.offset, h.offsetOK = int32(o), true
-				}
+			if o := (p.srvRecv.Sub(tx) + p.srvXmit.Sub(p.rx)).Microseconds() / 2; o >= math.MinInt32 && o <= math.MaxInt32 {
+				h.offset, h.offsetOK = int32(o), true
 			}
 			held = append(held, h)
 		} else if spec.ProbeType == "ntp" {
@@ -583,6 +581,11 @@ func (c *collector) finalize(spec TargetSpec, bucket int64, cond conditions) sto
 			if h.offsetOK {
 				offset = append(offset, h.offset)
 			}
+		}
+		if left := len(held) - len(offset); left > 0 {
+			log.Printf("probe: %s (%s): left out the clock offset of %d probe(s): the server's clock is "+
+				"more than 35 minutes from this prober's, which does not fit the stored value",
+				spec.label(), spec.Host, left)
 		}
 		slices.Sort(hold)
 		slices.Sort(offset)

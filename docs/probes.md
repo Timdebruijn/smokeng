@@ -240,9 +240,11 @@ bytes), anything else is used as is. An empty key, or bad hex after `0x`, is ref
 you operate.** An ntpd with `restrict ... limited` discards a packet that comes within two
 seconds of the previous one from the same address, so smokeng's defaults (20 probes 10 ms apart)
 would read as loss the limiter made. A target with `probe_type = "ntp"` is therefore refused,
-and shown as not measured, unless its probes are at least 2 seconds apart: in `spread` mode
+and shown as not measured (on the Targets screen and on the target's page, with the reason),
+unless its probes are at least 2 seconds apart: in `spread` mode
 `interval_s / pings_per_interval` must be 2 or more, in `burst` mode `burst_gap_ms` must be 2000
-or more. A server with `limited` also enforces an average of one packet per 8 seconds, so
+or more. The rule is per target: two targets that point at the same server from the same prober,
+or two agents on one host, each keep to it and can still trip the server's limiter together. A server with `limited` also enforces an average of one packet per 8 seconds, so
 unless the prober is exempted (an ntpd `restrict` line for its address without `limited`), at most `interval_s / 8` probes of an interval get through
 and the rest are lost. Do not point it at servers you do not operate: the public pool is not a
 measurement target, and an unwelcome client is what a `RATE` or `DENY` is for.
@@ -262,7 +264,7 @@ on the socket is ignored and the probe goes on waiting until its timeout.
   negative and not longer than its round trip. If it is plausible for every probe of an interval
   that gave a sample, every sample is corrected and the two series below are recorded. If it is
   not for even one, no sample of that interval is corrected, both series are absent, and the log
-  says so once. An absent series therefore always means that interval's round trips include
+  says so once per interval. An absent series therefore always means that interval's round trips include
   the server's hold time. A round trip longer than `timeout_ms` is lost, measured before the
   correction.
 - **Loss** is no accepted reply within `timeout_ms` (a refusal, when an ICMP port unreachable
@@ -275,7 +277,8 @@ on the socket is ignored and the probe goes on waiting until its timeout.
 - Besides the sample, each probe that gave one records two series, in microseconds:
   `server_processing`, the hold time `T3 - T2`, and `clock_offset`, the server's clock minus the
   prober's, `((T2 - T1) + (T3 - T4)) / 2`. It is signed: positive means the server is ahead. A
-  value that does not fit 32 bits (about 35 minutes) is left out for that probe, not clamped.
+  value that does not fit 32 bits (about 35 minutes) is left out for that probe, not clamped, and the
+  log says how many of an interval's probes were left out.
   An interval whose probes were all lost has both series present and empty.
 - **The offset is relative to the prober's own clock and good to within half the round trip.**
   It assumes both directions take equally long, so a path that is slower one way shifts it by

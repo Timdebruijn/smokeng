@@ -162,6 +162,7 @@ export default function SeriesPlot({
               dark,
               log: false,
               signed: SERIES_TABLE[name].signed,
+              signedAxis: SERIES_TABLE[name].axis,
               rail: false,
             },
           },
