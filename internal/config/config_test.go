@@ -417,6 +417,65 @@ address_family = "v4"
 	}
 }
 
+// Protects what a rule accumulated from being read under another rule's terms.
+// A file that gives an existing rule another metric keeps its name, and the
+// import matched on the name and kept the id: the firing state of the p95 rule
+// went on as the state of a median rule. Such a rule is replaced, so what it
+// had is gone with it; an edit of anything else keeps the id and the state.
+func TestImportingAnotherMetricUnderTheSameNameReplacesTheRule(t *testing.T) {
+	ctx := context.Background()
+	s := open(t)
+	if _, err := Import(ctx, s, []byte(withAlerts), false, false); err != nil {
+		t.Fatal(err)
+	}
+	ids := func() map[string]alert.Rule {
+		t.Helper()
+		rules, err := s.ListAlertRules(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]alert.Rule{}
+		for _, r := range rules {
+			out[r.Name] = r
+		}
+		return out
+	}
+	before := ids()
+	for _, r := range before {
+		st := alert.State{RuleID: r.ID, TargetID: before["slow"].TargetID, Firing: true, Since: 1_756_400_000, LastTS: 1_756_400_000, Value: 120}
+		if err := s.SaveAlertStates(ctx, []alert.State{st}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	edited := strings.Replace(withAlerts, `metric = "p95"`, `metric = "median"`, 1)
+	edited = strings.Replace(edited, "threshold = 5", "threshold = 7", 1)
+	sum, err := Import(ctx, s, []byte(edited), false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum.RulesUpdated != 2 || sum.RulesCreated != 0 || sum.RulesDeleted != 0 {
+		t.Errorf("summary %+v, want two rules updated and nothing else", sum)
+	}
+	after := ids()
+	if len(after) != 2 || after["slow"].Metric != alert.MetricMedian {
+		t.Fatalf("rules after the import: %+v", after)
+	}
+	if after["slow"].ID == before["slow"].ID {
+		t.Errorf("the rule with another metric kept its id %d", after["slow"].ID)
+	}
+	if after["any loss"].ID != before["any loss"].ID || after["any loss"].Threshold != 7 {
+		t.Errorf("the rule with another threshold: %+v, want the same id %d and threshold 7", after["any loss"], before["any loss"].ID)
+	}
+	states, err := s.ListAlertStates(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(states) != 1 || states[0].RuleID != before["any loss"].ID || !states[0].Firing {
+		t.Errorf("states after the import: %+v, want only the firing one of the rule that kept its metric", states)
+	}
+}
+
 func TestAlertRuleValidationRejects(t *testing.T) {
 	ctx := context.Background()
 	for name, body := range map[string]string{

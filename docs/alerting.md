@@ -37,7 +37,10 @@ disabled and deleted: Edit opens the form with the rule's values. The node, the 
 a shape rule, what it is compared against are fixed in the form, because a captured golden
 reference and a firing alert belong to them; to change one of those, delete the rule and add a
 new one. The API holds to the same: a `PATCH` that changes `target_id`, `metric` or `baseline` is
-refused. Everything else (name, comparison, threshold, mode, the two interval counts, severity)
+refused. An import does it for you: a rule in the file with the name of a stored rule on the same
+node but another metric or baseline replaces that rule, which then has a new id and starts
+without the old one's alert state and golden reference (a silence scoped to the old rule no
+longer applies). Everything else (name, comparison, threshold, mode, the two interval counts, severity)
 can be changed, and the rule keeps its id, so silences scoped to it keep working.
 
 What an edit does is applied at the next rule reload, within 30 seconds. A firing alert keeps
