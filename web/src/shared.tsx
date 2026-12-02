@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExtern
 import { csvCell, isPlainClick, rangeWords, refreshMs, routeSearch, zoomOut, type Route, parseWindow, windowSearch, type Zoom, openTargetName, guideURL, fromLocalInput, toLocalInput } from './util'
 import { fmtWhen } from './layout'
 import { errorField, formMessage, type ErrorForm, fmtDateTime, fmtTime } from './format'
+import { serverAway } from './api'
 
 /**
  * The reload / run-a-mutation / busy / error shape the admin screens share.
@@ -561,7 +562,7 @@ export function useTimeWindow() {
 
   useEffect(() => {
     if (!live || zoom) return
-    const id = setInterval(() => setRefreshKey((k) => k + 1), refreshMs(rangeS))
+    const id = setInterval(() => !serverAway() && setRefreshKey((k) => k + 1), refreshMs(rangeS))
     return () => clearInterval(id)
   }, [live, zoom, rangeS])
 
@@ -700,7 +701,7 @@ export function useLiveRefresh(fn: () => void, ms: number) {
   const [live, setLive] = useState(true)
   useEffect(() => {
     if (!live) return
-    const id = setInterval(fn, ms)
+    const id = setInterval(() => !serverAway() && fn(), ms)
     return () => clearInterval(id)
   }, [live, fn, ms])
   const toggleLive = () => {

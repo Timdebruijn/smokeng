@@ -177,6 +177,7 @@ export default function Overview({
         if (!cancelled) {
           setAll(built)
           setTargetCount(leaves.length)
+          setError(null)
         }
       } catch (e) {
         if (!cancelled) setError((e as Error).message)

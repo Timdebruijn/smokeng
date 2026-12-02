@@ -12,7 +12,7 @@ import Compare, { type CompareSeries } from './Compare'
 import FamilyFilter, { useFamilyChoice } from './Family'
 import Grants from './Grants'
 import Plot from './Plot'
-import { fetchAgents, fetchMe, fetchTargets, logout, type AgentInfo, type Me, type Target } from './api'
+import { fetchAgents, fetchMe, fetchTargets, logout, onServerAway, type AgentInfo, type Me, type Target } from './api'
 import {
   RANGES,
   TABS,
@@ -33,7 +33,7 @@ import {
   type PlotSeries,
   type Route,
 } from './util'
-import { Announcer, ErrorText, keepInView, LivePill, NavLink, ResetZoom, useTimeWindow, PlotHelp, LogPill, SpanLabel, useCustomRange, StatusDot } from './shared'
+import { announce, Announcer, ErrorText, keepInView, LivePill, NavLink, ResetZoom, useTimeWindow, PlotHelp, LogPill, SpanLabel, useCustomRange, StatusDot } from './shared'
 
 type View = Route['view']
 
@@ -93,6 +93,19 @@ export default function App() {
       .then(setMe)
       .catch(() => setMe(null))
   }, [])
+
+  // While smokeng restarts, reads wait for it and screens keep their figures;
+  // this one line says why nothing moves.
+  const [serverAway, setServerAway] = useState(false)
+  useEffect(
+    () =>
+      onServerAway((away, back) => {
+        setServerAway(away)
+        // The line going away says nothing to a screen reader.
+        if (back) announce('smokeng is answering again')
+      }),
+    [],
+  )
 
   // Until we know otherwise, assume the least: showing controls that turn out
   // to be refused is worse than showing them a moment late.
@@ -184,6 +197,9 @@ export default function App() {
         />
       )}
       <main id="main" tabIndex={-1}>
+      <p role="status" className={serverAway ? 'warn-line away-line' : 'visually-hidden'}>
+        {serverAway ? 'smokeng is not answering, probably restarting. The figures shown are the last ones; they update when it is back.' : ''}
+      </p>
       {/* Keyed by what is shown, so after a failure the next screen starts clean. */}
       <ErrorBoundary key={view === 'detail' ? `detail-${detailId}` : view} what={view === 'detail' ? 'this target' : `the ${view} screen`}>
       {view === 'overview' ? (
