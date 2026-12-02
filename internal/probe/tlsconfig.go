@@ -15,10 +15,10 @@ import (
 	"sync/atomic"
 )
 
-// trustedCAs is the certificate pool https probes verify against, or nil to
+// trustedCAs is the certificate pool the probes that speak TLS (https, doh) verify against, or nil to
 // use the platform's own.
 //
-// It is read in exactly one place — tlsConfigFor, for an https probe — and
+// It is read in exactly one place — tlsConfigFor, for a probe that speaks TLS — and
 // deliberately nowhere else. In particular an agent's connection to its master
 // does not use it: that client verifies against the host's own trust store,
 // which is what keeps "who this instance measures" separate from "who this
@@ -34,7 +34,7 @@ var (
 )
 
 // TrustCAFiles adds the PEM certificates in each path to the pool used for
-// https probes, on top of the system roots rather than instead of them — a
+// the probes that speak TLS, on top of the system roots rather than instead of them — a
 // smokeng instance usually measures both internal and public endpoints, and
 // replacing the pool would break the public ones the moment you added a
 // private root.

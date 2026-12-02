@@ -21,7 +21,7 @@ func probeTypeTarget(pt string) *Target {
 // then the later ones, joined with "or".
 func TestUnknownProbeTypeErrorListsEveryType(t *testing.T) {
 	err := probeTypeTarget("stamp").Validate()
-	want := `tree: probe_type must be icmp, dns, tcp, http, https, irtt or ntp, got "stamp"`
+	want := `tree: probe_type must be icmp, dns, tcp, http, https, irtt, ntp or doh, got "stamp"`
 	if err == nil || err.Error() != want {
 		t.Errorf("error = %v, want %q", err, want)
 	}
@@ -38,10 +38,10 @@ func TestALaterProbeTypeValidatesAndHasAFeatureWord(t *testing.T) {
 		t.Errorf("a later type does not validate: %v", err)
 	}
 	err := probeTypeTarget("other").Validate()
-	if err == nil || !strings.Contains(err.Error(), "ntp or stamp, got") {
+	if err == nil || !strings.Contains(err.Error(), "doh or stamp, got") {
 		t.Errorf("error = %v, want the later type listed", err)
 	}
-	for pt, want := range map[string]string{"stamp": "probe-stamp", "ntp": "probe-ntp", "icmp": "", "irtt": "", "nonsense": ""} {
+	for pt, want := range map[string]string{"stamp": "probe-stamp", "ntp": "probe-ntp", "doh": "probe-doh", "icmp": "", "irtt": "", "nonsense": ""} {
 		if got := ProbeFeature(pt); got != want {
 			t.Errorf("ProbeFeature(%q) = %q, want %q", pt, got, want)
 		}

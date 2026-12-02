@@ -204,8 +204,8 @@ func TestANewAgentUnderAnOlderMasterMeasuresOneSeries(t *testing.T) {
 	if err := a.pull(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if sawHeader != "both,probe-ntp" {
-		t.Errorf("X-Agent-Features = %q, want both,probe-ntp", sawHeader)
+	if sawHeader != "both,probe-ntp,probe-doh" {
+		t.Errorf("X-Agent-Features = %q, want both,probe-ntp,probe-doh", sawHeader)
 	}
 	specs, err := probe.Specs(t.Context(), st)
 	if err != nil {

@@ -80,11 +80,11 @@ const SETTING_LABELS: {
   { key: 'burst_gap_ms', label: 'Burst gap', unit: 'ms' },
   { key: 'timeout_ms', label: 'Timeout', unit: 'ms' },
   { key: 'packet_size', label: 'Packet size', unit: 'bytes', types: ['icmp', 'irtt'] },
-  { key: 'probe_port', label: 'Port', types: ['dns', 'tcp', 'http', 'https', 'irtt', 'ntp'] },
-  { key: 'dns_query', label: 'DNS query', types: ['dns'] },
-  { key: 'dns_rr_type', label: 'DNS record type', types: ['dns'] },
-  { key: 'http_path', label: 'HTTP path', types: ['http', 'https'] },
-  { key: 'tls_skip_verify', label: 'Skip TLS verification', types: ['https'] },
+  { key: 'probe_port', label: 'Port', types: ['dns', 'tcp', 'http', 'https', 'irtt', 'ntp', 'doh'] },
+  { key: 'dns_query', label: 'DNS query', types: ['dns', 'doh'] },
+  { key: 'dns_rr_type', label: 'DNS record type', types: ['dns', 'doh'] },
+  { key: 'http_path', label: 'HTTP path', types: ['http', 'https', 'doh'] },
+  { key: 'tls_skip_verify', label: 'Skip TLS verification', types: ['https', 'doh'] },
   { key: 'dscp', label: 'DSCP' },
   { key: 'agents', label: 'Agents' },
   { key: 'trace_interval_s', label: 'Path discovery', render: (v) => (v === 0 ? 'off' : fmtDuration(Number(v))) },
@@ -215,7 +215,7 @@ export default function Detail({
       {/* On the page where the graph is actually read, because the number
           beside it means less than it looks: something answered, not
           necessarily the service this target names. */}
-      {probeType === 'https' && target.settings.tls_skip_verify.effective === true && (
+      {(probeType === 'https' || probeType === 'doh') && target.settings.tls_skip_verify.effective === true && (
         <p className="hint warn-line">
           Certificates are not verified for this target.
         </p>

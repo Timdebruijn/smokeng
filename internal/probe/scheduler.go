@@ -605,7 +605,7 @@ func (c *collector) finalize(spec TargetSpec, bucket int64, cond conditions) sto
 // which flags and which counts rule a mask out, is store.LossMaskRecordable.
 func lossMask(spec TargetSpec, m store.Measurement, lost []bool) []byte {
 	switch spec.ProbeType {
-	case "", "icmp", "dns", "tcp", "http", "https", "ntp":
+	case "", "icmp", "dns", "tcp", "http", "https", "ntp", "doh":
 	default:
 		return nil
 	}

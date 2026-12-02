@@ -99,7 +99,7 @@ Three directives that look free are not in it, on purpose:
   unavailable` and can no longer tell a reply it failed to read from one the network lost, so
   its loss figures claim more than they know. This one was tried.
 - **`SystemCallFilter=`** worked for `icmp`, `tcp`, `http`, `dns` and path discovery, but `irtt`,
-  `https` and the alert webhook were not tried under it, and a refused syscall fails one probe
+  `https`, `doh` and the alert webhook were not tried under it, and a refused syscall fails one probe
   type quietly. If you add it, start with `SystemCallErrorNumber=EPERM` and read the log.
 - **`PrivateUsers=`** worked on that kernel; how ICMP socket permission (checked against group
   ids) behaves in a user namespace has changed between kernels.
@@ -438,9 +438,9 @@ prober measures both families in every case.
 **A target of a later probe type needs both sides to be new.** A probe type added after `icmp`,
 `dns`, `tcp`, `http`, `https` and `irtt` has a feature word, `probe-` followed by the type. An
 agent lists the words it knows in `X-Agent-Features` when it asks for its targets, and the master
-sends a target of such a type only to an agent that listed its word. `ntp` is the first such type
-(`probe-ntp`); an agent older than the release that added it is not sent `ntp` targets and is
-shown as unable to measure them:
+sends a target of such a type only to an agent that listed its word. `ntp` and `doh` are such
+types (`probe-ntp`, `probe-doh`); an agent older than the release that added one is not sent
+targets of that type and is shown as unable to measure them:
 
 | Master | Agent | A target of a later probe type is |
 |---|---|---|
@@ -508,7 +508,7 @@ The decision rule:
 
 - **Only `icmp` or `dns` targets?** Change nothing. Their timestamps are taken in the
   kernel as the packet crosses the wire, so load in the process cannot move them.
-- **`tcp`, `http`, `https` or `irtt` targets, on an instance whose UI gets real traffic?**
+- **`tcp`, `http`, `https`, `doh` or `irtt` targets, on an instance whose UI gets real traffic?**
   Run the prober as its own process. A TCP or TLS handshake completes inside the kernel and
   userspace only observes the call returning, so these types cannot be stamped at the source,
   and CPU contention in the same process shows up in the graph as smoke.

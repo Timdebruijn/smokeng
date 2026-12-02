@@ -272,7 +272,7 @@ func Measurable(res tree.Resolved) bool { return NotMeasured(res) == "" }
 // is only answerable once inheritance has been resolved, which is here.
 func validateSpec(spec TargetSpec) error {
 	switch spec.ProbeType {
-	case "", "icmp", "dns", "http", "https":
+	case "", "icmp", "dns", "http", "https", "doh":
 		return nil
 	case "tcp":
 		if spec.ProbePort == 0 {
@@ -757,6 +757,8 @@ func runUserspaceProbe(ctx context.Context, col *collector, idx int, addr netip.
 		probeNTP(ctx, col, idx, addr, spec)
 	case "tcp":
 		probeTCP(ctx, col, idx, addr, spec)
+	case "doh":
+		probeDoH(ctx, col, idx, addr, spec)
 	case "http", "https":
 		probeHTTP(ctx, col, idx, addr, spec)
 	default:

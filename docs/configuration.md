@@ -177,19 +177,19 @@ seconds, so the limits above apply to the value in seconds.
 
 | Key | Types | Type | Root default | Constraint | Meaning |
 | --- | --- | --- | --- | --- | --- |
-| `probe_type` | all | string | `"icmp"` | `icmp`, `dns`, `tcp`, `http`, `https`, `irtt`, `ntp` | What the probes of an interval are |
+| `probe_type` | all | string | `"icmp"` | `icmp`, `dns`, `tcp`, `http`, `https`, `irtt`, `ntp`, `doh` | What the probes of an interval are |
 | `interval_s` | all | int | `60` | 1 – 86 400 | Seconds between measurement intervals |
 | `pings_per_interval` | all | int | `20` | 1 – 1000 | Probes per interval: the width of your distribution |
 | `probe_mode` | all | string | `"burst"` | `burst` or `spread` | `burst` sends the probes back to back; `spread` distributes them across the interval. See [Probes](probes.md#politeness-how-much-load-a-target-gets) |
 | `burst_gap_ms` | all | int | `10` | 0 – 600 000 | Milliseconds between probes in burst mode. `irtt` needs more than 0, `ntp` at least 2000. `pings_per_interval × burst_gap_ms` must be less than `interval_s × 1000` |
 | `timeout_ms` | all | int | `1000` | 1 – 600 000, and no longer than the interval | How long a reply may take before it counts as lost |
 | `packet_size` | `icmp`, `irtt` | int | `56` | 12 – 9000 | Payload bytes (`icmp`) or packet length (`irtt`) |
-| `dscp` | `icmp`, `dns`, `tcp`, `http`, `https`, `irtt`, `ntp` | int | `0` | 0 – 63 | DSCP marking. Admin-only to set; see [Probes](probes.md#which-settings-apply) |
-| `probe_port` | `dns`, `tcp`, `http`, `https`, `irtt`, `ntp` | int | unset | 1 – 65535 | Port; unset means the type's default (`tcp` has none and needs it) |
-| `dns_query` | `dns` | string | unset | a domain name | What to ask. Unset asks `.` NS |
-| `dns_rr_type` | `dns` | string | unset | `A`, `AAAA`, `CNAME`, `MX`, `NS`, `PTR`, `SOA`, `SRV`, `TXT` | Which record to ask for |
-| `http_path` | `http`, `https` | string | unset | a path | What to request; unset means `/` |
-| `tls_skip_verify` | `https` | bool | `false` | | Turn off certificate verification for this target. See [Probes](probes.md#internal-certificates) |
+| `dscp` | `icmp`, `dns`, `tcp`, `http`, `https`, `irtt`, `ntp`, `doh` | int | `0` | 0 – 63 | DSCP marking. Admin-only to set; see [Probes](probes.md#which-settings-apply) |
+| `probe_port` | `dns`, `tcp`, `http`, `https`, `irtt`, `ntp`, `doh` | int | unset | 1 – 65535 | Port; unset means the type's default (`tcp` has none and needs it) |
+| `dns_query` | `dns`, `doh` | string | unset | a domain name | What to ask. Unset asks `.` NS |
+| `dns_rr_type` | `dns`, `doh` | string | unset | `A`, `AAAA`, `CNAME`, `MX`, `NS`, `PTR`, `SOA`, `SRV`, `TXT` | Which record to ask for |
+| `http_path` | `http`, `https`, `doh` | string | unset | a path | What to request; unset means `/`, and `/dns-query` for `doh` |
+| `tls_skip_verify` | `https`, `doh` | bool | `false` | | Turn off certificate verification for this target. See [Probes](probes.md#internal-certificates) |
 | `agents` | all | array | `["local"]` | every name must be enrolled | Which vantage points measure this target |
 | `trace_interval_s` | path discovery | int | `300` | 0, or 30 – 604 800 | Seconds between traceroutes; `0` disables path discovery |
 | `retention_s` | all | int | `0` | 0, or 3600 – 315 360 000 | Seconds to keep raw measurements; `0` keeps them forever. Older intervals are deleted whole, never downsampled; see [Operations](operations.md). Admin-only to set |
@@ -245,6 +245,8 @@ setting it once on the group.
 | `http` | Request to response headers | 80 | `http_path`, `probe_port` |
 | `https` | As `http`, including the TLS handshake | 443 | `http_path`, `probe_port`, `tls_skip_verify` |
 | `irtt` | A UDP session against `irtt server` | 2112 | `packet_size`, `probe_port` |
+| `ntp` | An NTP request to a time server | 123 | `probe_port` |
+| `doh` | A DNS query over HTTPS (RFC 8484) | 443 | `dns_query`, `dns_rr_type`, `http_path`, `probe_port`, `tls_skip_verify` |
 
 ```toml
 [targets."Klanten/GemeenteX/portaal"]

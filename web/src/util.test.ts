@@ -327,8 +327,8 @@ test('the two families of one window are two in-flight requests', async () => {
 })
 
 test('countedFlags leaves out the userspace pair only where the probe type always carries it', () => {
-  // irtt, tcp and http(s) are timed in userspace on every interval.
-  for (const type of ['irtt', 'tcp', 'http', 'https']) {
+  // irtt, tcp, http(s) and doh are timed in userspace on every interval.
+  for (const type of ['irtt', 'tcp', 'http', 'https', 'doh']) {
     assert.equal(countedFlags(0b11, type), 0, type)
     assert.equal(countedFlags(0b01, type), 0, type)
     // Anything else on the same interval still counts: dropped replies, a clock step.
@@ -653,6 +653,8 @@ test('agentCannotMeasureNote names the agent, its version when known, and the ty
 test('probeErrorName reads every kind, and an unknown code as its parts', () => {
   assert.equal(probeErrorName(0x1001), 'connection refused')
   assert.equal(probeErrorName(0x1004), 'TLS or certificate rejected')
+  // An answer that is not what was asked is not a connection that failed.
+  assert.equal(probeErrorName(0x1008), 'answered, but not what was asked')
   assert.equal(probeErrorName(0x2000 | 503), 'HTTP 503')
   assert.equal(probeErrorName(0x3002), 'DNS SERVFAIL')
   assert.equal(probeErrorName(0x3003), 'DNS NXDOMAIN')

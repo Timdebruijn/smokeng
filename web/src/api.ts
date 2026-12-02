@@ -372,7 +372,7 @@ export interface TargetSettings {
   packet_size: SettingValue<number>
   dscp: SettingValue<number>
   agents: SettingValue<string>
-  /** What the N probes of an interval are: icmp, dns, tcp, http, https, irtt, ntp. */
+  /** What the N probes of an interval are: icmp, dns, tcp, http, https, irtt, ntp, doh. */
   probe_type: SettingValue<string>
   /** 0 means "the default for this probe type"; tcp has none and requires one. */
   probe_port: SettingValue<number>
@@ -690,6 +690,7 @@ const PROBE_CONN: Record<number, string> = {
   5: 'connection failed',
   6: 'closed without a response',
   7: 'no route to host',
+  8: 'answered, but not what was asked',
 }
 
 /** store.ProbeNTP*: why an NTP server's reply is not a time. */

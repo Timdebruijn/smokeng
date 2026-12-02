@@ -7,7 +7,7 @@ import (
 )
 
 // Helpers shared by the probe types that do not use the shared icmp socket:
-// dns, tcp, http, https and irtt.
+// dns, tcp, http, https, doh and irtt.
 //
 // Of these only dns is kernel-timestamped, on a socket of its own (see
 // dnssocket.go). The others are timed around a userspace call and cannot be

@@ -271,8 +271,9 @@ as neither loss nor a clean interval ([Probes](probes.md#what-loss-means)).
 
 A probe type added after `icmp`, `dns`, `tcp`, `http`, `https` and `irtt` has a feature word of
 its own, `probe-` followed by the type, and an agent that can measure it lists that word in the
-same header. `ntp` is the first such type, with the word `probe-ntp`: an agent older than the
-release that added it is not sent `ntp` targets and is shown as unable to measure them. The
+same header. `ntp` and `doh` are such types, with the words `probe-ntp` and `probe-doh`: an agent
+older than the release that added one is not sent targets of that type and is shown as unable to
+measure them. The
 master sends a target of such a type only to an agent that said so: an agent
 without the word is sent its other targets and not that one, and never refuses anything. The
 master records the words at each pull, and the Agents page and the target's page then say that
@@ -379,7 +380,7 @@ The agent verifies the **master's** certificate the way any HTTP client does, so
 behind an internally-issued certificate needs that CA in the agent host's system trust
 store.
 
-Separately, an agent measuring an `https` **target** verifies that target's certificate.
+Separately, an agent measuring an `https` or `doh` **target** verifies that target's certificate.
 Those CAs **come down with the assignments**, so `--tls-ca-file` on the master is the only
 place a private root has to be placed, and rotating it reaches every agent within a poll.
 
@@ -401,7 +402,7 @@ decision on the agent host itself.
 
 ### Why this is narrower than it sounds
 
-These CAs reach https **probes** and nothing else. They are never used for the agent's own
+These CAs reach `https` and `doh` **probes** and nothing else. They are never used for the agent's own
 connection to the master — that verifies against the host's trust store — so a master
 cannot use this to vouch for itself. There is a test that pins the separation.
 
