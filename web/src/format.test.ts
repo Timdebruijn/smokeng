@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { chartFigures, chartSummary, compareSummary, errorField, fmtDuration, formMessage, fmtPositions, parseDuration, readDuration, positionalTitle, replyLines } from './format.ts'
+import { chartFigures, chartSummary, compareSummary, errorField, fmtDuration, formMessage, fmtPositions, parseDuration, readDuration, positionalTitle, replyLines, fmtDateTime, fmtTime } from './format.ts'
 
 test('a duration takes a whole number and an optional unit, and a bare number is seconds', () => {
   assert.equal(parseDuration('90'), 90)
@@ -237,4 +237,27 @@ test('a typed duration is a value to save, no change, or an error naming the acc
   assert.equal(readDuration('0', 0), 'unchanged')
   const bad = readDuration('abc', 300)
   assert.ok(typeof bad === 'object' && /5m/.test(bad.error))
+})
+
+// 2026-12-02 15:08:54 UTC, and five past midnight
+const AFTERNOON = Date.UTC(2026, 11, 2, 15, 8, 54) / 1000
+const MIDNIGHT = Date.UTC(2026, 11, 2, 0, 5, 7) / 1000
+
+test('a time is 24-hour whatever the language, and midnight is 00, not 24', () => {
+  assert.equal(fmtTime(AFTERNOON, true, 'en-US', 'UTC'), '15:08:54')
+  assert.equal(fmtTime(AFTERNOON, true, 'en-US', 'Europe/Amsterdam'), '16:08:54')
+  assert.equal(fmtTime(AFTERNOON, false, 'en-US', 'UTC'), '15:08')
+  assert.equal(fmtTime(MIDNIGHT, true, 'en-US', 'UTC'), '00:05:07')
+  assert.equal(fmtTime(MIDNIGHT, true, 'nl-NL', 'UTC'), '00:05:07')
+  assert.equal(fmtTime(AFTERNOON, true, 'nl-NL', 'UTC'), '15:08:54')
+})
+
+test('a date with a time keeps the locale order and loses only the AM/PM', () => {
+  const us = fmtDateTime(AFTERNOON, { locale: 'en-US', timeZone: 'UTC' })
+  assert.equal(us, '12/2/2026, 15:08:54')
+  assert.doesNotMatch(us, /AM|PM/)
+  assert.equal(fmtDateTime(AFTERNOON, { locale: 'nl-NL', timeZone: 'UTC' }), '2-12-2026, 15:08:54')
+  assert.equal(fmtDateTime(MIDNIGHT, { locale: 'en-US', timeZone: 'UTC' }), '12/2/2026, 00:05:07')
+  assert.equal(fmtDateTime(AFTERNOON, { seconds: false, locale: 'en-US', timeZone: 'UTC' }), '12/2/2026, 15:08')
+  assert.equal(fmtDateTime(AFTERNOON, { short: true, seconds: false, locale: 'en-US', timeZone: 'UTC' }), '12/2/26, 15:08')
 })

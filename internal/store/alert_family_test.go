@@ -6,6 +6,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/timdebruijn/smokeng/internal/alert"
@@ -369,5 +370,86 @@ func TestListAlertEventsForLimitsAfterFiltering(t *testing.T) {
 	}
 	if got := names(0, 10); !slices.Equal(got, []string{"b2", "b1", "a2", "a1"}) {
 		t.Errorf("all targets = %v", got)
+	}
+}
+
+// Reading one target's history must search by alert_events_target and come out
+// in the order the query asks for without sorting: in the plan, "SEARCH ... USING
+// INDEX" is a seek into an index, "SCAN" is a walk of the table, and "USE TEMP
+// B-TREE FOR ORDER BY" is a sort of everything the filter let through.
+func TestAlertEventsOfTargetUsesItsIndex(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "plan.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	rows, err := s.db.QueryContext(t.Context(), `EXPLAIN QUERY PLAN `+alertEventsOfTarget, 7, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plan []string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		plan = append(plan, detail)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	all := strings.Join(plan, "\n")
+	if !strings.Contains(all, "USING INDEX alert_events_target (target_id=?)") || strings.Contains(all, "TEMP B-TREE") {
+		t.Errorf("plan for one target's events:\n%s", all)
+	}
+}
+
+// An installation at v33 gets the index on upgrade and keeps its events.
+func TestV34IndexesAlertEventsByTargetAndKeepsTheRows(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "v33.db")
+	db, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for i := range 33 {
+		if _, err := db.Exec(migrations[i]); err != nil {
+			t.Fatalf("v%d: %v", i+1, err)
+		}
+	}
+	for _, e := range []struct {
+		ts, target int
+		name       string
+	}{{10, 7, "a"}, {20, 8, "b"}, {30, 7, "c"}} {
+		if _, err := db.Exec(`INSERT INTO alert_events (ts, rule_id, target_id, agent_id, family, firing, rule_name, describes, value)
+			VALUES (?, 1, ?, 0, 4, 1, ?, 'd', 1)`, e.ts, e.target, e.name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(`PRAGMA user_version = 33`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+
+	s, err := Open(path)
+	if err != nil {
+		t.Fatalf("opening a v33 database: %v", err)
+	}
+	defer s.Close()
+	var version, indexes int
+	if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != len(migrations) {
+		t.Errorf("user_version = %d (%v), want %d", version, err, len(migrations))
+	}
+	if err := s.db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = 'alert_events_target'`).Scan(&indexes); err != nil || indexes != 1 {
+		t.Errorf("alert_events_target: %d (%v), want 1", indexes, err)
+	}
+	evs, err := s.ListAlertEventsFor(t.Context(), 7, 10)
+	if err != nil || len(evs) != 2 || evs[0].RuleName != "c" || evs[1].RuleName != "a" {
+		t.Errorf("target 7 after upgrade: %+v, %v", evs, err)
+	}
+	if evs, err := s.ListAlertEvents(t.Context(), 10); err != nil || len(evs) != 3 {
+		t.Errorf("all after upgrade: %d events, %v", len(evs), err)
 	}
 }

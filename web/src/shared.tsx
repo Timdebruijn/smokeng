@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type AnchorHTMLAttributes, type ReactNode, type RefObject } from 'react'
 import { csvCell, isPlainClick, rangeWords, refreshMs, routeSearch, zoomOut, type Route, parseWindow, windowSearch, type Zoom, openTargetName, guideURL, fromLocalInput, toLocalInput } from './util'
 import { fmtWhen } from './layout'
-import { errorField, formMessage, type ErrorForm } from './format'
+import { errorField, formMessage, type ErrorForm, fmtDateTime, fmtTime } from './format'
 
 /**
  * The reload / run-a-mutation / busy / error shape the admin screens share.
@@ -677,7 +677,7 @@ function fmtSpan(seconds: number): string {
 export function SpanLabel({ from, to }: { from: number; to: number }) {
   // The date belongs in the label once the window is not all of today.
   const when = (t: number) =>
-    to - from > 43200 ? new Date(t * 1000).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : new Date(t * 1000).toLocaleTimeString()
+    to - from > 43200 ? fmtDateTime(t, { short: true, seconds: false }) : fmtTime(t)
   return <span className="span-label">{`${fmtSpan(to - from)} · ${when(from)} → ${when(to)}`}</span>
 }
 

@@ -24,7 +24,7 @@ import {
   type SettingValue,
   type Target,
 } from './api'
-import { fmtLoss, fmtUs, fmtDuration } from './format'
+import { fmtDateTime, fmtLoss, fmtUs, fmtDuration } from './format'
 import { Stat, StatusDot, ErrorText, NavLink, LivePill, ResetZoom, downloadCSV, useTimeWindow, PlotHelp, LogPill, SpanLabel, useCustomRange } from './shared'
 import {
   RANGES,
@@ -43,6 +43,8 @@ import {
   worstStatus,
   afterName,
   alertKey,
+  logSearch,
+  parseLog,
   rulesCovering,
   seriesLabel,
   shownFamilies,
@@ -136,7 +138,12 @@ export default function Detail({
   onEdit: () => void
 }) {
   const { rangeS, from, to, refreshKey, live, zoom, setZoom, pickRange, onZoomOut, toggleLive } = useTimeWindow()
-  const [logScale, setLogScale] = useState(true)
+  const [logScale, setLogScale] = useState(() => parseLog(location.search))
+  // After the window's own write (the hook's effect is declared first), as on Graphs.
+  useEffect(() => {
+    const next = logSearch(location.search, logScale)
+    if (next !== location.search) history.replaceState(history.state, '', location.pathname + next + location.hash)
+  }, [logScale, rangeS, zoom])
   const { toggle: customToggle, form: customForm } = useCustomRange(from, to, setZoom)
   // Per family, under the key familyKey gives: a both target has two sets of figures.
   // With what the one pooled column says beyond the figures: the window's
@@ -436,8 +443,8 @@ function FiringLine({ a }: { a: FiringAlert }) {
         {a.silenced ? 'silenced' : a.acked ? 'acknowledged' : 'firing'}
         {afterName(seriesLabel(a.agent, a.family))}: {a.metric} is{' '}
         {a.metric === 'loss' ? fmtLoss(a.value) : `${a.value.toFixed(2)}${metricUnit(a.metric)}`}
-        {a.since ? `, since ${new Date(a.since * 1000).toLocaleString()}` : ''}
-        {a.silenced && a.silenced_until ? `, silenced until ${new Date(a.silenced_until * 1000).toLocaleString()}` : ''}
+        {a.since ? `, since ${fmtDateTime(a.since)}` : ''}
+        {a.silenced && a.silenced_until ? `, silenced until ${fmtDateTime(a.silenced_until)}` : ''}
       </span>
     </div>
   )
@@ -453,8 +460,7 @@ function AlertsPanel({ target, refreshKey }: { target: Target; refreshKey: numbe
   // The tree and the rules change rarely: they are loaded until that has
   // succeeded once, then left alone. What is firing is read on every refresh;
   // the events only when this target's firing state changes, which is when a
-  // new one can exist (the store has no index on target, so each read can walk
-  // the whole table).
+  // new one can exist.
   const [defs, setDefs] = useState<{ nodes: Target[]; rules: AlertRule[] } | null>(null)
   const [firing, setFiring] = useState<FiringAlert[] | null>(null)
   const [events, setEvents] = useState<AlertEvent[] | null>(null)
@@ -601,7 +607,7 @@ function AlertsPanel({ target, refreshKey }: { target: Target; refreshKey: numbe
                 <strong>{e.rule}</strong>
                 <span className="hint small">{afterName(e.family)}</span>
               </span>
-              <span className="mono">{new Date(e.ts * 1000).toLocaleString()}</span>
+              <span className="mono">{fmtDateTime(e.ts)}</span>
             </li>
           ))}
         </ul>
@@ -818,8 +824,8 @@ function AvailabilityPanel({ target, families }: { target: Target; families: (Fa
                         <tbody>
                           {r.downtime.map((e, i) => (
                             <tr key={i}>
-                              <td className="mono">{new Date(e.start_ts * 1000).toLocaleString()}</td>
-                              <td className="dim mono">→ {new Date(e.end_ts * 1000).toLocaleString()}</td>
+                              <td className="mono">{fmtDateTime(e.start_ts)}</td>
+                              <td className="dim mono">→ {fmtDateTime(e.end_ts)}</td>
                               <td>{fmtDur(e.duration_s)}</td>
                             </tr>
                           ))}
