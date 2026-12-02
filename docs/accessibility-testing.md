@@ -50,12 +50,16 @@ heard through a screen reader, so a miss there is a finding and not a mistake in
 3. **Prove a problem on one target.** Open a target's detail. Read its figures, the
    explanations behind Spread, Availability and Coverage, the availability table and the Alerts
    section (the rules that cover the target, each firing or not, and its recent history). Export
-   what can be exported. Press Edit in Targets, then Graphs on that target's pane, to go back.
-   *Expect:* every figure has a label; the table has headers; an explanation opens with Enter
-   and closes with Esc; each rule says in words where it comes from and whether it is firing,
-   and the rules and the history are lists; Edit in Targets arrives with the focus on the
-   Targets heading and that target's row marked as the current one, nothing extra announced;
-   Graphs is named after the target it opens.
+   what can be exported. Above the plot, change the range, switch the log scale, pause and
+   resume live updates, type a custom window, zoom out, and reset the zoom. Press Edit in
+   Targets, then Graphs on that target's pane, to go back.
+   *Expect:* the window you chose, the log scale, pausing and resuming are announced, as on
+   Graphs; the custom form takes the focus and gives it back to its button; every figure has a
+   label; the table has headers; an explanation opens with Enter and closes with Esc; each rule
+   says in words where it comes from and whether it is firing, and the rules and the history
+   are lists; Edit in Targets arrives with the focus on the Targets heading and that target's
+   row marked as the current one, nothing extra announced; Graphs is named after the target it
+   opens.
 4. **Change the target tree.** On Targets, select a node, change a setting and reset it.
    Add a child with an empty name, then with a name that exists, then properly. Delete it.
    Open the TOML import and leave it again; do that once more at 400% zoom.

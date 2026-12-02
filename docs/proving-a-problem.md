@@ -52,7 +52,9 @@ Give the reader something they can open and something they can check.
    custom window is in the address of the detail view (`?target=4&from=…&to=…`), so
    pasting that link gives the reader the same target at the same window.
 2. **The targets**, by host and address family, and the vantage point each was measured from.
-3. **A screenshot of the detail view** for the window. It has the pooled median, p95 and spread
+3. **A screenshot of the detail view** for the window. Choose it with the range buttons or
+   `custom` (type the start and the end); the label beside the buttons names the window on
+   screen, so it is in the screenshot. It has the pooled median, p95 and spread
    above the smoke plot, and the quality badges above the plot. There is no screenshot
    button; use your operating system's. Its Alerts section says which alert rules cover the
    target and from where, which of them is firing for it now, and when it last fired or cleared.
