@@ -1660,11 +1660,22 @@ html {
   text-align: center;
 }
 
+/* The bell's rows and its last item are links as well. */
+:where(a).bell-row,
+:where(a).popover-item {
+  text-decoration: none;
+  box-sizing: border-box;
+}
+
+:where(a).popover-item {
+  display: block;
+}
+
 /* A target's path where it is the way to that target: in the firing list, the
    history and the overview's panels. The text around it stays as it was, so it
    takes the font and colour of where it stands; the underline is what says it
-   can be followed, since nothing else would. A path has no spaces to break at,
-   and a button does not wrap otherwise. */
+   can be followed, since nothing else would. It is a link, so a long path
+   wraps like the text around it. */
 .target-link {
   background: none;
   border: none;

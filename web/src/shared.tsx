@@ -791,8 +791,8 @@ export function downloadCSV(filename: string, rows: (string | number)[][]) {
 export function TargetLink({ path, id, onOpen }: { path: string; id?: number; onOpen: (id: number) => void }) {
   if (id === undefined || path === '') return <code>{path}</code>
   return (
-    <button className="target-link" aria-label={openTargetName(path)} onClick={() => onOpen(id)}>
+    <NavLink className="target-link" route={{ view: 'detail', detailId: id }} onGo={() => onOpen(id)} aria-label={openTargetName(path)}>
       <code>{path}</code>
-    </button>
+    </NavLink>
   )
 }
