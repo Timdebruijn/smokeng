@@ -32,7 +32,26 @@ threshold = 150
 severity = "info"
 ```
 
-Or in the web UI under **Alerts**, as an admin.
+Or in the web UI under **Alerts**, as an admin. A rule there can be edited as well as
+disabled and deleted: Edit opens the form with the rule's values. The node, the metric and, for
+a shape rule, what it is compared against are fixed in the form, because a captured golden
+reference and a firing alert belong to them; to change one of those, delete the rule and add a
+new one. Everything else (name, comparison, threshold, mode, the two interval counts, severity)
+can be changed, and the rule keeps its id, so silences scoped to it keep working.
+
+What an edit does is applied at the next rule reload, within 30 seconds. A firing alert keeps
+firing and keeps its acknowledgement; it clears, and is reported as resolved, only once the
+new condition has failed for as many intervals in a row as the rule's clearing count says, and
+an interval count already part-way is carried over and compared with the new numbers. A golden
+reference is not touched by an edit: it stays captured and is compared against the new
+threshold. Renaming is allowed (a name is unique per node); past events keep the name they were
+recorded under.
+
+A rename or another severity does reach whoever receives the webhook: the rule's name and its
+severity are labels of every alert that is posted. For an alert that is firing at that moment
+the next post carries the new labels, and a receiver such as Alertmanager takes that for a new
+alert: it may notify again, and the alert under the old labels gets no resolve of its own and
+expires there. Change those two on a rule that is quiet, or expect one extra notification.
 
 ## The metrics
 
