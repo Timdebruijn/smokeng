@@ -107,11 +107,13 @@ export interface ExtraSeriesData {
 }
 
 /**
- * One of the extra per-packet series. An empty median_us is either "nothing to
- * compare" (measured, but no pair of replies to difference) or "not measured";
- * `status` says which.
+ * One of the extra per-packet series. An empty median_us is either an interval
+ * that measured the series and has no value, or "not measured"; `status` says
+ * which. What the first is called depends on the series (`empty`): for jitter
+ * "nothing to compare", no pair of replies to difference; for an http phase "no
+ * successful probe".
  */
-export function extraSeriesRows(d: ExtraSeriesData): Row[] {
+export function extraSeriesRows(d: ExtraSeriesData, empty: string): Row[] {
   const rows: Row[] = [
     [...(d.ends ? ['column_start_utc', 'column_end_utc'] : ['interval_start_utc']), 'median_us', 'status'],
   ]
@@ -121,7 +123,7 @@ export function extraSeriesRows(d: ExtraSeriesData): Row[] {
       isoUTC(d.ts[i]),
       ...(d.ends ? [isoUTC(d.ends[i])] : []),
       v,
-      !Number.isNaN(v) ? 'measured' : d.measured[i] === 1 ? 'nothing to compare' : 'not measured',
+      !Number.isNaN(v) ? 'measured' : d.measured[i] === 1 ? empty : 'not measured',
     ])
   }
   return rows

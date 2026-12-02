@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
-import { csvCell, rangeWords, refreshMs, zoomOut } from './util'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type AnchorHTMLAttributes, type ReactNode, type RefObject } from 'react'
+import { csvCell, isPlainClick, rangeWords, refreshMs, routeSearch, zoomOut, type Route, parseWindow, windowSearch, type Zoom, openTargetName, guideURL, fromLocalInput, toLocalInput } from './util'
 import { fmtWhen } from './layout'
 import { errorField, type ErrorForm } from './format'
 
@@ -10,6 +10,30 @@ import { errorField, type ErrorForm } from './format'
  * `run` clears the error, does the mutation, reloads, and answers whether the
  * mutation worked.
  */
+/**
+ * A link to a screen. It has the screen's address, so the browser can open it
+ * in a new tab or copy it; a plain click is kept in the page and goes through
+ * `onGo`, which is what a button here used to do. The overview's address is the
+ * bare path: an empty href would mean the current address, query included.
+ */
+export function NavLink({
+  route,
+  onGo,
+  ...rest
+}: { route: Route; onGo: () => void } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'onClick'>) {
+  return (
+    <a
+      {...rest}
+      href={location.pathname + routeSearch(route)}
+      onClick={(e) => {
+        if (!isPlainClick(e)) return
+        e.preventDefault()
+        onGo()
+      }}
+    />
+  )
+}
+
 /**
  * A ref for a header popover, which hangs from the right edge of its button.
  * That is right while the button sits at the right of the bar. Once the bar
@@ -27,9 +51,11 @@ export function keepInView(el: HTMLElement | null) {
  * Text that explains a label or badge, reachable by keyboard and touch where a
  * title attribute is not. The children become a button that opens a native
  * popover; the browser centres it in the window, so it is never cut off, and
- * handles Esc and a press outside. `className` styles the button.
+ * handles Esc and a press outside. `className` styles the button. `text` may
+ * hold a list or a link: the popover follows its button in the tab order, so a
+ * link in it is reached by Tab, and Esc gives the focus back to the button.
  */
-export function Hint({ text, className, children }: { text: string; className?: string; children: ReactNode }) {
+export function Hint({ text, className, children }: { text: ReactNode; className?: string; children: ReactNode }) {
   const id = useId()
   return (
     <>
@@ -40,6 +66,39 @@ export function Hint({ text, className, children }: { text: string; className?: 
         {text}
       </div>
     </>
+  )
+}
+
+/**
+ * The "help" button of a screen with plots: how to read one, then what that
+ * screen's own controls do (`children`). What is said here is what the plot
+ * draws (render.worker.ts, Plot.tsx); docs/reading-graphs.md has the rest.
+ */
+export function PlotHelp({ version, children }: { version?: string; children: ReactNode }) {
+  return (
+    <Hint
+      className="pill"
+      text={
+        <>
+          <ul className="hint-list">
+            <li>The blue smoke is every ping, not an average. It is darker where many pings landed. A wide haze means the times jump around.</li>
+            <li>The line is the median ping.</li>
+            <li>The strip at the bottom, loss, is empty when nothing was lost. The further its colour is from the background, the more was lost.</li>
+            <li>A break in the line is a gap: no data there. A break with the strip at its strongest under it means every ping was lost.</li>
+            <li>A dashed amber line marks where the route to the target changed.</li>
+            <li>A badge beside a target's name says its measurement was weakened. Press it to read why.</li>
+          </ul>
+          <p>{children}</p>
+          <p>
+            <a href={guideURL(version)} target="_blank" rel="noopener noreferrer">
+              Full guide on GitHub (opens in a new tab)
+            </a>
+          </p>
+        </>
+      }
+    >
+      help
+    </Hint>
   )
 }
 
@@ -69,7 +128,7 @@ export function useAction(load: () => Promise<void>) {
       try {
         await fn()
         await reload()
-        if (done) announce(done)
+        if (done) notify(done)
         return null
       } catch (e) {
         return (e as Error).message
@@ -96,10 +155,15 @@ export function useAction(load: () => Promise<void>) {
 }
 
 let announcement = ''
+// The text of the on-screen confirmation, and how many dialogs are open.
+let confirmation = ''
+let dialogs = 0
+let confirmationTimer: ReturnType<typeof setTimeout> | undefined
 const announcers = new Set<() => void>()
+const changed = () => announcers.forEach((f) => f())
 const setAnnouncement = (text: string) => {
   announcement = text
-  announcers.forEach((f) => f())
+  changed()
 }
 
 /**
@@ -112,22 +176,52 @@ export function announce(text: string) {
 }
 
 /**
- * The live region `announce` writes to. The page renders one, always, and so
- * does every modal: an open modal makes the rest of the page inert, and a
- * status region in inert content is not read out.
+ * Announce the outcome of something the user did that changed something (on
+ * the server, or the clipboard), and show it on screen for a few seconds: the
+ * form that did it has often closed and the result may be scrolled out of
+ * sight. What a sighted user already sees (a selection, a window, a toggle)
+ * stays with `announce`.
  */
-export function Announcer() {
-  const text = useSyncExternalStore(
-    (f) => {
-      announcers.add(f)
-      return () => announcers.delete(f)
-    },
-    () => announcement,
-  )
+export function notify(text: string) {
+  announce(text)
+  confirmation = text
+  clearTimeout(confirmationTimer)
+  confirmationTimer = setTimeout(() => {
+    confirmation = ''
+    changed()
+  }, 5000)
+  changed()
+}
+
+const subscribeAnnouncers = (f: () => void) => {
+  announcers.add(f)
+  return () => announcers.delete(f)
+}
+
+/**
+ * The live region `announce` writes to, and the bar `notify` shows. The page
+ * renders one, always, and so does every modal: an open modal makes the rest of
+ * the page inert, and a status region in inert content is not read out. A
+ * dialog also sits in the top layer, above anything the page draws, so while
+ * one is open only its own bar is shown (`inDialog`) and the page's is not;
+ * otherwise the message would show twice. The bar is aria-hidden because the
+ * status region already speaks the text.
+ */
+export function Announcer({ inDialog = false }: { inDialog?: boolean }) {
+  const text = useSyncExternalStore(subscribeAnnouncers, () => announcement)
+  const shown = useSyncExternalStore(subscribeAnnouncers, () => confirmation)
+  const modalOpen = useSyncExternalStore(subscribeAnnouncers, () => dialogs > 0)
   return (
-    <div role="status" className="visually-hidden">
-      {text}
-    </div>
+    <>
+      <div role="status" className="visually-hidden">
+        {text}
+      </div>
+      {shown && inDialog === modalOpen && (
+        <div className="toast" aria-hidden="true">
+          {shown}
+        </div>
+      )}
+    </>
   )
 }
 
@@ -197,7 +291,7 @@ export function useCopy(text: string): [boolean, () => Promise<void>] {
     try {
       await navigator.clipboard.writeText(text)
       setCopied(true)
-      announce('Copied to clipboard')
+      notify('Copied to clipboard')
       setTimeout(() => setCopied(false), 2000)
     } catch {
       // Clipboard access can be refused; the text is selectable either way.
@@ -411,7 +505,11 @@ export function Modal({
     const d = ref.current!
     const prev = document.activeElement as HTMLElement | null
     d.showModal()
+    dialogs++
+    changed()
     return () => {
+      dialogs--
+      changed()
       d.close()
       prev?.focus()
     }
@@ -429,7 +527,7 @@ export function Modal({
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
       {children}
-      <Announcer />
+      <Announcer inDialog />
     </dialog>
   )
 }
@@ -444,13 +542,22 @@ export function Modal({
  * The window is frozen per refresh tick, so every plot on the screen shares one
  * time axis — the precondition for the shared crosshair meaning anything.
  */
-export function useTimeWindow(initialRangeS = 3600) {
-  const [rangeS, setRangeS] = useState(initialRangeS)
+export function useTimeWindow() {
+  // The address holds the window, so a link, a reload and back all show it
+  // again. Read once; after that the state is the source and the address a copy.
+  const [initial] = useState(() => parseWindow(location.search))
+  const [rangeS, setRangeS] = useState(initial.rangeS)
   const [refreshKey, setRefreshKey] = useState(0)
   const [live, setLive] = useState(true)
   // Null means a trailing live window. Free ranges are the mechanism, the
   // presets are only sugar over it.
-  const [zoom, setZoom] = useState<{ from: number; to: number } | null>(null)
+  const [zoom, setZoom] = useState<Zoom | null>(initial.zoom)
+
+  // replaceState, not pushState: choosing a window is not a place to go back to.
+  useEffect(() => {
+    const next = windowSearch(location.search, { rangeS, zoom })
+    if (next !== location.search) history.replaceState(history.state, '', location.pathname + next + location.hash)
+  }, [rangeS, zoom])
 
   useEffect(() => {
     if (!live || zoom) return
@@ -491,6 +598,87 @@ export function useTimeWindow(initialRangeS = 3600) {
   }
 
   return { rangeS, from, to, refreshKey, live: live && !zoom, zoom, setZoom: zoomTo, pickRange, onZoomOut, toggleLive }
+}
+
+/** The log/linear toggle of the plots on a screen. */
+export function LogPill({ logScale, onToggle }: { logScale: boolean; onToggle: (on: boolean) => void }) {
+  return (
+    <button
+      className={logScale ? 'pill active' : 'pill'}
+      aria-pressed={logScale}
+      onClick={() => {
+        onToggle(!logScale)
+        announce(`Log scale ${logScale ? 'off' : 'on'}`)
+      }}
+    >
+      log
+    </button>
+  )
+}
+
+/**
+ * A window typed in: the free range the presets are sugar over. Returns the
+ * toggle and the form apart because the toolbar puts other controls between
+ * them; both belong to one toolbar.
+ */
+export function useCustomRange(from: number, to: number, setZoom: (z: { from: number; to: number }) => void) {
+  const [custom, setCustom] = useState<{ from: string; to: string } | null>(null)
+  // "show" removes the form it sits in; the focus goes back to the toggle.
+  const button = useRef<HTMLButtonElement>(null)
+  const customFrom = custom ? fromLocalInput(custom.from) : null
+  const customTo = custom ? fromLocalInput(custom.to) : null
+  const customOk = customFrom !== null && customTo !== null && customFrom < customTo
+
+  const toggle = (
+    <button
+      ref={button}
+      className={custom ? 'pill active' : 'pill'}
+      aria-pressed={custom !== null}
+      onClick={() => setCustom(custom ? null : { from: toLocalInput(from), to: toLocalInput(to) })}
+      title="Choose the window's start and end"
+    >
+      custom
+    </button>
+  )
+  const form = custom && (
+    <form
+      className="range-custom"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!customOk) return
+        setZoom({ from: customFrom!, to: customTo! })
+        setCustom(null)
+        button.current?.focus()
+      }}
+    >
+      <label>
+        from <input autoFocus type="datetime-local" value={custom.from} onChange={(e) => setCustom({ ...custom, from: e.target.value })} />
+      </label>
+      <label>
+        to <input type="datetime-local" value={custom.to} onChange={(e) => setCustom({ ...custom, to: e.target.value })} />
+      </label>
+      <button className="pill accent" type="submit" disabled={!customOk}>
+        show
+      </button>
+      {!customOk && <span className="hint small">the start has to be before the end</span>}
+    </form>
+  )
+  return { toggle, form }
+}
+
+function fmtSpan(seconds: number): string {
+  if (seconds < 90) return `${Math.round(seconds)}s`
+  if (seconds < 5400) return `${Math.round(seconds / 60)}m`
+  if (seconds < 172800) return `${(seconds / 3600).toFixed(1)}h`
+  return `${(seconds / 86400).toFixed(1)}d`
+}
+
+/** Which window is on screen. */
+export function SpanLabel({ from, to }: { from: number; to: number }) {
+  // The date belongs in the label once the window is not all of today.
+  const when = (t: number) =>
+    to - from > 43200 ? new Date(t * 1000).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : new Date(t * 1000).toLocaleTimeString()
+  return <span className="span-label">{`${fmtSpan(to - from)} · ${when(from)} → ${when(to)}`}</span>
 }
 
 /** The live/paused toggle every self-refreshing screen shows (WCAG 2.2.2). */
@@ -553,6 +741,37 @@ export function PlotFigures({ text }: { text: string }) {
   )
 }
 
+/** Whether the reader asked for more contrast: the Aa setting, or the system's own. */
+export function wantsContrast(): boolean {
+  return document.documentElement.dataset.contrast === 'high' || matchMedia('(prefers-contrast: more)').matches
+}
+
+/**
+ * A number that changes when the look a canvas was drawn for no longer holds:
+ * the Aa settings (attributes on the root) or the system's theme or contrast
+ * changed. A canvas keeps the colours it was drawn with, so a plot depends on
+ * this to draw again; without it a plot drawn in the light theme stays light
+ * on a dark card until its next refresh, which a paused screen never has.
+ */
+export function useLookTick(): number {
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    const bump = () => setTick((t) => t + 1)
+    const mo = new MutationObserver(bump)
+    mo.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-contrast', 'data-cb', 'data-theme'],
+    })
+    const queries = ['(prefers-color-scheme: dark)', '(prefers-contrast: more)'].map((q) => matchMedia(q))
+    for (const q of queries) q.addEventListener('change', bump)
+    return () => {
+      mo.disconnect()
+      for (const q of queries) q.removeEventListener('change', bump)
+    }
+  }, [])
+  return tick
+}
+
 /** Offers rows as a CSV file download. */
 export function downloadCSV(filename: string, rows: (string | number)[][]) {
   const text = rows.map((r) => r.map(csvCell).join(',')).join('\n')
@@ -562,4 +781,18 @@ export function downloadCSV(filename: string, rows: (string | number)[][]) {
   a.download = filename
   a.click()
   URL.revokeObjectURL(url)
+}
+
+/**
+ * A target's path, as the control that opens its detail screen. Without an id
+ * (an event whose target has been deleted) there is nowhere to go, so it stays
+ * plain text rather than a button that does nothing.
+ */
+export function TargetLink({ path, id, onOpen }: { path: string; id?: number; onOpen: (id: number) => void }) {
+  if (id === undefined || path === '') return <code>{path}</code>
+  return (
+    <button className="target-link" aria-label={openTargetName(path)} onClick={() => onOpen(id)}>
+      <code>{path}</code>
+    </button>
+  )
 }

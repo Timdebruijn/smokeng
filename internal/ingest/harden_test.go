@@ -194,8 +194,9 @@ func TestDecodeBatchNormalisesUnsortedValues(t *testing.T) {
 	sl := field[*array.ListBuilder](t, rb, store.SeriesIPDVSend)
 	sl.Append(true)
 	sl.ValueBuilder().(*array.Int32Builder).AppendValues([]int32{5, -3, 1}, nil)
-	field[*array.ListBuilder](t, rb, store.SeriesIPDVReceive).AppendNull()
-	field[*array.ListBuilder](t, rb, store.SeriesServerProcessing).AppendNull()
+	for _, name := range store.KnownSeries[1:] {
+		field[*array.ListBuilder](t, rb, name).AppendNull()
+	}
 	field[*array.Uint16Builder](t, rb, "probe_error").AppendNull()
 	rec := rb.NewRecord()
 	defer rec.Release()

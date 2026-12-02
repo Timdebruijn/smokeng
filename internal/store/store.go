@@ -87,6 +87,7 @@ const (
 	SeriesIPDVSend         = series.IPDVSend
 	SeriesIPDVReceive      = series.IPDVReceive
 	SeriesServerProcessing = series.ServerProcessing
+	SeriesClockOffset      = series.ClockOffset
 )
 
 // KnownSeries lists every series name the store recognises, in the order a UI
@@ -94,7 +95,7 @@ const (
 var KnownSeries = series.All
 
 // Kinds of ProbeError, in its top four bits. The low twelve are the detail:
-// one of the ProbeConn* codes, an HTTP status, or a DNS rcode.
+// one of the ProbeConn* codes, an HTTP status, a DNS rcode, or a ProbeNTP* code.
 const (
 	// ProbeErrConn is the connection to the service failing: refused, reset,
 	// timed out, rejected in TLS, or another error from the dial or request.
@@ -103,6 +104,18 @@ const (
 	ProbeErrHTTP uint16 = 2 << 12
 	// ProbeErrDNS is a DNS response whose rcode is not NOERROR.
 	ProbeErrDNS uint16 = 3 << 12
+	// ProbeErrNTP is an NTP reply that is not a time: a Kiss-o'-Death, or a
+	// server that says it has none. Its detail is one of the ProbeNTP* codes.
+	ProbeErrNTP uint16 = 4 << 12
+)
+
+// Details of ProbeErrNTP.
+const (
+	ProbeNTPRate           uint16 = 1 // kiss code RATE: the server rate-limits this prober
+	ProbeNTPDeny           uint16 = 2 // kiss code DENY: the server refuses this prober
+	ProbeNTPRestricted     uint16 = 3 // kiss code RSTR: access restricted for this prober
+	ProbeNTPKiss           uint16 = 4 // any other kiss code (it is in the log)
+	ProbeNTPUnsynchronised uint16 = 5 // leap indicator 3 or stratum 16: the server has no time
 )
 
 // Details of ProbeErrConn. Coarse on purpose, like SendReason*: each one

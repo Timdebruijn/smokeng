@@ -42,6 +42,19 @@ export function csvCell(v: string | number): string {
 // on Overview as on Graphs.
 export const REFRESH_MS = 10_000
 
+const REPO_URL = 'https://github.com/Timdebruijn/smokeng'
+
+/**
+ * Where the guide to reading a plot lives. A release links to the guide as it
+ * was at that tag, so the page matches the screen; a build that is not a
+ * release (dev, a commit hash, v0.35.0-3-gabc) has no tag to point at, so it
+ * links to main.
+ */
+export function guideURL(version?: string): string {
+  const tag = /^v?(\d+\.\d+\.\d+)$/.exec(version ?? '')
+  return `${REPO_URL}/blob/${tag ? `v${tag[1]}` : 'main'}/docs/reading-graphs.md`
+}
+
 export const RANGES: { label: string; seconds: number }[] = [
   { label: '15m', seconds: 900 },
   { label: '1h', seconds: 3600 },
@@ -50,6 +63,33 @@ export const RANGES: { label: string; seconds: number }[] = [
   { label: '7d', seconds: 7 * 86400 },
   { label: '30d', seconds: 30 * 86400 },
 ]
+
+/**
+ * What the overview can honestly say about its figures. "Nothing measured"
+ * (no targets, or every series read fine and sent nothing) is not "nothing
+ * shown" (the family filter emptied the list) and not "nothing learned" (every
+ * read failed); each needs its own words, and none may read as a clean result.
+ */
+export function overviewState(
+  targets: number,
+  shown: { sent: number; failed: boolean }[],
+): 'unmeasured' | 'hidden' | 'unread' | 'measured' {
+  if (targets === 0) return 'unmeasured'
+  if (shown.length === 0) return 'hidden'
+  if (shown.every((r) => r.failed)) return 'unread'
+  return shown.some((r) => r.sent > 0) ? 'measured' : 'unmeasured'
+}
+
+/**
+ * What a row says when its window holds no interval at all: a target added a
+ * moment ago reports after its first interval, and a blank row says nothing. The
+ * frontend does not know a target's age (Target has no creation time), so the
+ * sentence has to be true of an old target whose agent died as well.
+ */
+export function noDataNote(intervalS: number): string {
+  const every = intervalS > 0 ? ` (${rangeWords(intervalS)})` : ''
+  return `no measurements in the last hour; a target that was just added reports after its first interval${every}`
+}
 
 /**
  * 21600 -> "6 hours": the spoken form of a window's length, exact to the
@@ -280,6 +320,90 @@ export function routeSearch(r: Route): string {
   return r.view === 'overview' ? '' : `?view=${r.view}`
 }
 
+/** Whether a click on a link is for the page to handle. With a modifier key, or
+ *  from a button other than the primary one, the browser's own behaviour is
+ *  what was asked for: a new tab or window, a download. */
+export function isPlainClick(e: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }): boolean {
+  return e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey
+}
+
+/** The trailing window a screen starts with, and the one the URL leaves out. */
+export const DEFAULT_RANGE_S = 3600
+
+export type Zoom = { from: number; to: number }
+
+/** Sets or removes parameters and keeps every other one as it is. Commas stay
+ *  readable, so a hide list reads ?hide=3,7. */
+function setParams(search: string, changes: Record<string, string | null>): string {
+  const p = new URLSearchParams(search)
+  for (const [k, v] of Object.entries(changes)) {
+    if (v === null) p.delete(k)
+    else p.set(k, v)
+  }
+  const s = p.toString().replaceAll('%2C', ',')
+  return s ? `?${s}` : ''
+}
+
+function positiveInt(v: string | null): number | null {
+  if (v === null || !/^\d+$/.test(v)) return null
+  const n = Number(v)
+  return Number.isSafeInteger(n) && n > 0 ? n : null
+}
+
+/** The time window a query string names: ?range=900 is a trailing window of
+ *  that many seconds, ?from=…&to=… (epoch seconds) a fixed one. Anything
+ *  invalid is ignored, as in parseRoute, and the default window is shown. */
+export function parseWindow(search: string): { rangeS: number; zoom: Zoom | null } {
+  const p = new URLSearchParams(search)
+  const rangeS = positiveInt(p.get('range')) ?? DEFAULT_RANGE_S
+  const from = positiveInt(p.get('from'))
+  const to = positiveInt(p.get('to'))
+  return { rangeS, zoom: from !== null && to !== null && from < to ? { from, to } : null }
+}
+
+/** The inverse of parseWindow, applied to the current search: defaults are
+ *  left out and other parameters stay. range is kept beside from and to, so
+ *  that resetting the zoom goes back to it. A trailing window never writes
+ *  from and to: they move on every refresh. */
+export function windowSearch(search: string, w: { rangeS: number; zoom: Zoom | null }): string {
+  return setParams(search, {
+    range: w.rangeS === DEFAULT_RANGE_S ? null : String(w.rangeS),
+    from: w.zoom ? String(w.zoom.from) : null,
+    to: w.zoom ? String(w.zoom.to) : null,
+  })
+}
+
+/** What the Graphs screen shows besides the window: the log scale (on unless
+ *  ?log=0), compare (?compare=1) and the targets unticked in the list (?hide=3,7). */
+export function parseGraphsChoices(search: string): { log: boolean; compare: boolean; hidden: number[] } {
+  const p = new URLSearchParams(search)
+  const hidden = (p.get('hide') ?? '').split(',').map(positiveInt).filter((n) => n !== null)
+  return { log: p.get('log') !== '0', compare: p.get('compare') === '1', hidden }
+}
+
+/** The inverse of parseGraphsChoices, with the same rules as windowSearch. */
+export function graphsChoicesSearch(search: string, c: { log: boolean; compare: boolean; hidden: number[] }): string {
+  return setParams(search, {
+    log: c.log ? null : '0',
+    compare: c.compare ? '1' : null,
+    hide: c.hidden.length ? c.hidden.join(',') : null,
+  })
+}
+
+/**
+ * The search string for a change of screen. A detail screen opened from a plot
+ * shows the window that plot showed. Graphs comes back as it was left, from
+ * `graphsMemory`, when there is one. Every other screen is the bare route.
+ */
+export function nextSearch(current: string, from: Route, to: Route, graphsMemory: string | null): string {
+  if (to.detailId !== null) {
+    const carries = from.view === 'graphs' || from.view === 'detail'
+    return carries ? windowSearch(routeSearch(to), parseWindow(current)) : routeSearch(to)
+  }
+  if (to.view === 'graphs' && graphsMemory !== null) return graphsMemory
+  return routeSearch(to)
+}
+
 /**
  * Pooled over the whole window, from the samples themselves. With no replies
  * every quantile would otherwise read as 0 — not "unknown", but a specific,
@@ -346,6 +470,9 @@ export function afterName(label: string | undefined): string {
   return label ? ` · ${label}` : ''
 }
 
+/** What a control that opens a target's detail screen is called: its visible path, plus what it does. */
+export const openTargetName = (path: string) => `Open ${path}`
+
 /** "loss on /Production/web, local · v4": one alert, named for a control that acts on it. */
 export function alertName(a: { rule: string; target: string; agent?: string; family?: string }): string {
   const series = seriesLabel(a.agent, a.family)
@@ -361,11 +488,29 @@ const USERSPACE_FLAGS = 0b11
  * with a reply.
  * tcp, http(s) and irtt are timed around a userspace call or handed a duration,
  * so the pair is how they work, and a dot that can never be green says
- * nothing. icmp and dns are stamped by the kernel: there the pair means that
+ * nothing. icmp, dns and ntp are stamped by the kernel: there the pair means that
  * failed, and it counts.
  */
 export function countedFlags(flags: number, probeType: unknown): number {
   return ['tcp', 'http', 'https', 'irtt'].includes(String(probeType)) ? flags & ~USERSPACE_FLAGS : flags
+}
+
+/**
+ * What a firing row adds when the value it shows no longer breaks its rule, or
+ * null. The value is the last interval the server evaluated; an alert clears
+ * only after `clear_intervals` of them in a row fail the condition, so until
+ * then it is still firing beside a figure that is fine. Said only for the
+ * metrics that are a plain comparison: a shape or bimodality rule judges the
+ * value against a baseline, which this screen does not have.
+ */
+export function clearingNote(
+  rule: { metric: string; op: '>' | '<'; threshold: number; clear_intervals: number } | undefined,
+  value: number,
+): string | null {
+  if (!rule || !['loss', 'median', 'p95', 'spread'].includes(rule.metric)) return null
+  if (rule.op === '>' ? value > rule.threshold : value < rule.threshold) return null
+  const n = rule.clear_intervals
+  return `back within the rule; clears after ${n} ${n === 1 ? 'interval' : 'intervals'} like this in a row`
 }
 
 /** Alerts that still need attention: neither acknowledged nor silenced. */
@@ -393,6 +538,24 @@ export function firingAnnouncement(prev: number | null, now: number): string | n
 // viewer for an editor of one subtree.
 export function mayChange(target: Pick<Target, 'writable'>, isAdmin: boolean, adminOnly = false): boolean {
   return target.writable && (isAdmin || !adminOnly)
+}
+
+/**
+ * Where a node can be moved to, in tree order: every node except itself and
+ * everything beneath it (a node under its own descendant is a cycle), and
+ * except where the caller may not write, because the server holds a move to a
+ * write on both ends. The current parent stays in the list even when it is not
+ * writable, so the select can show where the node is. Depth is left to the
+ * server, which knows the limit and counts the whole subtree.
+ */
+export function moveTargets(targets: Target[], node: Target): Target[] {
+  const below = new Set<number>([node.id])
+  // orderedTargets lists a parent before its children, so one pass finds them all.
+  const ordered = orderedTargets(targets)
+  for (const { target } of ordered) if (target.parent_id !== null && below.has(target.parent_id)) below.add(target.id)
+  return ordered
+    .map((o) => o.target)
+    .filter((t) => !below.has(t.id) && (t.writable || t.id === node.parent_id))
 }
 
 /** The group a target is listed under: its path minus the last segment, '' for the top level. */
@@ -534,11 +697,26 @@ export function flagCounts(
   })
 }
 
-/** One flag on an overview row: "cut short in 1 of 12 intervals, last at 22:25". */
-export function flagNote(f: { label: string; count: number }, intervals: number, lastAt: string): string {
-  return f.count === intervals
-    ? `${f.label} in every interval`
-    : `${f.label} in ${f.count} of ${intervals} ${intervals === 1 ? 'interval' : 'intervals'}, last at ${lastAt}`
+/**
+ * One flag on an overview row: "cut short in 1 of 12 intervals, last at 22:25".
+ *
+ * A reason found on probes (`probes`) is counted per interval, and an interval
+ * has it when at least one lost probe had it, and for a code when it was the
+ * commonest among them. So "timed out in every interval" would read as nothing
+ * getting through while replies still came: the line says "on some probes"
+ * unless the read shows every probe of every interval lost, and then says so.
+ */
+export function flagNote(
+  f: { label: string; count: number },
+  intervals: number,
+  lastAt: string,
+  probes?: 'some' | 'all',
+): string {
+  if (f.count === intervals) {
+    if (probes === 'all') return `${f.label} in every interval, every probe lost`
+    return `${f.label}${probes ? ' on some probes' : ''} in every interval`
+  }
+  return `${f.label}${probes === 'some' ? ' on some probes' : ''} in ${f.count} of ${intervals} ${intervals === 1 ? 'interval' : 'intervals'}, last at ${lastAt}`
 }
 
 /**
@@ -679,6 +857,8 @@ export function namedFlags<F extends { label: string }>(flags: F[], icmpNamed: b
 export function seriesNotes(
   s: {
     ts: ArrayLike<number>
+    sent: ArrayLike<number>
+    received: ArrayLike<number>
     flags: ArrayLike<number>
     icmpErrors: (number | null)[]
     sendErrors: (number | null)[]
@@ -690,7 +870,25 @@ export function seriesNotes(
   v6 = false,
 ): string[] {
   const n = s.ts.length
-  const note = (label: string, e: { count: number; last: number }) => flagNote({ label, count: e.count }, n, at(e.last))
+  // Every probe lost in every interval that sent any: the one case where a
+  // reason in every interval may be read as total loss, because it is.
+  let sentAny = false
+  let gotAny = false
+  for (let i = 0; i < n; i++) {
+    sentAny ||= s.sent[i] > 0
+    gotAny ||= s.received[i] > 0
+  }
+  const probes = !sentAny ? undefined : gotAny ? 'some' : 'all'
+  // "Not sent" is also an interval in which nothing went out (no address, no
+  // route). That one has no probes to be some of, or to have lost: "on some
+  // probes" is said only if an interval carrying the flag did send something.
+  let sentWhileFailed = false
+  for (let i = 0; i < n; i++) sentWhileFailed ||= !!(s.flags[i] & FLAG_SEND_FAILED) && s.sent[i] > 0
+  const sendProbes = sentWhileFailed ? probes : undefined
+  // The flags that are about the interval as a whole (cut short, clock step)
+  // pass no `probes`; reasons found on probes do.
+  const note = (label: string, e: { count: number; last: number }, found?: 'some' | 'all') =>
+    flagNote({ label, count: e.count }, n, at(e.last), found)
   const icmp = codeCounts(s.ts, s.icmpErrors)
   const send = codeCounts(s.ts, s.sendErrors)
   const positional = positionalCount(s)
@@ -705,15 +903,56 @@ export function seriesNotes(
     }
     return { count, last }
   }
-  const remainder = (label: string, e: { count: number; last: number }) => (e.count > 0 ? [note(label, e)] : [])
+  const remainder = (label: string, e: { count: number; last: number }) => (e.count > 0 ? [note(label, e, label === 'not sent' ? sendProbes : probes)] : [])
   return [
-    ...namedFlags(flagCounts(s, probeType), icmp.length > 0, send.length > 0).map((f) => note(f.label, f)),
-    ...icmp.map((e) => note(icmpErrorName(e.code, v6), e)),
+    ...namedFlags(flagCounts(s, probeType), icmp.length > 0, send.length > 0).map((f) => note(f.label, f, f.label === 'not sent' ? sendProbes : f.label === 'ICMP errors' ? probes : undefined)),
+    ...icmp.map((e) => note(icmpErrorName(e.code, v6), e, probes)),
     ...(icmp.length > 0 ? remainder('ICMP errors', uncoded(FLAG_ICMP_ERROR, s.icmpErrors)) : []),
-    ...send.map((e) => note(`not sent: ${sendReasonLabel(e.code)}`, e)),
+    ...send.map((e) => note(`not sent: ${sendReasonLabel(e.code)}`, e, sendProbes)),
     ...(send.length > 0 ? remainder('not sent', uncoded(FLAG_SEND_FAILED, s.sendErrors)) : []),
     // Why probes failed at the service, which the loss column cannot say.
-    ...probeErrorCounts(s).map((e) => note(probeErrorName(e.code), e)),
+    ...probeErrorCounts(s).map((e) => note(probeErrorName(e.code), e, probes)),
     ...(positional.count > 0 ? [note('positional loss', positional)] : []),
   ]
+}
+
+/**
+ * The rules that cover a target, the way alert.Resolve decides: the nearest
+ * node on the way up, the target itself included, that defines any rule at all
+ * defines the whole set, and the ancestors' rules are ignored. "Any" includes a
+ * disabled rule: it is not skipped, it just never fires, so it silences what
+ * would have been inherited. `from` is that node, null when no rule applies.
+ */
+export function rulesCovering<R extends { target_id: number }>(
+  targetId: number,
+  nodes: { id: number; parent_id: number | null }[],
+  rules: R[],
+): { from: number | null; rules: R[] } {
+  const byId = new Map(nodes.map((n) => [n.id, n]))
+  let cur = byId.get(targetId)
+  while (cur) {
+    const id = cur.id
+    const own = rules.filter((r) => r.target_id === id)
+    if (own.length > 0) return { from: id, rules: own }
+    // A scoped caller's top node has parent_id null whatever is above it, so
+    // the walk ends there without saying that anything lies further up.
+    const up = cur.parent_id === null ? undefined : byId.get(cur.parent_id)
+    if (!up) break
+    cur = up
+  }
+  return { from: null, rules: [] }
+}
+
+/**
+ * Whether a target answers to the typed text (already trimmed and lower-cased):
+ * by its title, its path or its host. Graphs, Alerts and the bell show the
+ * path, so a target with a title must still be found by it.
+ */
+export function targetMatches(t: Target, q: string): boolean {
+  return [t.title, t.path, t.host].some((v) => (v ?? '').toLowerCase().includes(q))
+}
+
+/** The palette row's second line: the path as well when a title replaced it as the label. */
+export function targetHint(t: Target): string {
+  return t.title != null ? `${t.path} · ${t.host ?? ''}` : (t.host ?? '')
 }

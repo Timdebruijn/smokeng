@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/timdebruijn/smokeng/internal/series"
 	"github.com/timdebruijn/smokeng/internal/store"
 	"github.com/timdebruijn/smokeng/internal/tree"
 )
@@ -74,9 +75,10 @@ type collector struct {
 	startWall time.Time
 	startMono time.Time
 	// series holds the extra per-packet distributions a probe measured beside
-	// the round trip. Only irtt fills this in, and only for the series its peer
-	// gave it the timestamps to compute; the rest stay absent rather than
-	// present-and-zero. See store.SeriesIPDVSend.
+	// the round trip, filled in by irtt for the series its peer gave it the
+	// timestamps to compute; the rest stay absent rather than present-and-zero.
+	// See store.SeriesIPDVSend. The http phases are not kept here: they ride on
+	// the pings, and finalize builds them from the pings that gave a sample.
 	series map[string][]int32
 }
 
@@ -173,7 +175,32 @@ type ping struct {
 	// Why the far end gave this probe no successful answer, when a probe type
 	// can tell (store.ProbeError); zero means it could not, or did not need to.
 	probeErr uint16
+	// Where the time of an http or https probe went, in series.All order of the
+	// phases: connect, tls, wait. A phase is only meaningful where phaseOK says
+	// its two stamps were taken. Kept per ping, not per bucket, so finalize can
+	// count only the probes whose sample it kept.
+	phase   [numPhases]time.Duration
+	phaseOK [numPhases]bool
+	// How long the far end held this probe between receiving it and replying,
+	// when the probe type learns that (ntp). finalize subtracts it from the
+	// round trip, but only when it is plausible for every probe of the interval
+	// that gave a sample; see hold in finalize. A negative value is implausible
+	// by construction, which is how a probe says its figure cannot be trusted.
+	hold    time.Duration
+	hasHold bool
+	// The server's receive and transmit stamps as wall-clock times, zero when
+	// the probe type has none. With this ping's own two stamps they give the
+	// clock offset.
+	srvRecv, srvXmit time.Time
 }
+
+// The three phases of an http or https probe, as indexes into ping.phase.
+const (
+	phaseConnect = iota
+	phaseTLS
+	phaseWait
+	numPhases
+)
 
 func newCollector(n int, late *atomic.Int64) *collector {
 	now := time.Now()
@@ -286,6 +313,36 @@ func (c *collector) onProbeError(idx int, code uint16) {
 	c.pings[idx].probeErr = code
 }
 
+// onPhases records where the time of this probe went. ok says which of the
+// phases were measured; the others are left out of the series rather than
+// stored as zero. It is a no-op once the bucket is finalized, and finalize
+// ignores it for a ping that gave no sample.
+func (c *collector) onPhases(idx int, phase [numPhases]time.Duration, ok [numPhases]bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.done {
+		return
+	}
+	c.pings[idx].phase, c.pings[idx].phaseOK = phase, ok
+}
+
+// onNTP records the server's Receive and Transmit Timestamps (T2 and T3) of
+// this probe's reply, as the raw 32.32 values. A stamp of zero is a server that
+// stamped nothing; the hold is then marked implausible rather than read as 0.
+func (c *collector) onNTP(idx int, t2, t3 uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.done {
+		return
+	}
+	p := &c.pings[idx]
+	p.hold, p.hasHold = ntpDuration(int64(t3-t2)), true
+	if t2 == 0 || t3 == 0 {
+		p.hold = -1
+	}
+	p.srvRecv, p.srvXmit = ntpTime(t2), ntpTime(t3)
+}
+
 func (c *collector) onTXKernel(idx int, t time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -343,6 +400,21 @@ func (c *collector) finalize(spec TargetSpec, bucket int64, cond conditions) sto
 	// the loop that builds Samples, so the two cannot disagree: a position is
 	// lost exactly when it was counted in Sent and contributed nothing.
 	lost := make([]bool, len(c.pings))
+	// The http phases of exactly the pings that contributed a sample below, so
+	// the series and the samples describe the same requests.
+	var phases [numPhases][]int32
+	// The probes that gave a sample and learned how long the server held them,
+	// with where their sample sits in m.Samples. Corrected afterwards, all or
+	// none, because whether the hold times can be trusted is a fact about the
+	// interval, not about one probe.
+	type heldProbe struct {
+		at       int
+		rtt      time.Duration
+		hold     time.Duration
+		offset   int32
+		offsetOK bool
+	}
+	var held []heldProbe
 	for i := range c.pings {
 		p := &c.pings[i]
 		if !p.sent {
@@ -419,8 +491,47 @@ func (c *collector) finalize(spec TargetSpec, bucket int64, cond conditions) sto
 		if us > math.MaxUint32 {
 			us = math.MaxUint32
 		}
+		if p.hasHold {
+			h := heldProbe{at: len(m.Samples), rtt: rtt, hold: p.hold}
+			// ((T2 - T1) + (T3 - T4)) / 2, in µs; one that does not fit an
+			// int32 is left out, not clamped, for the reason irttMicros gives.
+			if o := (p.srvRecv.Sub(tx) + p.srvXmit.Sub(p.rx)).Microseconds() / 2; o >= math.MinInt32 && o <= math.MaxInt32 {
+				h.offset, h.offsetOK = int32(o), true
+			}
+			held = append(held, h)
+		} else if spec.ProbeType == "ntp" {
+			// An ntp sample without the server's stamps cannot be corrected,
+			// and all or nothing means the others are then not corrected either.
+			held = append(held, heldProbe{at: len(m.Samples), rtt: rtt, hold: -1})
+		}
 		m.Samples = append(m.Samples, uint32(us))
 		lost[i] = false
+		for k := range phases {
+			// Not clamped, for the reason irttMicros gives.
+			if us := p.phase[k].Microseconds(); p.phaseOK[k] && us >= 0 && us <= math.MaxInt32 {
+				phases[k] = append(phases[k], int32(us))
+			}
+		}
+	}
+	// The hold time is plausible when it fits inside the round trip. If it does
+	// for every probe, each sample becomes the NTP delay, the network part of
+	// the round trip, as irtt's is. If it does not for even one, none is
+	// corrected, so that an absent series always means this interval's round
+	// trips include the server's hold time.
+	holdOK := true
+	for _, h := range held {
+		if h.hold < 0 || h.hold > h.rtt {
+			holdOK = false
+		}
+	}
+	if holdOK {
+		for _, h := range held {
+			m.Samples[h.at] = uint32((h.rtt - h.hold).Microseconds())
+		}
+	} else {
+		log.Printf("probe: %s (%s): the server's timestamps did not fit inside the round trip; "+
+			"this interval's samples include its hold time and the series that come from them are not recorded",
+			spec.label(), spec.Host)
 	}
 	slices.Sort(m.Samples)
 	m.Received = len(m.Samples)
@@ -448,6 +559,38 @@ func (c *collector) finalize(spec TargetSpec, bucket int64, cond conditions) sto
 		m.ProbeErr = new(modeOf(probeCounts))
 	}
 	m.Series = c.series
+	if spec.ProbeType == "http" || spec.ProbeType == "https" {
+		// Present even when empty: the prober measures these, and a lost
+		// interval has nothing to record, which is not "not measured".
+		// phase_tls exists for https only.
+		m.Series = map[string][]int32{}
+		for k, name := range [numPhases]string{series.PhaseConnect, series.PhaseTLS, series.PhaseWait} {
+			if k == phaseTLS && spec.ProbeType != "https" {
+				continue
+			}
+			slices.Sort(phases[k])
+			m.Series[name] = append([]int32{}, phases[k]...)
+		}
+	}
+	if spec.ProbeType == "ntp" && holdOK {
+		// Present even when empty, as for the http phases: a lost interval has
+		// nothing to record, which is not "not measured".
+		hold, offset := []int32{}, []int32{}
+		for _, h := range held {
+			hold = append(hold, int32(h.hold.Microseconds()))
+			if h.offsetOK {
+				offset = append(offset, h.offset)
+			}
+		}
+		if left := len(held) - len(offset); left > 0 {
+			log.Printf("probe: %s (%s): left out the clock offset of %d probe(s): the server's clock is "+
+				"more than 35 minutes from this prober's, which does not fit the stored value",
+				spec.label(), spec.Host, left)
+		}
+		slices.Sort(hold)
+		slices.Sort(offset)
+		m.Series = map[string][]int32{series.ServerProcessing: hold, series.ClockOffset: offset}
+	}
 	m.LossMask = lossMask(spec, m, lost)
 	return m
 }
@@ -462,7 +605,7 @@ func (c *collector) finalize(spec TargetSpec, bucket int64, cond conditions) sto
 // which flags and which counts rule a mask out, is store.LossMaskRecordable.
 func lossMask(spec TargetSpec, m store.Measurement, lost []bool) []byte {
 	switch spec.ProbeType {
-	case "", "icmp", "dns", "tcp", "http", "https":
+	case "", "icmp", "dns", "tcp", "http", "https", "ntp":
 	default:
 		return nil
 	}
