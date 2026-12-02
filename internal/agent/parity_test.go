@@ -83,6 +83,8 @@ func TestAnAgentMeasuresATargetExactlyAsTheMasterWould(t *testing.T) {
 			ProbeMode: new("spread"), PingsPerInterval: new(10)}),
 		leaf("stamp", "192.0.2.8", tree.Settings{ProbeType: new("stamp"), ProbePort: new(1862), DSCP: new(46),
 			ProbeMode: new("spread"), PingsPerInterval: new(7), TimeoutMS: new(800)}),
+		leaf("quic", "192.0.2.9", tree.Settings{ProbeType: new("quic"), ProbePort: new(8443), DSCP: new(34),
+			TimeoutMS: new(700)}),
 	}
 
 	srv := httptest.NewServer(api.New(master, api.Options{}, fstest.MapFS{}))

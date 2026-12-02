@@ -18,6 +18,7 @@ of them side by side, is in [Choosing a probe](choosing-a-probe.md).
 | `ntp` | NTP client request written | a reply carrying our nonce arrives, less the server's hold time | no reply within `timeout_ms`, a Kiss-o'-Death, or a server that says it has no time |
 | `doh` | request started (new connection) | the complete DNS answer has been read | timeout, refused or reset, TLS rejected, an HTTP status other than 200, an answer that is not a DNS response, or a response code other than NOERROR |
 | `stamp` | STAMP packet written (one session per interval) | a reply for that packet arrives, less the reflector's hold time | no reply within `timeout_ms`, or a refusal from the socket |
+| `quic` | QUIC Version Negotiation request written | a Version Negotiation reply carrying our connection IDs arrives | no reply within `timeout_ms`, or a refusal from the socket |
 
 Path discovery (traceroute) is not a probe type; see [Path discovery](#path-discovery).
 
@@ -40,13 +41,14 @@ failure* with a reason. The loss rail shows it labelled as smokeng's side, not t
 | Query or request that could not be built or written | send failure |
 | `ntp` Kiss-o'-Death (`RATE`, `DENY`, `RSTR` or another code), or a server that says it is unsynchronised | loss, with which as the probe error; see [NTP](#ntp) |
 | `stamp` socket refusal (an ICMP port unreachable) | loss for the packets sent so far with no reply, with `connection refused` as the probe error; later packets are still sent; see [STAMP](#stamp) |
+| `quic` socket refusal (an ICMP port unreachable) | loss, with `connection refused` as the probe error; see [QUIC](#quic) |
 | `irtt` session that never opened | send failure for every probe of the interval |
 | A lookup that fails for any reason on a name that never resolved, or that gives no address of the target's family. A name that resolved earlier in this run of the prober keeps being probed at its last address while the resolvers fail, and is no data once the resolvers answer that the record is gone and none of them has it. After a restart nothing is remembered, so a name that does not resolve then is no data | **no data**, reason `no address to send to`; nothing is sent |
 | The prober's routing table has no route to the target's address, asked once per interval before any probe is sent | **no data**, reason `no route to the target` |
 | `irtt` session that paced fewer packets than asked | not counted at all; the interval is narrower |
 | Receive queue overflow on the ICMP socket | interval flagged `dropped replies`; some loss is ours |
 
-**The probe error** says why `tcp`, `http(s)`, `doh`, `dns`, `ntp` and `stamp` probes failed at the service. Each
+**The probe error** says why `tcp`, `http(s)`, `doh`, `dns`, `ntp`, `quic` and `stamp` probes failed at the service. Each
 interval keeps the commonest one, like the ICMP error and the send reason. The graph shows it as
 a badge beside the plot with a count, the overview row names it under the host, and the target's
 page lists it above the figures. It is in the CSV download and the measurements API as
@@ -481,13 +483,69 @@ change when the smoke changed?
   of v0.26.0 or later to send them.
 - `dscp` and `packet_size` do not apply.
 
+## QUIC
+
+**Read this first: this probe does not make a QUIC connection.** It sends one packet and times
+the server's refusal to speak the version in it. It shows that a QUIC stack answers on the port
+and how long the path takes. It does not show that a handshake, the certificate or HTTP/3 works,
+and a server that answers Version Negotiation and then refuses every handshake reads as healthy.
+Use [`https`](#http-and-https) for the service and `quic` for the path to its UDP port.
+
+**What it needs at the far end.** Any QUIC server, on the port it listens on (UDP 443 for
+HTTP/3). Nothing is installed or enabled for it: answering a version it does not know is part of
+QUIC (RFC 9000 section 6) and costs the server no cryptography.
+
+**Times** one round trip, on a UDP socket of its own so the kernel can stamp it, as for `dns`
+and `ntp`. The packet is exactly 1200 octets, because RFC 9000 section 14.1 lets a server
+ignore a smaller first datagram and not answer it: a long header (first octet `0xc0`) with a
+version of the reserved pattern `0x?a?a?a?a` (RFC 9000 section 15, so never a real version), a
+random 8-octet Destination Connection ID, a random 8-octet Source Connection ID, then zeros. The
+IDs and the version are new for every probe, from the system's random source.
+
+- **A reply is ours** when it is a long header packet with version 0 (Version Negotiation,
+  RFC 9000 section 17.2.1), its Destination Connection ID is our Source Connection ID and its
+  Source Connection ID is our Destination Connection ID (the server swaps them, RFC 8999
+  section 6), and it lists at least one version, in whole 4-octet entries, none of them the one
+  we sent (RFC 9000 section 6.2: a client discards one that does). Anything else is ignored and
+  the probe goes on waiting until its timeout; a connected socket limits who may write to us,
+  not what they write.
+- **The sample is the round trip.** Nothing is taken out of it: a Version Negotiation reply
+  needs no cryptography, so the server holds the packet for as long as it takes to read it and
+  answer. There is no hold time and no extra series.
+- **Loss** is no accepted reply within `timeout_ms`. An ICMP port unreachable (nothing
+  listening on the port) is loss with the probe error `connection refused`, not a send failure;
+  a failed write is a send failure with its reason, as for `ntp`.
+- **What it tells you that `tcp` on 443 does not.** UDP 443 is queued, rate limited and
+  filtered differently from TCP 443. The two side by side show whether the path treats them
+  alike ([Choosing a probe](choosing-a-probe.md)).
+
+**Why not a handshake.** A prototype on 2026-12-02 timed "first Initial out, first server
+packet in" through a QUIC library. Against www.google.com, where the path was 8 ms, it read
+about 96 ms; a Version Negotiation round trip beside it read 8.27 ms and a TCP connect 9.2 ms.
+It depended on whether the ClientHello fitted one datagram or went in two, and under 10% loss a
+retransmitted Initial read as a 1020 ms sample instead of as loss. The Version Negotiation round
+trip read 8.42 ms to cloudflare.com and 8.27 ms to www.google.com beside TCP connects of 9.1 and
+9.2 ms; 40 of 40 probes were answered, by a `golang.org/x/net/quic` server, Cloudflare and
+Google, with replies of 27, 27 and 35 octets.
+
+**Load.** 1200 octets out and a few tens back per probe. The reply is smaller than the request,
+so the probe amplifies nothing. A default burst is twenty packets of 1200 octets.
+
+**Not measured.** QUIC stacks other than the three named above; whether a server limits Version
+Negotiation under a burst, which would read as loss on the path; IPv6.
+
+Settings: `probe_port` (default 443), `dscp`, `timeout_ms`; `packet_size` does not apply, since
+a packet is always 1200 octets, and neither do the TLS settings, since there is no TLS. An
+agent older than this release is not sent `quic` targets; see
+[Remote agents](agents.md#versions).
+
 ## Which settings apply
 
 | Setting | Applies to | Notes |
 | --- | --- | --- |
 | `packet_size` | `icmp`, `irtt` | Payload bytes for `icmp`, packet length for `irtt`; 12 to 9000 on write |
-| `dscp` | `icmp`, `dns`, `tcp`, `http`, `https`, `irtt`, `ntp`, `doh`, `stamp` | Not path discovery. **Admin only** to set |
-| `timeout_ms` | all | Per probe for `dns`, `tcp`, `http`, `https`, `doh`, `ntp`. For `icmp`, `irtt` and `stamp`, an interval is closed `timeout_ms` after it ends |
+| `dscp` | `icmp`, `dns`, `tcp`, `http`, `https`, `irtt`, `ntp`, `doh`, `stamp`, `quic` | Not path discovery. **Admin only** to set |
+| `timeout_ms` | all | Per probe for `dns`, `tcp`, `http`, `https`, `doh`, `ntp`, `quic`. For `icmp`, `irtt` and `stamp`, an interval is closed `timeout_ms` after it ends |
 
 `dscp` marks the prober's traffic on the network it runs on, so only a global admin can set it:
 a user with an edit grant on a subtree is refused (`internal/api/targets.go`). `retention_s` is
@@ -506,7 +564,7 @@ targets, with `dscp = 46` and `0`, shows whether the network treats them differe
   Without it, `icmp` falls back to a raw socket if the process may open one (root or
   `CAP_NET_RAW`), flagged `raw socket`. Path discovery has no fallback: without the sysctl no
   path is recorded.
-- `dns`, `ntp`, `stamp`, `tcp`, `http`, `https`, `doh` and `irtt` use ordinary UDP and TCP sockets and need no
+- `dns`, `ntp`, `stamp`, `quic`, `tcp`, `http`, `https`, `doh` and `irtt` use ordinary UDP and TCP sockets and need no
   privilege. `stamp` sets the IP TTL of its packets to 255, which needs none either.
 
 ## Dual stack and what a name resolves to
@@ -618,13 +676,13 @@ page and the graph show it. There is no instance-wide switch.
 
 ## Timing accuracy
 
-`icmp`, `dns`, `ntp` and `stamp` are kernel-timestamped, so what they report is the network and not the
+`icmp`, `dns`, `ntp`, `stamp` and `quic` are kernel-timestamped, so what they report is the network and not the
 network plus whatever delayed the prober. `tcp`, `http`, `https`, `doh` and `irtt` are timed around a
 userspace call and carry the `userspace TX/RX` flag on every measurement. A band widened by a
 busy prober must never be readable as a slow service.
 
 Under heavy load the userspace-timed `tcp` band widened about thirteenfold while the
-kernel-timed `icmp` and `dns` did not move (`ntp` and `stamp` are stamped the same way as `dns`); the numbers are in [DESIGN.md](../DESIGN.md). If this
+kernel-timed `icmp` and `dns` did not move (`ntp`, `stamp` and `quic` are stamped the same way as `dns`); the numbers are in [DESIGN.md](../DESIGN.md). If this
 matters for your `tcp` and `http` targets, run the prober as its own process; see
 [Operations](operations.md).
 

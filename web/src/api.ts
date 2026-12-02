@@ -372,7 +372,7 @@ export interface TargetSettings {
   packet_size: SettingValue<number>
   dscp: SettingValue<number>
   agents: SettingValue<string>
-  /** What the N probes of an interval are: icmp, dns, tcp, http, https, irtt, ntp, doh, stamp. */
+  /** What the N probes of an interval are: icmp, dns, tcp, http, https, irtt, ntp, doh, stamp, quic. */
   probe_type: SettingValue<string>
   /** 0 means "the default for this probe type"; tcp has none and requires one. */
   probe_port: SettingValue<number>

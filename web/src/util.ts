@@ -499,7 +499,7 @@ const USERSPACE_FLAGS = 0b11
  * with a reply.
  * tcp, http(s), doh and irtt are timed around a userspace call or handed a duration,
  * so the pair is how they work, and a dot that can never be green says
- * nothing. icmp, dns, ntp and stamp are stamped by the kernel: there the pair means
+ * nothing. icmp, dns, ntp, stamp and quic are stamped by the kernel: there the pair means
  * that failed, and it counts.
  */
 export function countedFlags(flags: number, probeType: unknown): number {

@@ -15,7 +15,7 @@ Two types on the same host, as sibling targets, show where the difference lies.
 | A router | [`icmp`](probes.md#icmp), [`stamp`](probes.md#stamp) if it runs a reflector, and [`tcp`](probes.md#tcp) or [`irtt`](probes.md#irtt) on the same path | The router's control plane (`icmp`) against the path with the router's hold time taken out (`stamp`) |
 | A link with your software at both ends | [`irtt`](probes.md#irtt) and [`icmp`](probes.md#icmp) | Jitter per direction and the far end's hold time (`irtt`), against the plain round trip |
 | A resolver | [`dns`](probes.md#dns) on UDP 53 and [`doh`](probes.md#doh) on its DoH front end | A resolver fast on UDP 53 and slow, or broken, behind HTTPS |
-| A web service | [`tcp`](probes.md#tcp) and [`https`](probes.md#http-and-https) | The handshake (the path) against the request to the response headers (the path plus the service) |
+| A web service | [`tcp`](probes.md#tcp) and [`https`](probes.md#http-and-https), and [`quic`](probes.md#quic) if it serves HTTP/3 | The handshake (the path) against the request to the response headers (the path plus the service), and whether the path treats UDP 443 differently from TCP 443 |
 | A time server | [`ntp`](probes.md#ntp) and [`icmp`](probes.md#icmp) | The server's hold time and clock offset, and whether loss is the server's rate limiter or the path |
 | A TCP service that is not HTTP | [`tcp`](probes.md#tcp) and [`icmp`](probes.md#icmp) | The host answering against the service answering |
 
@@ -56,6 +56,13 @@ arrives and when it leaves, and smokeng takes that hold time out of the sample. 
 wide and `stamp` is not, the width is the router's handling of echo and not the path. The
 hold time has its own plot ([Hold time plot](reading-graphs.md#hold-time-plot-for-stamp)).
 This has not been measured against a router; see [Limits](#limits-to-know-before-trusting-it).
+
+**`tcp` beside `quic` on 443.** Both sample the path to the service, over different
+transports. UDP 443 is queued, rate limited and filtered differently from TCP 443, so a `quic`
+band that is wider or lossier than the `tcp` one beside it is the path treating UDP 443
+differently, or a QUIC stack that is slow to answer. `quic` times one Version Negotiation round
+trip, with no handshake, certificate or HTTP/3 in it ([QUIC](probes.md#quic)), so it cannot say
+that HTTP/3 works; put `https` on the same host for the service.
 
 **`ntp` beside `icmp`.** `ntp` reports the round trip less the server's hold time, plus
 `server_processing` and `clock_offset`
@@ -107,6 +114,18 @@ host = "192.0.2.1"                   # a port the router listens on
 address_family = "v4"
 probe_type = "tcp"
 probe_port = 22
+
+# A web service that serves HTTP/3: TCP 443 against UDP 443.
+[targets."Web/shop/tcp"]
+host = "198.51.100.20"
+address_family = "v4"
+probe_type = "tcp"
+probe_port = 443
+
+[targets."Web/shop/quic"]
+host = "198.51.100.20"
+address_family = "v4"
+probe_type = "quic"                  # port 443 unless probe_port says otherwise
 
 # A link with irtt server at the far end.
 [targets."Links/site-b"]
@@ -207,11 +226,14 @@ against a resolver that already offers DoH.
 - `stamp` needs a STAMP Session-Reflector or a TWAMP Light reflector, default port 862, with
   the prober's address allowed ([STAMP](probes.md#stamp)). smokeng is the sender only, in the
   unauthenticated mode.
+- `quic` needs any QUIC server, default port 443, and nothing else ([QUIC](probes.md#quic)).
 - `ntp` is meant for time servers you operate ([NTP](probes.md#ntp)). The public pool is not a
   measurement target.
 
 **Load.**
 
+- A `quic` sample is 1200 octets out and a few tens back, so it amplifies nothing; a default burst
+  is twenty packets of 1200 octets.
 - Every `https` and `doh` sample is a new connection with its handshakes, and there is no
   keep-alive. A burst of `doh` at the default settings is twenty new TLS connections in a fifth
   of a second, which a resolver or its load balancer may limit.
@@ -224,7 +246,7 @@ against a resolver that already offers DoH.
 
 ## What is kernel-timestamped and what is not
 
-`icmp`, `dns`, `ntp` and `stamp` are timestamped by the kernel on Linux. `tcp`, `http`,
+`icmp`, `dns`, `ntp`, `stamp` and `quic` are timestamped by the kernel on Linux. `tcp`, `http`,
 `https`, `doh` and `irtt` are timed around a userspace call and carry the `userspace TX/RX`
 flag on every measurement ([Timing accuracy](probes.md#timing-accuracy)). So when you put a
 kernel-stamped type beside a userspace one, a wider userspace band is not automatically the
@@ -236,6 +258,12 @@ heavy load while `icmp` and `dns` did not move. Read the badge row first
 
 - `stamp` has been measured against twampy as a TWAMP Light responder, and against no router
   ([STAMP](probes.md#stamp)). Try it on one target beside `icmp` or `tcp` first.
+- `quic` shows that a QUIC stack answers Version Negotiation and how long the path takes. It
+  does not show that a handshake, the certificate or HTTP/3 works: a server that answers and
+  then refuses every handshake reads as healthy. It has been measured against
+  `golang.org/x/net/quic`, Cloudflare and Google, and not against other QUIC stacks, nor over
+  IPv6. Whether a server limits Version Negotiation under a burst is not known
+  ([QUIC](probes.md#quic)).
 - A reflector that answers from another address than the one asked reads as 100% loss with no
   reason. Point the target at the address the reflector answers from.
 - A burst against a router's reflector may be policed, and that reads as loss on the path. If
@@ -243,7 +271,7 @@ heavy load while `icmp` and `dns` did not move. Read the badge row first
   and try `probe_mode = "spread"`.
 - `doh` in burst mode against a public resolver has not been measured. Use `spread` and few
   probes for a resolver you do not run.
-- An agent older than the master is not sent the newer types (`ntp`, `doh`, `stamp`) and is
+- An agent older than the master is not sent the newer types (`ntp`, `doh`, `stamp`, `quic`) and is
   shown as unable to measure them ([Remote agents](agents.md#versions)).
 - An `http` or `https` target stores three to four times what an `icmp` target does, because
   of the phase series ([DESIGN.md section 3.5](../DESIGN.md#35-storage-size-honestly)).

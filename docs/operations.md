@@ -438,8 +438,8 @@ prober measures both families in every case.
 **A target of a later probe type needs both sides to be new.** A probe type added after `icmp`,
 `dns`, `tcp`, `http`, `https` and `irtt` has a feature word, `probe-` followed by the type. An
 agent lists the words it knows in `X-Agent-Features` when it asks for its targets, and the master
-sends a target of such a type only to an agent that listed its word. `ntp`, `doh` and `stamp` are such
-types (`probe-ntp`, `probe-doh`, `probe-stamp`); an agent older than the release that added one is not sent
+sends a target of such a type only to an agent that listed its word. `ntp`, `doh`, `stamp` and `quic` are such
+types (`probe-ntp`, `probe-doh`, `probe-stamp`, `probe-quic`); an agent older than the release that added one is not sent
 targets of that type and is shown as unable to measure them:
 
 | Master | Agent | A target of a later probe type is |
@@ -506,7 +506,7 @@ Reasons to want that:
 
 The decision rule:
 
-- **Only `icmp`, `dns`, `ntp` or `stamp` targets?** Change nothing. Their timestamps are taken in the
+- **Only `icmp`, `dns`, `ntp`, `stamp` or `quic` targets?** Change nothing. Their timestamps are taken in the
   kernel as the packet crosses the wire, so load in the process cannot move them.
 - **`tcp`, `http`, `https`, `doh` or `irtt` targets, on an instance whose UI gets real traffic?**
   Run the prober as its own process. A TCP or TLS handshake completes inside the kernel and

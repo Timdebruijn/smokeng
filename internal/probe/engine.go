@@ -272,7 +272,7 @@ func Measurable(res tree.Resolved) bool { return NotMeasured(res) == "" }
 // is only answerable once inheritance has been resolved, which is here.
 func validateSpec(spec TargetSpec) error {
 	switch spec.ProbeType {
-	case "", "icmp", "dns", "http", "https", "doh", "stamp":
+	case "", "icmp", "dns", "http", "https", "doh", "stamp", "quic":
 		return nil
 	case "tcp":
 		if spec.ProbePort == 0 {
@@ -762,7 +762,7 @@ func (e *Engine) traceOnce(ctx context.Context, spec TargetSpec) {
 
 // runUserspaceProbe dispatches the probe types that do not share the icmp
 // socket. Most of them are timed around a userspace call and finalize flags
-// their measurements accordingly; dns and ntp are the exceptions, running on a
+// their measurements accordingly; dns, ntp and quic are the exceptions, running on a
 // socket of their own so the kernel can stamp them (dnssocket.go). Either way the flags say
 // which happened, because a band widened by a busy prober must not read as a
 // slow service.
@@ -772,6 +772,8 @@ func runUserspaceProbe(ctx context.Context, col *collector, idx int, addr netip.
 		probeDNS(ctx, col, idx, addr, spec)
 	case "ntp":
 		probeNTP(ctx, col, idx, addr, spec)
+	case "quic":
+		probeQUIC(ctx, col, idx, addr, spec)
 	case "tcp":
 		probeTCP(ctx, col, idx, addr, spec)
 	case "doh":

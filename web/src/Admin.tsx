@@ -60,6 +60,7 @@ const SETTINGS: SettingDef[] = [
       { value: 'ntp', label: 'ntp — time request to a server you run; needs probes at least 2 s apart' },
       { value: 'doh', label: 'doh — DNS over HTTPS; every probe is a cold connection with two handshakes' },
       { value: 'stamp', label: 'stamp — STAMP session (RFC 8762); needs a STAMP or TWAMP Light reflector at the far end' },
+      { value: 'quic', label: 'quic — one QUIC Version Negotiation round trip on UDP; any QUIC server answers, no handshake is made' },
     ],
   },
   { key: 'interval_s', label: 'Interval', unit: DURATION_FORMAT, kind: 'duration', min: 1 },
@@ -92,8 +93,8 @@ const SETTINGS: SettingDef[] = [
     kind: 'number',
     min: 1,
     max: 65535,
-    types: ['dns', 'tcp', 'http', 'https', 'irtt', 'ntp', 'doh', 'stamp'],
-    hint: 'Unset uses the default for the type — 53, 80, 443, 2112, 123, 443 for doh, 862 for stamp. tcp has no default and needs one.',
+    types: ['dns', 'tcp', 'http', 'https', 'irtt', 'ntp', 'doh', 'stamp', 'quic'],
+    hint: 'Unset uses the default for the type — 53, 80, 443, 2112, 123, 443 for doh, 862 for stamp, 443 for quic. tcp has no default and needs one.',
   },
   {
     key: 'dns_query',
