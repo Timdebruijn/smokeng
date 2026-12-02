@@ -61,7 +61,8 @@ import {
   showsFamily,
   summarise,
   fromLocalInput,
-  measurementLabel,
+  STATUS_LABEL,
+  seriesStatus,
   minMax,
   refreshMs,
   toLocalInput,
@@ -354,13 +355,25 @@ test('countUnacked skips acknowledged and silenced alerts', () => {
   assert.equal(countUnacked([{}, { acked: true }, { silenced: true }, { acked: false, silenced: false }]), 2)
 })
 
-test('measurementLabel puts no data before loss before flags', () => {
-  assert.equal(measurementLabel({ sent: 0, loss: 3, flagged: 2 }), 'no data')
-  assert.equal(measurementLabel({ sent: 10, loss: 1, flagged: 2 }), 'loss')
-  assert.equal(measurementLabel({ sent: 10, loss: 0, flagged: 2 }), 'flagged')
-  assert.equal(measurementLabel({ sent: 10, loss: 0, flagged: 0 }), 'clean')
-  assert.equal(measurementLabel({ flagged: 1 }), 'flagged')
-  assert.equal(measurementLabel({}), 'clean')
+test('STATUS_LABEL says the same four words the dot is drawn for', () => {
+  assert.deepEqual(STATUS_LABEL, { nodata: 'no data', loss: 'loss', flagged: 'flagged', ok: 'clean' })
+})
+
+test('seriesStatus: no data before loss before flags before clean, over the whole window', () => {
+  const f = (x: number[]) => Uint8Array.from(x)
+  const n = (x: number[]) => Float64Array.from(x)
+  assert.equal(seriesStatus({ sent: n([]), received: n([]), flags: f([]) }, 'icmp'), 'nodata')
+  assert.equal(seriesStatus({ sent: n([0, 0]), received: n([0, 0]), flags: f([4, 0]) }, 'icmp'), 'nodata')
+  assert.equal(seriesStatus({ sent: n([10, 10]), received: n([0, 0]), flags: f([0, 0]) }, 'icmp'), 'loss')
+  assert.equal(seriesStatus({ sent: n([10, 10]), received: n([10, 9]), flags: f([4, 0]) }, 'icmp'), 'loss')
+  assert.equal(seriesStatus({ sent: n([10, 10]), received: n([10, 10]), flags: f([0, 4]) }, 'icmp'), 'flagged')
+  assert.equal(seriesStatus({ sent: n([10, 10]), received: n([10, 10]), flags: f([0, 0]) }, 'icmp'), 'ok')
+})
+
+test('seriesStatus: the userspace pair is clean on tcp and counts on icmp', () => {
+  const s = { sent: Float64Array.of(10), received: Float64Array.of(10), flags: Uint8Array.of(0b11) }
+  assert.equal(seriesStatus(s, 'tcp'), 'ok')
+  assert.equal(seriesStatus(s, 'icmp'), 'flagged')
 })
 
 test('screenTitle names every screen, detail after its target', () => {

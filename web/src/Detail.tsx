@@ -36,7 +36,7 @@ import {
   namedFlags,
   POSITIONAL_TITLE,
   positionalCount,
-  measurementLabel,
+  STATUS_LABEL,
   rangeWords,
   rowStatus,
   STATUS_COLOR,
@@ -196,11 +196,7 @@ export default function Detail({
       <div className="detail-head">
         <StatusDot
           background={STATUS_COLOR[status]}
-          label={measurementLabel({
-            sent: status === 'nodata' ? 0 : 1,
-            loss: status === 'loss' ? 1 : 0,
-            flagged: status === 'flagged' ? 1 : 0,
-          })}
+          label={STATUS_LABEL[status]}
         />
         <h1>{target.title ?? target.path}</h1>
         {/* The probe type belongs on the identity line, not buried in the

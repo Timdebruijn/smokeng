@@ -14,10 +14,13 @@ import {
   FLAG_SEND_FAILED,
   isV6,
   POSITIONAL_TITLE,
-  measurementLabel,
   PROBE_ERROR_TITLE,
   probeErrorCounts,
   QUALITY_FLAGS as FLAGS,
+  seriesStatus,
+  STATUS_COLOR,
+  STATUS_LABEL,
+  type RowStatus,
   type Family,
 } from './util'
 import { setCursor, subscribeCursor } from './crosshair'
@@ -258,6 +261,12 @@ export default function Plot({
   // loading and after an error. The summary already says so for a screen reader.
   const [empty, setEmpty] = useState(false)
   const [summary, setSummary] = useState('')
+  // The state of the window shown, as on the overview row. Null until the
+  // first read has come back, and again after a failed one: there is nothing
+  // measured to claim then, so the mark stays blank, never "clean". A refresh
+  // keeps the last state until the new rows are in, as the plot keeps its
+  // drawing: blanking it on every live tick would make the mark blink.
+  const [status, setStatus] = useState<RowStatus | null>(null)
   const [figures, setFigures] = useState('')
   const look = useLookTick()
   // Set only when the measurements fetch itself failed — not when it
@@ -423,6 +432,8 @@ export default function Plot({
       .then((series) => {
         if (cancelled || !workerRef.current) return
         setFetchError(null)
+        // Before the buffers go to the worker below.
+        setStatus(seriesStatus(series, probeType))
         const n = series.ts.length
         const rows: RowIndex = {
           ts: series.ts.slice(),
@@ -508,6 +519,7 @@ export default function Plot({
         setEmpty(false)
         setRowCount(0)
         setQuality([])
+        setStatus(null)
         setFetchError(e.message)
         setSummary(`${plotName}: measurements failed to load.`)
         setFigures('')
@@ -567,8 +579,6 @@ export default function Plot({
     setCursor(null)
   }
 
-  const flagged = quality.filter((q) => !q.aboutTarget && !q.expected).length
-
   // The keyboard moves the same shared cursor the mouse does, one row at a time;
   // the draw it triggers leaves the readout lines in linesRef, which go into the
   // live region as text.
@@ -625,7 +635,11 @@ export default function Plot({
   return (
     <section className="card plot">
       <div className="plot-head">
-        <StatusDot background={dotColour(flagged)} label={measurementLabel({ flagged })} />
+        {status ? (
+          <StatusDot background={STATUS_COLOR[status]} label={STATUS_LABEL[status]} />
+        ) : (
+          <span className="dot" aria-hidden="true" />
+        )}
         {onOpenDetail ? (
           <Heading>
             <NavLink className="plot-title link-title" route={{ view: 'detail', detailId: target.id }} onGo={onOpenDetail}>
@@ -707,13 +721,4 @@ export default function Plot({
       {onOpenDetail && <PlotFigures text={figures} />}
     </section>
   )
-}
-
-// The status dot beside a plot's name. It reports whether smokeng could measure
-// cleanly, not whether the network is fast: a widened band with a flag on it
-// has an attributable cause, and that is what the colour is for. A badge about
-// the target (aboutTarget) is not counted: the measurement it sits on was clean.
-// Nor is an expected one: that probe type has it on every interval with a reply.
-function dotColour(flagged: number): string {
-  return flagged === 0 ? 'var(--good)' : 'var(--warn)'
 }

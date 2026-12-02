@@ -22,6 +22,8 @@ import {
   screenTitle,
   seriesKey,
   seriesLabel,
+  STATUS_COLOR,
+  STATUS_LABEL,
   graphGroups,
   graphsChoicesSearch,
   nextSearch,
@@ -31,7 +33,7 @@ import {
   type PlotSeries,
   type Route,
 } from './util'
-import { Announcer, ErrorText, keepInView, LivePill, NavLink, ResetZoom, useTimeWindow, PlotHelp, LogPill, SpanLabel, useCustomRange } from './shared'
+import { Announcer, ErrorText, keepInView, LivePill, NavLink, ResetZoom, useTimeWindow, PlotHelp, LogPill, SpanLabel, useCustomRange, StatusDot } from './shared'
 
 type View = Route['view']
 
@@ -717,7 +719,8 @@ function Unmeasured({
   return (
     <section className="card plot">
       <div className="plot-head">
-        <span className="dot" style={{ background: 'var(--dim)' }} aria-hidden="true" />
+        {/* Nothing is sent for it, which is what "no data" means everywhere. */}
+        <StatusDot background={STATUS_COLOR.nodata} label={STATUS_LABEL.nodata} />
         <Heading>
           <NavLink className="plot-title link-title" route={{ view: 'detail', detailId: target.id }} onGo={onOpenDetail}>
             {target.title ?? target.path}
