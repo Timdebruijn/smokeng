@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type AnchorHTMLAttributes, type ReactNode, type RefObject } from 'react'
-import { csvCell, isPlainClick, rangeWords, refreshMs, routeSearch, zoomOut, type Route, parseWindow, windowSearch, type Zoom, openTargetName } from './util'
+import { csvCell, isPlainClick, rangeWords, refreshMs, routeSearch, zoomOut, type Route, parseWindow, windowSearch, type Zoom, openTargetName, guideURL } from './util'
 import { fmtWhen } from './layout'
 import { errorField, type ErrorForm } from './format'
 
@@ -51,9 +51,11 @@ export function keepInView(el: HTMLElement | null) {
  * Text that explains a label or badge, reachable by keyboard and touch where a
  * title attribute is not. The children become a button that opens a native
  * popover; the browser centres it in the window, so it is never cut off, and
- * handles Esc and a press outside. `className` styles the button.
+ * handles Esc and a press outside. `className` styles the button. `text` may
+ * hold a list or a link: the popover follows its button in the tab order, so a
+ * link in it is reached by Tab, and Esc gives the focus back to the button.
  */
-export function Hint({ text, className, children }: { text: string; className?: string; children: ReactNode }) {
+export function Hint({ text, className, children }: { text: ReactNode; className?: string; children: ReactNode }) {
   const id = useId()
   return (
     <>
@@ -64,6 +66,39 @@ export function Hint({ text, className, children }: { text: string; className?: 
         {text}
       </div>
     </>
+  )
+}
+
+/**
+ * The "help" button of a screen with plots: how to read one, then what that
+ * screen's own controls do (`children`). What is said here is what the plot
+ * draws (render.worker.ts, Plot.tsx); docs/reading-graphs.md has the rest.
+ */
+export function PlotHelp({ version, children }: { version?: string; children: ReactNode }) {
+  return (
+    <Hint
+      className="pill"
+      text={
+        <>
+          <ul className="hint-list">
+            <li>The blue smoke is every ping, not an average. It is darker where many pings landed. A wide haze means the times jump around.</li>
+            <li>The line is the median ping.</li>
+            <li>The strip at the bottom, loss, is empty when nothing was lost. The further its colour is from the background, the more was lost.</li>
+            <li>A break in the line is a gap: no data there. A break with the strip at its strongest under it means every ping was lost.</li>
+            <li>A dashed amber line marks where the route to the target changed.</li>
+            <li>A badge beside a target's name says its measurement was weakened. Press it to read why.</li>
+          </ul>
+          <p>{children}</p>
+          <p>
+            <a href={guideURL(version)} target="_blank" rel="noopener noreferrer">
+              Full guide on GitHub (opens in a new tab)
+            </a>
+          </p>
+        </>
+      }
+    >
+      help
+    </Hint>
   )
 }
 

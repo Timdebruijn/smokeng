@@ -18,6 +18,7 @@ import {
   rangeWords,
   noDataNote,
   overviewState,
+  guideURL,
   countedFlags,
   countUnacked,
   csvCell,
@@ -759,4 +760,13 @@ test('rulesCovering: a scoped view ends at its top node', () => {
   assert.deepEqual(rulesCovering(3, nodes, []), { from: null, rules: [] })
   const top = { id: 10, target_id: 2 }
   assert.deepEqual(rulesCovering(3, nodes, [top]), { from: 2, rules: [top] })
+})
+
+test('guideURL points a release at its own tag and anything else at main', () => {
+  const at = (ref: string) => `https://github.com/Timdebruijn/smokeng/blob/${ref}/docs/reading-graphs.md`
+  assert.equal(guideURL('v0.35.0'), at('v0.35.0'))
+  assert.equal(guideURL('0.35.0'), at('v0.35.0'))
+  for (const v of ['dev', 'unknown', '', undefined, 'v0.35.0-3-gabc1234', 'abc1234-dirty', 'v0.35.0-rc1', 'v0.35']) {
+    assert.equal(guideURL(v), at('main'), String(v))
+  }
 })

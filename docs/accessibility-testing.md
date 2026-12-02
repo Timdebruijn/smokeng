@@ -40,12 +40,13 @@ heard through a screen reader, so a miss there is a finding and not a mistake in
    target's screen and closes the bell, and the last item in the bell opens Alerts.
 2. **Read a plot.** On Graphs, change the range, pause and resume live updates, switch the
    log scale. Go from plot to plot by heading. Tab to a plot and move its cursor with the
-   arrow keys, Home and End. Turn on compare and read the comparison. Open the explanation of
-   a quality badge if one shows.
+   arrow keys, Home and End. Open help, Tab to its link and close it with Esc. Turn on compare
+   and read the comparison. Open the explanation of a quality badge if one shows.
    *Expect:* each plot has a heading and a sentence with its figures; the cursor reads one
    interval; a gap reads as no data, not as zero; the window you chose (a range button, a
    custom range, a zoom, zoom out, reset zoom), the log scale, pausing and resuming are
-   announced. Turning compare on or off is not.
+   announced. Turning compare on or off is not. Help opens, its link can be reached with Tab
+   and says it opens a new tab, and Esc closes it with the focus back on the button.
 3. **Prove a problem on one target.** Open a target's detail. Read its figures, the
    explanations behind Spread, Availability and Coverage, the availability table and the Alerts
    section (the rules that cover the target, each firing or not, and its recent history). Export

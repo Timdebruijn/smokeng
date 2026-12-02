@@ -12,6 +12,9 @@ tree](images/graphs.png)
 is the target tree, and the toolbar sets the time range, log scale, live follow, and the
 compare overlay.*
 
+The same summary, in a few lines, is behind **help** in the toolbar of the graphs view and
+beside the range buttons of the detail view, with a link to this page.
+
 ## The smoke
 
 Each pixel column pools every measurement whose interval overlaps that column, deposits
