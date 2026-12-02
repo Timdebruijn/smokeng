@@ -117,8 +117,8 @@ func TestTakingAnAgentOffATargetEndsWhatWasFiringFromIt(t *testing.T) {
 	if got := firingFrom(m); len(got) != 1 || got[store.LocalAgentID].Rule == nil {
 		t.Errorf("after taking the agent off, firing %+v, want the master's alert alone", got)
 	}
-	// A batch the agent had buffered can still arrive. It must not start a
-	// state nothing could clear.
+	// A batch that passed the ingest check just before the change can still
+	// reach the manager. It must not start a state nothing could clear.
 	m.Observe(ctx, []alert.Input{inputFrom(leaf, agentID, 2, 10, 0), inputFrom(leaf, agentID, 3, 10, 0)})
 	if got := firingFrom(m); len(got) != 1 {
 		t.Errorf("late intervals of the agent changed what is firing: %+v", got)

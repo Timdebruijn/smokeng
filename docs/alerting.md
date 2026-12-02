@@ -381,8 +381,8 @@ import`) is seen when it starts:
 
 No resolve is sent, since nothing recovered; Alertmanager expires the alert when it stops being
 repeated, and the history shows the alert firing with no line for it clearing. An interval of a
-family the target is not measured over, or from an agent it is not measured from, is stored but
-not evaluated. Put back, the series starts again as a new one does: the rule fires after its own
+family the target is not measured over is stored but not evaluated; one from an agent the target
+is not assigned to is not accepted at all. Put back, the series starts again as a new one does: the rule fires after its own
 count of bad intervals, not at once.
 
 This does not cover a series that stops for another reason: an agent that is offline or disabled

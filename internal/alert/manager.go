@@ -165,7 +165,8 @@ func (m *Manager) Reload(ctx context.Context) error {
 	// measured over, or its agent is not one the target is measured from. No
 	// interval of that series will arrive, and Observe does not evaluate one
 	// that does: the prober's old loop is stopped only after this returns, and
-	// an agent can still send a batch it had buffered.
+	// an agent's batch can pass the ingest check just before the change and
+	// reach Observe just after it.
 	//
 	// The rule no longer reaches the target: a nearer node got rules of its
 	// own, which replace the inherited ones, or the target was moved out from
@@ -263,10 +264,11 @@ func (m *Manager) Observe(ctx context.Context, ms []Input) {
 		if !slices.Contains(app.Families, meas.Family) {
 			continue
 		}
-		// The same for an agent the target is not measured from, such as a batch
-		// it had buffered when it was taken off. An agent enrolled since the last
-		// reload has no name here yet; what it sends was checked against the tree
-		// on the way in, and the next reload knows it.
+		// The same for an agent the target is not measured from: the master's own
+		// late interval after the target went to an agent alone, or a batch that
+		// passed the ingest check just before the agent was taken off. An agent
+		// enrolled since the last reload has no name here yet; what it sends was
+		// checked against the tree on the way in, and the next reload knows it.
 		if name, known := m.agentNames[meas.AgentID]; known && !slices.Contains(app.Agents, name) {
 			continue
 		}
