@@ -287,6 +287,7 @@ The ones to know, as they appear in the source:
 | Line (start of text) | Means |
 | --- | --- |
 | `smokeng <version> listening on http://... (db: ...)` | Started. Check the version after an upgrade |
+| `probe: finishing intervals in progress, at most 30s` | Stopping. The service waits up to 30 seconds for intervals whose probes are still going out or in flight, so they are stored whole, not `cut short`; the UI keeps serving meanwhile |
 | `probe: <v4\|v6> socket receive buffer is N bytes, asked for M` | The kernel granted less than asked. Not a problem by itself; see [Tuning](#tuning) |
 | `probe: ... datagram ICMP socket not permitted, using raw-socket fallback` | Unprivileged ICMP is not allowed for the service group. Measurements are flagged degraded |
 | `probe: ... socket drop counter unavailable` | `/proc/net` is hidden; loss figures cannot separate a failed read from network loss |
@@ -352,6 +353,10 @@ taken is gone; agents re-send only what is still in their local buffers.
 
 1. Take a backup (above). Keep it until you are sure of the new version.
 2. Stop the service, replace the binary, start it. The database schema migrates forward on open.
+   Stopping takes up to 30 seconds: intervals in progress are finished first, so a restart
+   leaves no `cut short` flags on burst targets, at most a gap where an interval was missed.
+   A supervisor with a shorter stop timeout (Docker's default is 10 s) kills it before that;
+   give it at least 40 s, and an agent 70 s.
 3. Check `journalctl -u smokeng` for the new version in the `listening` line.
 
 Migrations run in one transaction (`internal/store/sqlite.go`), so a failed migration

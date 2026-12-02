@@ -325,6 +325,7 @@ func agentRun(args []string) error {
 
 	log.Printf("smokeng agent %d reporting to %s (buffer: %s)", *agentID, *master, *dbPath)
 	err = a.Run(ctx)
+	stop() // a second signal ends the process at once, not after the drains below
 	// Order matters on shutdown: the engine writes its final batch into the
 	// buffer, and only then is there anything worth a last drain.
 	<-engDone

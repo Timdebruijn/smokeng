@@ -445,13 +445,19 @@ func serve(args []string) error {
 	case err := <-errc:
 		return err
 	case <-ctx.Done():
+		// A second signal ends the process at once rather than waiting out
+		// the intervals being finished.
+		stop()
 		log.Printf("shutting down")
+		// The engine first: it finishes the intervals in progress and flushes
+		// its last batch before the store closes, and the UI and the agents'
+		// submissions are served meanwhile instead of being down for that long.
+		<-engDone
 		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := srv.Shutdown(sctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			return err
 		}
-		<-engDone // engine flushes its last batch before the store closes
 		if queue != nil {
 			// What the engine's last flush resolved is delivered, not dropped: a
 			// resolved alert is not announced again.
