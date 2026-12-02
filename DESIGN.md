@@ -214,7 +214,7 @@ must produce a distribution of N round-trip times per interval. A check yielding
 number, or up/down, does not belong here however useful it might be elsewhere. That is
 what keeps this a latency instrument rather than a monitoring suite.
 
-Nine types, all built:
+Ten types, all built:
 
 | Type | What it times | Why it earns its place |
 | --- | --- | --- |
@@ -226,6 +226,7 @@ Nine types, all built:
 | `ntp` | An NTP client request to a time server you run, less the server's hold time | Says how far a time server's clock is out, and whether it still has a time; kernel-timestamped |
 | `doh` | A DNS query over HTTPS (RFC 8484), on a fresh connection, to the answer read | Resolvers are moving to encrypted transport, and a resolver can be fast on UDP port 53 while its DoH front end is slow or serves an expired certificate |
 | `stamp` | A STAMP session (RFC 8762, unauthenticated) against a reflector, less the reflector's hold time | A router answers ICMP on its control plane; a reflector stamps arrival and departure, so the time it held the packet can be taken out. Kernel-timestamped |
+| `quic` | One QUIC Version Negotiation round trip (RFC 9000 section 6) to a QUIC server that answers one | A `tcp` target on 443 cannot tell whether UDP 443 is queued, limited or filtered differently; kernel-timestamped. It shows that a QUIC stack answers, not that a handshake, the certificate or HTTP/3 works |
 
 **ntp times the exchange and keeps four decisions out of the way of the number.** The request
 carries a random nonce as its Transmit Timestamp, not our clock: the server echoes it as the
@@ -265,6 +266,25 @@ it, since the answer is the body. And the query has ID 0, as RFC 8484 section 4.
 An answer counts only if it is a DNS response to that query (content type, length, QR bit, ID),
 and its response code is judged as `dns` judges it. It is the second type in
 `tree.LaterProbeTypes`, and userspace-timed on both sides.
+
+**quic is one Version Negotiation round trip, not a handshake.** The probe is a 1200-octet
+long-header packet (RFC 9000 section 5.2.2: a server drops a smaller one of an unsupported
+version) of a version of the reserved pattern `0x?a?a?a?a` (section 15), with fresh random
+connection IDs. A QUIC server should answer with Version Negotiation (section 5.2.2: SHOULD, and
+it MAY limit them, so a server that does not reads as loss), which costs it no cryptography, and a
+reply is ours when its version is 0, its IDs are ours swapped (RFC 8999 section 6) and it lists
+versions without the one we sent (section 6.2). It is `udpRoundTrip` with a different `accept`,
+kernel-stamped as dns and ntp are, with no hold time and no extra series. What it cannot say is
+stated in the docs: no handshake, certificate or HTTP/3.
+
+Why not time a handshake. Measured in a prototype on 2026-12-02: timing "first Initial out, first
+server packet in" through a QUIC library read about 96 ms against www.google.com where the path
+was 8 ms (a Version Negotiation round trip 8.27 ms, a TCP connect 9.2 ms beside it); it depended
+on whether the ClientHello was one datagram or two; and under 10% loss a retransmitted Initial
+read as a 1020 ms sample instead of loss. The Version Negotiation round trip read 8.42 ms to
+cloudflare.com and 8.27 ms to www.google.com beside TCP connects of 9.1 and 9.2 ms; 40 of 40
+were answered (a `golang.org/x/net/quic` server, Cloudflare, Google), with replies of 27, 27 and
+35 octets. It is the fourth type in `tree.LaterProbeTypes`.
 
 **stamp is a session, and keeps six decisions.** It is the Simple Two-Way Active Measurement
 Protocol (RFC 8762), unauthenticated mode, and smokeng is the Session-Sender only: it never
@@ -338,7 +358,7 @@ HMAC-protected endpoint gets its own keyfile. Keying on the configured host rath
 resolved address keeps the mapping stable across DNS changes and lets different servers hold
 different keys. Key text is read as irtt reads `--hmac`: `0x` prefix is hex, else raw bytes.
 
-**`icmp`, `dns`, `ntp` and `stamp` are kernel-timestamped; the rest are not.** dns (and ntp, through the same
+**`icmp`, `dns`, `ntp`, `stamp` and `quic` are kernel-timestamped; the rest are not.** dns (and ntp and quic, through the same
 UDP round trip) runs on a socket of our
 own rather than the library's, precisely so SO_TIMESTAMPING can be set on it — a resolver's
 latency deserves the same standard as a ping's. `tcp`, `http`, `https`, `doh` and `irtt` carry
@@ -388,7 +408,7 @@ asked for.
 like everything else — a value shown in the UI must be able to say where it came from.
 Shared where the meaning genuinely coincides:
 
-- `probe_port` — dns 53, tcp required, http 80, https 443, irtt 2112, ntp 123, doh 443, stamp 862
+- `probe_port` — dns 53, tcp required, http 80, https 443, irtt 2112, ntp 123, doh 443, stamp 862, quic 443
 - `dns_query`, `dns_rr_type` — what to ask for (dns and doh); the target's host is the server
 - `http_path` — what to request (http, https; doh, default `/dns-query`); the target's host is the server
 
@@ -1105,7 +1125,7 @@ horrifying — slaves have no local config at all and *eval Perl code sent by th
 The proposed narrow version shares none of that: agents poll
 `GET /api/v1/agent/targets` (authenticated with the same Ed25519 request signing; an optional
 `X-Agent-Features` header lists what the agent can measure: `both`, and `probe-<type>` for
-each probe type added after the six every agent knows, of which `ntp` is the first, `doh` the second and `stamp` the third) and
+each probe type added after the six every agent knows, of which `ntp` is the first, `doh` the second, `stamp` the third and `quic` the fourth) and
 receive pure data — their assigned targets with resolved effective settings, nothing
 else, never code, pull-only, master remains the single source of truth. Decision
 (2026-08-29): exactly this is allowed; the ban stands for everything beyond it.

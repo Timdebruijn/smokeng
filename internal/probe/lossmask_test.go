@@ -149,7 +149,7 @@ func TestLossMaskAbsent(t *testing.T) {
 // The probe types that track probes by send index all record one; this
 // protects the allowlist from being narrowed to icmp by accident.
 func TestLossMaskProbeTypes(t *testing.T) {
-	for _, typ := range []string{"", "icmp", "dns", "tcp", "http", "https", "doh", "stamp"} {
+	for _, typ := range []string{"", "icmp", "dns", "tcp", "http", "https", "doh", "stamp", "quic"} {
 		spec := maskSpec(4)
 		spec.ProbeType = typ
 		if m := maskCollector(4, 3).finalize(spec, 100, conditions{}); m.LossMask == nil {

@@ -179,15 +179,15 @@ seconds, so the limits above apply to the value in seconds.
 
 | Key | Types | Type | Root default | Constraint | Meaning |
 | --- | --- | --- | --- | --- | --- |
-| `probe_type` | all | string | `"icmp"` | `icmp`, `dns`, `tcp`, `http`, `https`, `irtt`, `ntp`, `doh`, `stamp` | What the probes of an interval are |
+| `probe_type` | all | string | `"icmp"` | `icmp`, `dns`, `tcp`, `http`, `https`, `irtt`, `ntp`, `doh`, `stamp`, `quic` | What the probes of an interval are |
 | `interval_s` | all | int | `60` | 1 – 86 400 | Seconds between measurement intervals |
 | `pings_per_interval` | all | int | `20` | 1 – 1000 | Probes per interval: the width of your distribution |
 | `probe_mode` | all | string | `"burst"` | `burst` or `spread` | `burst` sends the probes back to back; `spread` distributes them across the interval. See [Probes](probes.md#politeness-how-much-load-a-target-gets) |
 | `burst_gap_ms` | all | int | `10` | 0 – 600 000 | Milliseconds between probes in burst mode. `irtt` needs more than 0, `ntp` at least 2000. `pings_per_interval × burst_gap_ms` must be less than `interval_s × 1000` |
 | `timeout_ms` | all | int | `1000` | 1 – 600 000, and no longer than the interval | How long a reply may take before it counts as lost |
 | `packet_size` | `icmp`, `irtt` | int | `56` | 12 – 9000 | Payload bytes (`icmp`) or packet length (`irtt`) |
-| `dscp` | `icmp`, `dns`, `tcp`, `http`, `https`, `irtt`, `ntp`, `doh`, `stamp` | int | `0` | 0 – 63 | DSCP marking. Admin-only to set; see [Probes](probes.md#which-settings-apply) |
-| `probe_port` | `dns`, `tcp`, `http`, `https`, `irtt`, `ntp`, `doh`, `stamp` | int | unset | 1 – 65535 | Port; unset means the type's default (`tcp` has none and needs it) |
+| `dscp` | `icmp`, `dns`, `tcp`, `http`, `https`, `irtt`, `ntp`, `doh`, `stamp`, `quic` | int | `0` | 0 – 63 | DSCP marking. Admin-only to set; see [Probes](probes.md#which-settings-apply) |
+| `probe_port` | `dns`, `tcp`, `http`, `https`, `irtt`, `ntp`, `doh`, `stamp`, `quic` | int | unset | 1 – 65535 | Port; unset means the type's default (`tcp` has none and needs it) |
 | `dns_query` | `dns`, `doh` | string | unset | a domain name | What to ask. Unset asks `.` NS |
 | `dns_rr_type` | `dns`, `doh` | string | unset | `A`, `AAAA`, `CNAME`, `MX`, `NS`, `PTR`, `SOA`, `SRV`, `TXT` | Which record to ask for |
 | `http_path` | `http`, `https`, `doh` | string | unset | a path | What to request; unset means `/`, and `/dns-query` for `doh` |
@@ -251,6 +251,7 @@ setting it once on the group.
 | `ntp` | An NTP request to a time server | 123 | `probe_port` |
 | `doh` | A DNS query over HTTPS (RFC 8484) | 443 | `dns_query`, `dns_rr_type`, `http_path`, `probe_port`, `tls_skip_verify` |
 | `stamp` | A STAMP session (RFC 8762) against a reflector, less its hold time | 862 | `probe_port` |
+| `quic` | One QUIC Version Negotiation round trip (RFC 9000 section 6); no handshake | 443 | `probe_port` |
 
 ```toml
 [targets."Klanten/GemeenteX/portaal"]

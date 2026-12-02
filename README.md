@@ -116,8 +116,8 @@ loss shows up, it is in the graph with timestamps and in an [availability report
 you can download as CSV. Availability is always shown next to coverage, so a gap passes for neither
 uptime nor downtime.
 
-**Find the cause.** Nine probe types, each producing a real RTT distribution: `icmp`, `dns`, `tcp`,
-`http`, `https`, `irtt`, `ntp`, `doh` and `stamp`. A resolver that crawls behind a box that pings fine, TCP where ICMP is
+**Find the cause.** Ten probe types, each producing a real RTT distribution: `icmp`, `dns`, `tcp`,
+`http`, `https`, `irtt`, `ntp`, `doh`, `stamp` and `quic`. A resolver that crawls behind a box that pings fine, TCP where ICMP is
 rate-limited, HTTPS for what users actually wait on. Route changes seen from the master are marked on the same time axis.
 Drop an agent elsewhere and compare vantage points: each one is its own series, never averaged.
 
@@ -175,6 +175,7 @@ deletes whole intervals; it never coarsens them.
 | `ntp` | NTP request to a time server you run, less the server's hold time | kernel, both directions |
 | `doh` | DNS query over HTTPS (RFC 8484), fresh connection, both handshakes included | userspace, flagged |
 | `stamp` | STAMP session (RFC 8762) against a reflector you run, less the reflector's hold time | kernel, both directions |
+| `quic` | QUIC Version Negotiation round trip to a QUIC server; no handshake, certificate or HTTP/3 | kernel, both directions |
 
 `probe_mode` sends the N probes of an interval as a **burst** or **spreads** them across it.
 
@@ -188,7 +189,7 @@ deletes whole intervals; it never coarsens them.
 | `clock step` | wall clock and monotonic clock diverged; those RTTs are not trusted |
 | ICMP error, by name | "administratively prohibited" is a different finding from silence |
 | `not sent` | the probes never went out; the reason says why. Counted as lost, not drawn as empty |
-| a probe error: `connection refused`, `HTTP 503`, `DNS SERVFAIL`, … | why `tcp`, `http(s)`, `dns`, `doh`, `ntp` or `stamp` probes failed at the service; these are the loss |
+| a probe error: `connection refused`, `HTTP 503`, `DNS SERVFAIL`, … | why `tcp`, `http(s)`, `dns`, `doh`, `ntp`, `quic` or `stamp` probes failed at the service; these are the loss |
 | `positional loss` | the loss sits at fixed places in the send order; consistent with rate limiting by the target, not proof of it |
 
 The data model, encoding and render pipeline: [DESIGN.md](DESIGN.md) and
