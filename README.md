@@ -47,7 +47,7 @@ can tell "the network was bad" from "the monitor was busy". Dropped replies are 
 and clock steps out of latency, so they cannot fire an alert. No data is drawn as a gap, never as a line or a
 fake 0%, and real loss under 0.1% reads `<0.1%`, not `0.0%`.
 
-<img src="docs/images/graphs.png" width="100%" alt="The graphs page: three targets stacked on a shared time axis, each drawn as density smoke with its pooled median line and a loss rail beneath; one uplink shows evening congestion with loss, a wifi access point splits into two latency bands">
+<img src="docs/images/graphs.png" width="100%" alt="The graphs page: three targets stacked on a shared time axis, each drawn as density smoke with its pooled median line and a loss rail beneath; an uplink shows a stretch of congestion with loss, a wifi access point splits into two latency bands">
 
 ## Quick start
 
@@ -126,7 +126,7 @@ group to its subtree, and that subtree is presented as the whole installation: f
 look forbidden, they look like they don't exist. (Grants restrict nothing until you start the server
 with `--default-role none`.) [Access control →](docs/access-control.md)
 
-<img src="docs/images/compare.png" width="100%" alt="The compare view: the median latency to two public resolvers from the master and from a branch-office agent, overlaid on one time axis in colour-blind-safe colours">
+<img src="docs/images/compare.png" width="100%" alt="The compare view: the median latency to two datacenter targets from the master and from a branch-office agent, overlaid on one time axis in colour-blind-safe colours">
 
 ## What else is in the box
 

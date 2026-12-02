@@ -1,0 +1,74 @@
+[defaults]
+interval_s = 15
+pings_per_interval = 20
+
+[default_alerts.latency]
+metric = "median"
+op = ">"
+threshold = 30
+for_intervals = 2
+clear_intervals = 3
+
+[default_alerts.loss]
+metric = "loss"
+op = ">"
+threshold = 5
+for_intervals = 2
+clear_intervals = 3
+severity = "critical"
+
+[default_alerts.two-paths]
+metric = "bimodality"
+op = ">"
+threshold = 0.6
+mode = "auto"
+for_intervals = 3
+clear_intervals = 3
+severity = "info"
+
+[targets."Office"]
+title = "Office"
+timeout_ms = 800
+
+[targets."Office/uplink"]
+host = "10.210.0.11"
+address_family = "v4"
+
+[targets."Office/wifi-ap"]
+host = "10.210.0.12"
+address_family = "v4"
+pings_per_interval = 30
+
+[targets."Office/voip-gateway"]
+host = "10.210.0.13"
+address_family = "v4"
+probe_type = "irtt"
+
+[targets."Datacenter"]
+title = "Datacenter"
+agents = ["local", "branch-office"]
+
+[targets."Datacenter/core-switch"]
+host = "10.210.0.14"
+address_family = "v4"
+
+[targets."Datacenter/edge-router"]
+host = "10.210.0.15"
+address_family = "v4"
+
+[targets."Internet"]
+title = "Internet"
+interval_s = 30
+pings_per_interval = 5
+
+[targets."Internet/cloudflare"]
+host = "1.1.1.1"
+address_family = "v4"
+probe_type = "dns"
+dns_query = "example.org"
+
+[targets."Internet/quad9"]
+host = "9.9.9.9"
+address_family = "v4"
+probe_type = "dns"
+dns_query = "example.org"
