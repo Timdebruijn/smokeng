@@ -549,6 +549,22 @@ main:focus {
   font-size: 0.85rem;
 }
 
+.field select {
+  /* A long path would otherwise widen the column and the pane with it. */
+  min-width: 0;
+  max-width: 100%;
+}
+
+.field .move {
+  display: flex;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.field .move select {
+  flex: 1 1 auto;
+}
+
 .field.checkbox {
   grid-template-columns: auto 1fr;
   min-height: 24px;
@@ -2075,6 +2091,12 @@ dialog.modal-host::backdrop {
   color: var(--fg);
   cursor: pointer;
   font-size: 13.5px;
+}
+
+/* A path beside a host can be longer than a phone is wide: both parts may wrap. */
+.palette-item span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .palette-item.active {

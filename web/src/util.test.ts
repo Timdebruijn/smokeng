@@ -5,6 +5,8 @@ import { availabilityURL, fetchSeries, icmpErrorName, pathsURL, probeErrorName, 
 import { axisLabel } from './layout.ts'
 import {
   graphGroups,
+  targetHint,
+  targetMatches,
   afterName,
   deliveryWarning,
   agentQuietNote,
@@ -25,6 +27,7 @@ import {
   firingAnnouncement,
   filterByFamily,
   flagCounts,
+  clearingNote,
   flagNote,
   flagsIn,
   codeCounts,
@@ -38,6 +41,7 @@ import {
   rowStatus,
   worstStatus,
   mayChange,
+  moveTargets,
   parseFamilyChoice,
   resolveSeries,
   TABS,
@@ -433,6 +437,41 @@ test('mayChange follows the node, and keeps admin-only settings with an admin', 
   assert.equal(mayChange(readOnly, true), false)
 })
 
+// root(1) > A(2) > B(3) > C(4); root > D(5); root > E(6) not writable.
+const tree = (writable: (id: number) => boolean = () => true): Target[] =>
+  (
+    [
+      [1, null, ''],
+      [2, 1, 'A'],
+      [3, 2, 'B'],
+      [4, 3, 'C'],
+      [5, 1, 'D'],
+      [6, 1, 'E'],
+    ] as const
+  ).map(([id, parent_id, name]) => ({ id, parent_id, name, sort_order: 0, writable: writable(id) }) as unknown as Target)
+const moveIds = (all: Target[], id: number) =>
+  moveTargets(all, all.find((t) => t.id === id)!).map((t) => t.id)
+
+test('a node can move anywhere except under itself or its own descendants', () => {
+  const all = tree()
+  assert.deepEqual(moveIds(all, 2), [1, 5, 6]) // A: not A, B, C
+  assert.deepEqual(moveIds(all, 3), [1, 2, 5, 6]) // B: not B, C
+  assert.deepEqual(moveIds(all, 4), [1, 2, 3, 5, 6])
+  assert.deepEqual(moveIds(all, 5), [1, 2, 3, 4, 6])
+})
+
+test('a destination the caller may not write is not offered, but the current parent stays', () => {
+  const all = tree((id) => id !== 6 && id !== 2)
+  // D sits under the root; E and A are read-only to this caller.
+  assert.deepEqual(moveIds(all, 5), [1, 3, 4])
+  // B sits under the read-only A: A stays so the select shows where B is.
+  assert.deepEqual(moveIds(all, 3), [1, 2, 5])
+})
+
+test('the order of the list does not matter to what counts as a descendant', () => {
+  assert.deepEqual(moveIds([...tree()].reverse(), 2), [1, 5, 6])
+})
+
 test('the settings the Targets screen keeps with an admin are the ones the server refuses', () => {
   const go = readFileSync(new URL('../../internal/api/targets.go', import.meta.url), 'utf8')
   const ui = readFileSync(new URL('./Admin.tsx', import.meta.url), 'utf8')
@@ -502,7 +541,30 @@ test('flagCounts counts intervals per flag and keeps the start of the last one',
 
 test('flagNote says how many intervals of how many, and when', () => {
   assert.equal(flagNote({ label: 'cut short', count: 1 }, 12, '22:25'), 'cut short in 1 of 12 intervals, last at 22:25')
-  assert.equal(flagNote({ label: 'not sent', count: 12 }, 12, '22:25'), 'not sent in every interval')
+  assert.equal(flagNote({ label: 'cut short', count: 12 }, 12, '22:25'), 'cut short in every interval')
+})
+
+test('flagNote does not read a reason on some probes as total loss', () => {
+  assert.equal(flagNote({ label: 'timed out', count: 9 }, 9, '22:25', 'some'), 'timed out on some probes in every interval')
+  assert.equal(
+    flagNote({ label: 'timed out', count: 8 }, 9, '22:25', 'some'),
+    'timed out on some probes in 8 of 9 intervals, last at 22:25',
+  )
+  assert.equal(flagNote({ label: 'timed out', count: 9 }, 9, '22:25', 'all'), 'timed out in every interval, every probe lost')
+  // Every probe lost, the reason in some intervals only: nothing more is claimed than the count.
+  assert.equal(flagNote({ label: 'timed out', count: 8 }, 9, '22:25', 'all'), 'timed out in 8 of 9 intervals, last at 22:25')
+})
+
+test('clearingNote speaks only when the shown value no longer breaks a plain rule', () => {
+  const loss = { metric: 'loss', op: '>' as const, threshold: 20, clear_intervals: 3 }
+  assert.equal(clearingNote(loss, 0), 'back within the rule; clears after 3 intervals like this in a row')
+  assert.equal(clearingNote(loss, 20), 'back within the rule; clears after 3 intervals like this in a row')
+  assert.equal(clearingNote(loss, 20.1), null)
+  assert.equal(clearingNote({ metric: 'median', op: '<', threshold: 5, clear_intervals: 1 }, 7), 'back within the rule; clears after 1 interval like this in a row')
+  assert.equal(clearingNote({ metric: 'median', op: '<', threshold: 5, clear_intervals: 1 }, 4), null)
+  assert.equal(clearingNote({ ...loss, metric: 'shape' }, 0), null)
+  assert.equal(clearingNote({ ...loss, metric: 'bimodality' }, 0), null)
+  assert.equal(clearingNote(undefined, 0), null)
 })
 
 test('the shared flag list names every bit of the flags byte', () => {
@@ -616,6 +678,8 @@ test('seriesNotes names the ICMP error and the send reason instead of the bare f
   const at = (ts: number) => `t${ts}`
   const s = {
     ts: [100, 200, 300, 400],
+    sent: [10, 10, 10, 10],
+    received: [5, 5, 5, 10],
     flags: [ICMP, ICMP, NOT_SENT, 0],
     icmpErrors: [0x030d, 0x030d, null, null],
     sendErrors: [null, null, 3, null],
@@ -623,15 +687,15 @@ test('seriesNotes names the ICMP error and the send reason instead of the bare f
     lossPositions: [null, [18, 19, 20], null, [20]],
   }
   assert.deepEqual(seriesNotes(s, 'icmp', at), [
-    'administratively filtered in 2 of 4 intervals, last at t200',
-    'not sent: no route in 1 of 4 intervals, last at t300',
+    'administratively filtered on some probes in 2 of 4 intervals, last at t200',
+    'not sent: no route on some probes in 1 of 4 intervals, last at t300',
     'positional loss in 2 of 4 intervals, last at t400',
   ])
   // Without the codes (a read that does not carry them), the flags stay as they are.
   const bare = { ...s, icmpErrors: [null, null, null, null], sendErrors: [null, null, null, null], lossPositions: [null, null, null, null] }
   assert.deepEqual(seriesNotes(bare, 'icmp', at), [
-    'not sent in 1 of 4 intervals, last at t300',
-    'ICMP errors in 2 of 4 intervals, last at t200',
+    'not sent on some probes in 1 of 4 intervals, last at t300',
+    'ICMP errors on some probes in 2 of 4 intervals, last at t200',
   ])
 })
 
@@ -654,6 +718,8 @@ test('seriesNotes names unknown codes by their parts, reads v6 as ICMPv6, and ke
   const s = {
     ts: [100, 200, 300, 400],
     // The last two were flagged by an older prober that stored no code.
+    sent: [10, 10, 10, 10],
+    received: [5, 5, 5, 5],
     flags: [ICMP, NOT_SENT, ICMP, NOT_SENT],
     icmpErrors: [0x0101, null, null, null],
     sendErrors: [null, 99, null, null],
@@ -661,12 +727,51 @@ test('seriesNotes names unknown codes by their parts, reads v6 as ICMPv6, and ke
     lossPositions: [null, null, null, null],
   }
   assert.deepEqual(seriesNotes(s, 'icmp', at), [
-    'ICMP type 1 code 1 in 1 of 4 intervals, last at t100',
-    'ICMP errors in 1 of 4 intervals, last at t300',
-    'not sent: reason 99 in 1 of 4 intervals, last at t200',
-    'not sent in 1 of 4 intervals, last at t400',
+    'ICMP type 1 code 1 on some probes in 1 of 4 intervals, last at t100',
+    'ICMP errors on some probes in 1 of 4 intervals, last at t300',
+    'not sent: reason 99 on some probes in 1 of 4 intervals, last at t200',
+    'not sent on some probes in 1 of 4 intervals, last at t400',
   ])
-  assert.equal(seriesNotes(s, 'icmp', at, true)[0], 'administratively prohibited in 1 of 4 intervals, last at t100')
+  assert.equal(seriesNotes(s, 'icmp', at, true)[0], 'administratively prohibited on some probes in 1 of 4 intervals, last at t100')
+})
+
+test('seriesNotes says what a timeout count does not mean, and when every probe was lost', () => {
+  const at = (ts: number) => `t${ts}`
+  const base = {
+    ts: [100, 200, 300],
+    flags: [0, 0, 0],
+    icmpErrors: [null, null, null],
+    sendErrors: [null, null, null],
+    probeErrors: [0x1003, 0x1003, 0x1003],
+    lossPositions: [null, null, null],
+  }
+  // Replies still came in: the timeouts were of some probes.
+  assert.deepEqual(seriesNotes({ ...base, sent: [10, 10, 10], received: [1, 0, 2] }, 'tcp', at), [
+    'timed out on some probes in every interval',
+  ])
+  assert.deepEqual(seriesNotes({ ...base, probeErrors: [0x1003, 0x1003, null], sent: [10, 10, 10], received: [1, 0, 2] }, 'tcp', at), [
+    'timed out on some probes in 2 of 3 intervals, last at t200',
+  ])
+  // Nothing at all got through.
+  assert.deepEqual(seriesNotes({ ...base, sent: [10, 10, 10], received: [0, 0, 0] }, 'tcp', at), [
+    'timed out in every interval, every probe lost',
+  ])
+  // Nothing was sent at all: there are no probes to count among, so the line
+  // stands as it is. "On some probes" would say less than happened.
+  const NOT_SENT = 1 << 6
+  const unsent = { ...base, flags: [NOT_SENT, NOT_SENT, NOT_SENT], sendErrors: [3, 3, 3], probeErrors: [null, null, null] }
+  assert.deepEqual(seriesNotes({ ...unsent, sent: [0, 0, 0], received: [0, 0, 0] }, 'icmp', at), [
+    'not sent: no route in every interval',
+  ])
+  // Replies in other intervals, and the one flagged interval sent nothing: plain.
+  const mixed = { ...unsent, flags: [0, NOT_SENT, 0], sendErrors: [null, 3, null] }
+  assert.deepEqual(seriesNotes({ ...mixed, sent: [10, 0, 10], received: [5, 0, 5] }, 'icmp', at), [
+    'not sent: no route in 1 of 3 intervals, last at t200',
+  ])
+  // The flagged interval did send (a refused write, still counted as lost): some probes.
+  assert.deepEqual(seriesNotes({ ...mixed, sent: [10, 10, 10], received: [5, 0, 5] }, 'icmp', at), [
+    'not sent: no route on some probes in 1 of 3 intervals, last at t200',
+  ])
 })
 
 test('namedFlags drops a bare flag only where its code is named', () => {
@@ -771,4 +876,19 @@ test('guideURL points a release at its own tag and anything else at main', () =>
   for (const v of ['dev', 'unknown', '', undefined, 'v0.35.0-3-gabc1234', 'abc1234-dirty', 'v0.35.0-rc1', 'v0.35']) {
     assert.equal(guideURL(v), at('main'), String(v))
   }
+})
+
+test('targetMatches finds a target by title, path or host, in any case', () => {
+  const t = { ...target(null), title: 'Example.org website', path: '/Internet/example-https', host: 'Example.ORG' }
+  for (const q of ['website', 'internet', 'example-https', 'example.org', '']) assert.ok(targetMatches(t, q), q)
+  assert.ok(!targetMatches(t, 'nope'))
+  assert.ok(targetMatches({ ...t, title: null }, 'internet'))
+  assert.ok(!targetMatches({ ...t, title: null }, 'website'))
+  assert.ok(!targetMatches({ ...t, host: null }, 'null'))
+})
+
+test('targetHint adds the path only where a title took its place as the label', () => {
+  const t = { ...target(null), title: 'Site', path: '/a/b', host: 'h.example' }
+  assert.equal(targetHint(t), '/a/b · h.example')
+  assert.equal(targetHint({ ...t, title: null }), 'h.example')
 })

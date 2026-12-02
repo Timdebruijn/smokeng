@@ -26,6 +26,7 @@ import {
   graphsChoicesSearch,
   nextSearch,
   parseGraphsChoices,
+  targetMatches,
   type FamilyChoice,
   type PlotSeries,
   type Route,
@@ -774,7 +775,7 @@ function TargetSidebar({
 }) {
   const q = search.trim().toLowerCase()
   const matching = leaves.filter(
-    (t) => q === '' || t.path.toLowerCase().includes(q) || (t.host ?? '').includes(q),
+    (t) => targetMatches(t, q),
   )
   // Grouped by the tree the operator built; flat as before when nothing is nested.
   const { grouped, groups } = graphGroups(matching, tree)
