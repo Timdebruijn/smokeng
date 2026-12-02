@@ -236,7 +236,10 @@ nothing per interval: if the hold time fits inside the round trip for every prob
 sample, every sample is corrected and `server_processing` and `clock_offset` are recorded
 (`clock_offset` is `((T2 - T1) + (T3 - T4)) / 2`, signed, good to within half the round trip);
 if it does not for one, none is corrected and both series are absent, so that an absent series
-always means the interval's round trips include the server's hold time. `finalize` does this
+always means the interval's round trips include the server's hold time. A far end whose two
+stamps are the same reading in every reply of an interval has not measured a hold time, so
+`server_processing` is absent then too, as irtt refuses stamps taken at the midpoint; the
+offset does not depend on it and stays. `finalize` does this
 from a per-ping hold value, which a later probe type with a far-end hold time can reuse. NTP
 servers rate-limit clients (an ntpd with `limited` discards packets under two seconds apart),
 so `validateSpec` refuses an `ntp` target whose probes are less than 2 s apart rather than

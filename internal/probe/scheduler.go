@@ -537,6 +537,24 @@ func (c *collector) finalize(spec TargetSpec, bucket int64, cond conditions) sto
 			holdOK = false
 		}
 	}
+	// Every hold exactly zero is a far end that took one reading and wrote it
+	// as both stamps, or a clock too coarse to tell arrival from departure.
+	// Recording that would graph fabricated zeros under a heading that says how
+	// long the far end held each packet, which is why irtt refuses stamps taken
+	// at the midpoint (trustFrom). There is nothing to subtract either way, so
+	// the samples are what they were, and server_processing is absent for the
+	// interval, not flat. One zero among other values is a short hold and is
+	// kept.
+	flat := len(held) > 0
+	for _, h := range held {
+		if h.hold != 0 {
+			flat = false
+		}
+	}
+	if flat {
+		log.Printf("probe: %s (%s): the far end stamped arrival and departure with the same reading on every reply; "+
+			"its hold time is not measured this interval", spec.label(), spec.Host)
+	}
 	if holdOK {
 		for _, h := range held {
 			m.Samples[h.at] = uint32((h.rtt - h.hold).Microseconds())
@@ -601,7 +619,12 @@ func (c *collector) finalize(spec TargetSpec, bucket int64, cond conditions) sto
 				spec.label(), spec.Host, left)
 		}
 		slices.Sort(hold)
-		m.Series = map[string][]int32{series.ServerProcessing: hold}
+		m.Series = map[string][]int32{}
+		// Not the hold time of a far end that wrote one reading twice (flat,
+		// above); the clock offset of an ntp server does not depend on it.
+		if !flat {
+			m.Series[series.ServerProcessing] = hold
+		}
 		// stamp records the hold time only: a router's clock is often not
 		// synchronised to anything, and the reflector's wall clock is not ours.
 		if spec.ProbeType == "ntp" {

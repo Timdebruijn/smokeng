@@ -26,7 +26,8 @@ const HOLD_UNMEASURED =
   "Not measured. For irtt: this session's timestamps do not support it — the far end stamps at the " +
   'midpoint or on one side only, or negotiated the monotonic clock away, and the figure would mean ' +
   'something other than its heading; check what the irtt server was started with. For ntp and ' +
-  "stamp: the far end's stamps were missing, or did not fit inside the round trip, in at least one reply."
+  "stamp: the far end's stamps were missing, or did not fit inside the round trip, in at least one " +
+  'reply, or it wrote one reading as both stamps in every reply.'
 
 const PHASE_UNMEASURED =
   'Not measured. The prober that measured these intervals does not record it: they are from ' +

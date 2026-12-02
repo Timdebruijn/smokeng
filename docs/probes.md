@@ -314,7 +314,10 @@ on the socket is ignored and the probe goes on waiting until its timeout.
   negative and not longer than its round trip. If it is plausible for every probe of an interval
   that gave a sample, every sample is corrected and the two series below are recorded. If it is
   not for even one, no sample of that interval is corrected, both series are absent, and the log
-  says so once per interval. An absent series therefore always means that interval's round trips include
+  says so once per interval. A server that writes one reading as both stamps in every reply of
+  an interval gives no hold time either: `server_processing` is absent for it and the log says
+  so, while `clock_offset`, which does not depend on it, is recorded. An absent
+  `server_processing` therefore always means that interval's round trips include
   the server's hold time. A round trip longer than `timeout_ms` is lost, measured before the
   correction.
 - **Loss** is no accepted reply within `timeout_ms` (a refusal, when an ICMP port unreachable
@@ -392,8 +395,11 @@ interval is closed.
   is not. If it is plausible for every probe of an interval that gave a sample, every sample is
   corrected and `server_processing` is recorded, in microseconds. If it is not for even one, no
   sample of that interval is corrected, the series is absent, and the log says so once per
-  interval. An absent `server_processing` therefore always means that interval's round trips
-  include the reflector's hold time. A round trip longer than `timeout_ms` is lost, measured
+  interval. A reflector that writes one reading as both stamps in every reply of an interval,
+  or whose clock is too coarse to tell arrival from departure, gives no hold time either: there
+  is nothing to take out, the series is absent, and the log says so. One such reply among
+  others is a short hold and is kept. An absent `server_processing` therefore always means
+  that interval's round trips include the reflector's hold time. A round trip longer than `timeout_ms` is lost, measured
   before the correction. An interval whose probes were all lost has the series present and empty.
 - **Loss** is no accepted reply within `timeout_ms`: the interval is closed `timeout_ms` after
   it ends, as for `icmp`. Beside that:

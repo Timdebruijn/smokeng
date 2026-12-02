@@ -74,8 +74,47 @@ func stampReplyTo(req []byte, t2, t3 time.Time, ptp bool) []byte {
 	return r
 }
 
-// goodReply answers req at once, holding nothing.
-func goodReply(req []byte) []byte { n := time.Now(); return stampReplyTo(req, n, n, false) }
+// goodReply answers req at once. Its two stamps are 2 µs apart, as a
+// reflector's own two readings are: identical stamps on every reply are a
+// reflector that does not measure its hold time, which has a test of its own.
+// No more than that, because a kernel-stamped round trip on Linux loopback is
+// some tens of µs and a hold longer than its round trip corrects nothing.
+func goodReply(req []byte) []byte {
+	n := time.Now()
+	return stampReplyTo(req, n, n.Add(2*time.Microsecond), false)
+}
+
+// A reflector that writes one reading as both stamps does not measure how long
+// it held a packet. Its replies are samples, uncorrected because there is
+// nothing to subtract, and server_processing is absent: a series of zeros would
+// be fabricated. One reply with a real hold among them makes it a series again.
+func TestStampIdenticalStampsOnEveryReplyAreNotAMeasuredHoldTime(t *testing.T) {
+	flat := func(_ int, req []byte, rx time.Time) [][]byte {
+		return [][]byte{stampReplyTo(req, rx, rx, false)}
+	}
+	m := stampInterval(t, stampSpec(t, fakeStamp(t, flat), 4))
+	if m.Received != 4 {
+		t.Fatalf("received %d of 4", m.Received)
+	}
+	if _, ok := m.Series[series.ServerProcessing]; ok {
+		t.Errorf("server_processing = %v, want absent: every reply carried the same reading twice", m.Series[series.ServerProcessing])
+	}
+
+	mixed := func(n int, req []byte, rx time.Time) [][]byte {
+		if n == 2 {
+			return [][]byte{stampReplyTo(req, rx, rx.Add(3*time.Microsecond), false)}
+		}
+		return [][]byte{stampReplyTo(req, rx, rx, false)}
+	}
+	m = stampInterval(t, stampSpec(t, fakeStamp(t, mixed), 4))
+	got, ok := m.Series[series.ServerProcessing]
+	if !ok || len(got) != 4 {
+		t.Fatalf("server_processing = %v (present %v), want four values: one zero hold among others is a short hold", got, ok)
+	}
+	if got[0] != 0 || got[2] != 0 || got[3] < 2 || got[3] > 3 {
+		t.Errorf("server_processing = %v, want three zeros and one value of about 3 µs", got)
+	}
+}
 
 func stampSpec(t *testing.T, port, pings int) TargetSpec {
 	t.Helper()

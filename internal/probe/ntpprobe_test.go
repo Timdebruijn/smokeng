@@ -95,7 +95,7 @@ func ntpOne(t *testing.T, spec TargetSpec) (store.Measurement, time.Duration) {
 }
 
 func TestNTPNormalReplyGivesSamplesAndBothSeries(t *testing.T) {
-	port := fakeNTP(t, func(req []byte) []byte { n := time.Now(); return ntpReply(req, n, n) })
+	port := fakeNTP(t, func(req []byte) []byte { n := time.Now(); return ntpReply(req, n, n.Add(2*time.Microsecond)) })
 	const n = 5
 	m := ntpInterval(t, ntpSpec(t, port, n))
 	if m.Sent != n || m.Received != n || len(m.Samples) != n || m.ProbeErr != nil {
@@ -140,6 +140,11 @@ func TestNTPClockOffsetIsTheServersClockMinusOurs(t *testing.T) {
 		if off < 9_000_000 || off > 11_000_000 {
 			t.Errorf("clock_offset = %d µs, want about +10000000", off)
 		}
+		// This server writes one reading as both stamps. That is not a hold time
+		// of zero, so the series is absent; the offset does not depend on it.
+		if v, ok := m.Series[series.ServerProcessing]; ok {
+			t.Errorf("server_processing = %v for a server that stamped arrival and departure alike, want absent", v)
+		}
 		// The skew is in the stamps only, so it must not reach the sample, which
 		// is inside the wall time of the exchange.
 		if got := time.Duration(m.Samples[0]) * time.Microsecond; got > wall {
@@ -164,7 +169,7 @@ func TestNTPClockOffsetIsSignedAndBehindIsNegative(t *testing.T) {
 func TestNTPOffsetThatDoesNotFitIsLeftOut(t *testing.T) {
 	port := fakeNTP(t, func(req []byte) []byte {
 		n := time.Now().Add(2 * time.Hour)
-		return ntpReply(req, n, n)
+		return ntpReply(req, n, n.Add(2*time.Microsecond))
 	})
 	m, _ := ntpOne(t, ntpSpec(t, port, 1))
 	wantLen(t, m, series.ServerProcessing, 1)

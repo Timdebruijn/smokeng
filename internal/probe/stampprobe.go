@@ -28,8 +28,9 @@ const (
 	// with the Session-Sender TTL.
 	stampMinReply = 41
 	// stampTTL is the IP TTL, or hop limit, of the packets sent. RFC 5357
-	// section 4.1.2 has a sender set it to 255, which a reflector may check to
-	// know the packet did not cross a router.
+	// sections 4.2 and 4.2.1 speak of the 255 a Session-Sender sets; the
+	// reflector copies what arrives into its reply, which is how a sender can
+	// count the hops on the way out.
 	stampTTL = 255
 	// stampPTPFlag is the Z bit of a reply's Error Estimate, in its first
 	// octet: set when the reflector stamped in the PTPv2 truncated format.
@@ -90,7 +91,8 @@ func parseStampReply(b []byte) (stampReply, bool) {
 // difference is a duration whatever that clock says. A negative value says the
 // figure is not usable, as ping.hold does: T3 before T2, a stamp of zero (a
 // reflector that stamped nothing), or a PTP nanoseconds field that is not a
-// fraction of a second.
+// fraction of a second. Two equal stamps give a hold of zero here; what an
+// interval of nothing but zeros means is finalize's to decide.
 func (r stampReply) hold() time.Duration {
 	if r.t2 == 0 || r.t3 == 0 {
 		return -1
