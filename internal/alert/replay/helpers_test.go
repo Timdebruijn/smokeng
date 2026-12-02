@@ -65,7 +65,10 @@ func newEnv(t *testing.T) *env {
 		return n.ID
 	}
 	e.prod = node(1, "Production", false, tree.Settings{IntervalS: ptr(60)})
-	e.web = node(e.prod, "web", true, tree.Settings{})
+	// web is measured from the master and from the agent, as fill() has it: the
+	// manager does not evaluate a series from an agent the target is not
+	// measured from.
+	e.web = node(e.prod, "web", true, tree.Settings{Agents: ptr("local ams")})
 	e.db = node(e.prod, "db", true, tree.Settings{})
 	e.lab = node(1, "Lab", false, tree.Settings{IntervalS: ptr(60)})
 	e.gw = node(e.lab, "gw", true, tree.Settings{})
