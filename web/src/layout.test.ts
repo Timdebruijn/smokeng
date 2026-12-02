@@ -230,3 +230,22 @@ test('the ink a canvas uses with more contrast is the --fg of that setting', () 
   assert.ok(m, '--fg is no longer the first token of the contrast setting, as a light-dark() pair')
   assert.deepEqual(INK, { light: m[1], dark: m[2] })
 })
+
+test('the target list stops sticking at the width where it wraps above the plots', () => {
+  const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8')
+  const px = (re: RegExp) => {
+    const m = css.match(re)
+    assert.ok(m, `${re} matches nothing in styles.css`)
+    return Number(m[1])
+  }
+  // The row wraps when it is narrower than the list's outer width, the gap and
+  // the plots' basis together; the list and the card are content-box.
+  const wraps =
+    px(/\.sidebar \{\s*flex: 0 1 (\d+)px;/) +
+    2 * px(/\.sidebar \{[^}]*?padding: (\d+)px;/) +
+    2 * px(/\.card \{[^}]*?border: (\d+)px /) +
+    px(/\.graphs \{[^}]*?gap: (\d+)px;/) +
+    px(/\.graphs-main \{\s*flex: 1 1 (\d+)px;/)
+  assert.equal(px(/@container \(width < (\d+)px\) \{\s*\.graphs \.sidebar \{/), wraps)
+  assert.doesNotMatch(css, /^(\*[^{]*|\.card|\.sidebar) \{[^}]*box-sizing/m)
+})
