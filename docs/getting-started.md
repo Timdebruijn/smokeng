@@ -91,6 +91,9 @@ address_family = "both"
 `one.one.one.one` is a hostname measured over IPv4 and over IPv6 as two series, which the graphs
 draw as two plots, v4 above v6.
 
+These targets all use the default `icmp` probe. For a router, a resolver, a web service or a
+time server, see [Choosing a probe](choosing-a-probe.md) for which types to put on it.
+
 Load it into the database:
 
 ```bash
