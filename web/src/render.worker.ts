@@ -11,7 +11,23 @@
  * so text, line weights and the blur keep their intended size on any display.
  */
 import { fmtUs } from './format'
-import { AXIS_W, AXIS_H, RAIL_H, RAIL_GAP, axisLabel, fmtSigned, inferSpan, lossColour } from './layout'
+import {
+  AXIS_W,
+  AXIS_H,
+  INK,
+  RAIL_H,
+  RAIL_GAP,
+  SMOKE,
+  axisLabel,
+  contrastAlpha,
+  fmtSigned,
+  fmtSignedStep,
+  inferSpan,
+  lossColour,
+  quantile,
+  signedRange,
+  timeParts,
+} from './layout'
 
 interface SeriesMsg {
   ts: Float64Array
@@ -35,6 +51,13 @@ interface ViewMsg {
   t0: number
   t1: number
   dark: boolean
+  /**
+   * The reader asked for more contrast (the Aa setting, or the system's). The
+   * smoke is then drawn in four flat steps of which the faintest is 3:1
+   * against the card, the median and the labels in the text colour, and the
+   * labels at 12 px where they fit. Without it nothing here changes.
+   */
+  contrast?: boolean
   log: boolean
   /**
    * A signed series (inter-packet delay variation) rather than a duration.
@@ -44,6 +67,12 @@ interface ViewMsg {
    * scale that started at zero would put them on top of each other.
    */
   signed?: boolean
+  /**
+   * What a signed series' axis is centred on: zero (the default) or the data.
+   * With 'data' zero is not forced into view, and it is a gridline only when
+   * the range happens to put one there.
+   */
+  signedAxis?: 'zero' | 'data'
   /**
    * Draw the loss rail. Off for the extra series, where it would repeat the
    * round trip's loss under a graph that did not measure it.
@@ -90,14 +119,10 @@ function gaussianKernel(sigma: number) {
   return kernelCache
 }
 
-function quantile(sorted: Uint32Array | Int32Array, q: number): number {
-  if (sorted.length === 0) return 0
-  return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]
-}
-
 function render(cv: OffscreenCanvas, d: SeriesMsg, view: ViewMsg) {
   const { cssW, cssH, dpr, t0, t1, dark, log } = view
   const signed = view.signed === true
+  const contrast = view.contrast === true
   const showRail = view.rail !== false
   const w = Math.round(cssW * dpr)
   const h = Math.round(cssH * dpr)
@@ -121,15 +146,7 @@ function render(cv: OffscreenCanvas, d: SeriesMsg, view: ViewMsg) {
   let ymax: number
   let ymin = 0
   if (signed) {
-    // Symmetric about zero, sized from both tails so the two directions are
-    // drawn to the same scale: a plot whose zero drifted off centre would make
-    // a link that only ever bursts late look the same as one that jitters
-    // evenly.
-    const lo = Math.abs(quantile(allSorted, 0.005))
-    const hi = Math.abs(quantile(allSorted, 0.995))
-    ymax = Math.max(lo, hi) * 1.15
-    if (!(ymax > 0)) ymax = 100 // a perfectly flat window still needs an axis
-    ymin = -ymax
+    ;({ ymin, ymax } = signedRange(allSorted, view.signedAxis ?? 'zero'))
   } else if (log) {
     ymax = Math.max((allSorted[allSorted.length - 1] ?? 0) * 1.2, 1000)
     ymin = Math.max(quantile(allSorted, 0.005) * 0.7, 20)
@@ -155,10 +172,16 @@ function render(cv: OffscreenCanvas, d: SeriesMsg, view: ViewMsg) {
   const clipped = (v: number): boolean =>
     signed ? v < ymin || v > ymax : log ? false : v > ymax || v < 0
 
-  const text = dark ? 'rgba(255,255,255,0.62)' : 'rgba(0,0,0,0.58)'
-  const grid = dark ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.08)'
-  const smoke: [number, number, number] = dark ? [125, 185, 255] : [23, 80, 190]
-  const medianColor = dark ? '#7dd3fc' : '#0369a1'
+  const ink = dark ? INK.dark : INK.light
+  const text = contrast ? ink : dark ? 'rgba(255,255,255,0.62)' : 'rgba(0,0,0,0.58)'
+  const grid = contrast
+    ? dark ? 'rgba(255,255,255,0.34)' : 'rgba(0,0,0,0.32)'
+    : dark ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.08)'
+  const smoke = dark ? SMOKE.dark : SMOKE.light
+  // The smoke's own blue; with more contrast the text colour, which the edge
+  // around the line keeps apart from the smoke just the same.
+  const medianColor = contrast ? ink : dark ? '#7dd3fc' : '#0369a1'
+  const medianW = contrast ? 2 : 1.25
   // Warm, so it reads as an edge condition rather than as more of the same
   // measurement — and legible against both grounds.
   const clipMark = dark ? 'rgba(251,146,60,0.9)' : 'rgba(194,65,12,0.85)'
@@ -246,7 +269,8 @@ function render(cv: OffscreenCanvas, d: SeriesMsg, view: ViewMsg) {
     for (let y = 0; y < plotH; y++) {
       const frac = blurred[y] / total
       if (frac <= 0) continue
-      const a = 1 - Math.exp(-ALPHA_K * frac)
+      const plain = 1 - Math.exp(-ALPHA_K * frac)
+      const a = contrast ? contrastAlpha(plain, dark) : plain
       const p = 4 * (y * plotW + x)
       img.data[p] = smoke[0]
       img.data[p + 1] = smoke[1]
@@ -257,7 +281,19 @@ function render(cv: OffscreenCanvas, d: SeriesMsg, view: ViewMsg) {
   ctx.putImageData(img, axisW, 0)
 
   // y grid + labels
-  ctx.font = `${Math.round(10 * dpr)}px system-ui, sans-serif`
+  const yLabels = [0, 1, 2, 3, 4].map((i) => {
+    const v = fracVal(i / 4)
+    if (log && !signed && i === 0) return fmtUs(ymin)
+    if (!signed) return fmtUs(v)
+    // An axis around the data can be narrow enough that fmtSigned's tenth of
+    // a millisecond gives every gridline the same label.
+    return view.signedAxis === 'data' ? fmtSignedStep(v, (ymax - ymin) / 4) : fmtSigned(v)
+  })
+  const font = (px: number) => `${Math.round(px * dpr)}px system-ui, sans-serif`
+  // 12 px with more contrast, unless a value label would then run off the
+  // left edge of its column.
+  ctx.font = font(contrast ? 12 : 10)
+  if (contrast && yLabels.some((l) => ctx.measureText(l).width > axisW - 8 * dpr)) ctx.font = font(10)
   ctx.fillStyle = text
   ctx.strokeStyle = grid
   ctx.lineWidth = Math.max(1, Math.round(dpr / 2))
@@ -270,19 +306,23 @@ function render(cv: OffscreenCanvas, d: SeriesMsg, view: ViewMsg) {
     ctx.moveTo(axisW, y + 0.5)
     ctx.lineTo(w, y + 0.5)
     ctx.stroke()
-    const v = fracVal(frac)
-    const label = log && !signed && i === 0 ? fmtUs(ymin) : signed ? fmtSigned(v) : fmtUs(v)
-    ctx.fillText(label, axisW - 6 * dpr, Math.min(Math.max(y, 7 * dpr), plotH - 7 * dpr))
+    ctx.fillText(yLabels[i], axisW - 6 * dpr, Math.min(Math.max(y, 7 * dpr), plotH - 7 * dpr))
   }
 
-  // time labels
+  // time labels: as many as fit beside each other, which on a narrow plot or
+  // with dates in them is fewer than five. One at an end is moved inwards by
+  // half its own width where that is more than the 18 px a clock time needs.
   ctx.textAlign = 'center'
   ctx.textBaseline = 'top'
-  for (let i = 0; i <= 4; i++) {
-    const t = t0 + ((t1 - t0) * i) / 4
-    const x = axisW + (plotW * i) / 4
+  const widest = Math.max(...[0, 1, 2, 3, 4].map((i) => ctx.measureText(axisLabel(t0 + ((t1 - t0) * i) / 4, t1 - t0)).width))
+  const inset = (width: number) => Math.max(18 * dpr, width / 2 + 2 * dpr)
+  const parts = timeParts(plotW, widest, 8 * dpr, inset(widest))
+  for (let i = 0; i <= parts; i++) {
+    const t = t0 + ((t1 - t0) * i) / parts
+    const x = axisW + (plotW * i) / parts
     const label = axisLabel(t, t1 - t0)
-    ctx.fillText(label, Math.min(Math.max(x, axisW + 18 * dpr), w - 18 * dpr), h - axisH + 4 * dpr)
+    const edge = inset(ctx.measureText(label).width)
+    ctx.fillText(label, Math.min(Math.max(x, axisW + edge), w - edge), h - axisH + 4 * dpr)
   }
 
   // median line, breaking at gaps — and, on the linear scale, wherever the
@@ -313,14 +353,14 @@ function render(cv: OffscreenCanvas, d: SeriesMsg, view: ViewMsg) {
   // stroke style left over from the grid is almost clear.
   ctx.strokeStyle = '#000'
   ctx.lineJoin = 'round'
-  ctx.lineWidth = 3.25 * dpr
+  ctx.lineWidth = (medianW + (contrast ? 3 : 2)) * dpr
   ctx.stroke(line)
   ctx.restore()
   // Round joins on the line as on its edge: a mitred tip at a sharp turn
   // reaches further than the round edge around it and would stand in the smoke.
   ctx.lineJoin = 'round'
   ctx.strokeStyle = medianColor
-  ctx.lineWidth = 1.25 * dpr
+  ctx.lineWidth = medianW * dpr
   ctx.stroke(line)
 
   // Where samples fell outside the drawn range, mark the edge they left by.

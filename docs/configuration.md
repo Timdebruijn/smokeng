@@ -155,17 +155,24 @@ All of these are inheritable, and all are valid in `[defaults]` and in any `[tar
 table. "Types" says which probe types read the setting; a setting that does not apply to a
 type is stored and ignored. What each type measures: [Probes](probes.md).
 
+TOML, the API and the CLI take the `_s` settings in plain seconds. The web UI also accepts a
+whole number with a unit for `interval_s`, `trace_interval_s` and `retention_s`: `s`, `m`, `h`,
+`d` or `w`, in either case, with an optional space (`90`, `5m`, `12h`, `30 d`). A bare number is
+seconds, and combinations such as `1h30m` and fractions are refused. The UI shows a stored value
+in the largest unit that divides it exactly (`2592000` as `30d`), and still sends and stores
+seconds, so the limits above apply to the value in seconds.
+
 | Key | Types | Type | Root default | Constraint | Meaning |
 | --- | --- | --- | --- | --- | --- |
-| `probe_type` | all | string | `"icmp"` | `icmp`, `dns`, `tcp`, `http`, `https`, `irtt` | What the probes of an interval are |
+| `probe_type` | all | string | `"icmp"` | `icmp`, `dns`, `tcp`, `http`, `https`, `irtt`, `ntp` | What the probes of an interval are |
 | `interval_s` | all | int | `60` | 1 – 86 400 | Seconds between measurement intervals |
 | `pings_per_interval` | all | int | `20` | 1 – 1000 | Probes per interval: the width of your distribution |
 | `probe_mode` | all | string | `"burst"` | `burst` or `spread` | `burst` sends the probes back to back; `spread` distributes them across the interval. See [Probes](probes.md#politeness-how-much-load-a-target-gets) |
-| `burst_gap_ms` | all | int | `10` | 0 – 600 000 | Milliseconds between probes in burst mode. `irtt` needs more than 0. `pings_per_interval × burst_gap_ms` must be less than `interval_s × 1000` |
+| `burst_gap_ms` | all | int | `10` | 0 – 600 000 | Milliseconds between probes in burst mode. `irtt` needs more than 0, `ntp` at least 2000. `pings_per_interval × burst_gap_ms` must be less than `interval_s × 1000` |
 | `timeout_ms` | all | int | `1000` | 1 – 600 000, and no longer than the interval | How long a reply may take before it counts as lost |
 | `packet_size` | `icmp`, `irtt` | int | `56` | 12 – 9000 | Payload bytes (`icmp`) or packet length (`irtt`) |
-| `dscp` | `icmp`, `dns`, `tcp`, `http`, `https`, `irtt` | int | `0` | 0 – 63 | DSCP marking. Admin-only to set; see [Probes](probes.md#which-settings-apply) |
-| `probe_port` | `dns`, `tcp`, `http`, `https`, `irtt` | int | unset | 1 – 65535 | Port; unset means the type's default (`tcp` has none and needs it) |
+| `dscp` | `icmp`, `dns`, `tcp`, `http`, `https`, `irtt`, `ntp` | int | `0` | 0 – 63 | DSCP marking. Admin-only to set; see [Probes](probes.md#which-settings-apply) |
+| `probe_port` | `dns`, `tcp`, `http`, `https`, `irtt`, `ntp` | int | unset | 1 – 65535 | Port; unset means the type's default (`tcp` has none and needs it) |
 | `dns_query` | `dns` | string | unset | a domain name | What to ask. Unset asks `.` NS |
 | `dns_rr_type` | `dns` | string | unset | `A`, `AAAA`, `CNAME`, `MX`, `NS`, `PTR`, `SOA`, `SRV`, `TXT` | Which record to ask for |
 | `http_path` | `http`, `https` | string | unset | a path | What to request; unset means `/` |
@@ -173,7 +180,7 @@ type is stored and ignored. What each type measures: [Probes](probes.md).
 | `agents` | all | array | `["local"]` | every name must be enrolled | Which vantage points measure this target |
 | `trace_interval_s` | path discovery | int | `300` | 0, or 30 – 604 800 | Seconds between traceroutes; `0` disables path discovery |
 | `retention_s` | all | int | `0` | 0, or 3600 – 315 360 000 | Seconds to keep raw measurements; `0` keeps them forever. Older intervals are deleted whole, never downsampled; see [Operations](operations.md). Admin-only to set |
-| `graph_series` | `irtt` | string | `all` | `all`, `""`, or names | Which extra per-packet distributions are drawn. Display only |
+| `graph_series` | `irtt`, `http`, `https`, `ntp` | string | `all` | `all`, `""`, or names | Which extra per-packet distributions are drawn. Display only |
 | `positional_loss` | all | string | `"exclude"` | `exclude` or `flag_only` | Whether alert rules on loss read intervals flagged `positional loss` (loss at fixed send positions, as a target's ICMP rate limiter produces) as having no loss. `flag_only` counts them like any other. See [Alerting](alerting.md#loss-at-fixed-send-positions) |
 
 `agents` is checked against the agents you have enrolled. A name that matches none is refused,
@@ -184,14 +191,20 @@ the tree is deliberately applied before the agents that will serve it. A space-s
 
 ### `graph_series`
 
-An `irtt` session measures more per packet than the round trip. smokeng stores all of it; this
-setting chooses what is drawn.
+Some probe types measure more than the round trip: an `irtt` session measures more per packet,
+`http` and `https` record where the time of each request went, and `ntp` records how long the
+server held a request and how far its clock is from the prober's. smokeng stores all of it;
+this setting chooses what is drawn.
 
 | Series | What it is |
 | --- | --- |
 | `ipdv_send` | How much later or earlier each packet reached the far end than the one before it |
 | `ipdv_receive` | The same on the way back |
-| `server_processing` | How long the far end held each packet before replying |
+| `server_processing` | `irtt`, `ntp`: how long the far end held each packet before replying |
+| `phase_connect` | `http`, `https`: the TCP handshake |
+| `phase_tls` | `https`: the TLS handshake |
+| `phase_wait` | `http`, `https`: from the request written to the first byte of the response |
+| `clock_offset` | `ntp`: the server's clock minus the prober's, signed, good to within half the round trip |
 
 ```toml
 graph_series = "all"                      # every series that has data (the default)

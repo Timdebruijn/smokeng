@@ -110,6 +110,22 @@
   null
  ],
  "series": {
+  "clock_offset": [
+   null,
+   [
+    -5
+   ],
+   [
+    -5,
+    0
+   ],
+   null,
+   [],
+   [
+    -5
+   ],
+   null
+  ],
   "ipdv_receive": [
    [],
    [
@@ -143,6 +159,61 @@
     -5
    ],
    null
+  ],
+  "phase_connect": [
+   null,
+   [
+    -5
+   ],
+   [
+    -5,
+    0
+   ],
+   null,
+   [],
+   [
+    -5
+   ],
+   null
+  ],
+  "phase_tls": [
+   [],
+   [
+    -5
+   ],
+   null,
+   [
+    -5,
+    0,
+    5
+   ],
+   [],
+   null,
+   [
+    -5,
+    0
+   ]
+  ],
+  "phase_wait": [
+   [],
+   null,
+   [
+    -5,
+    0
+   ],
+   [
+    -5,
+    0,
+    5
+   ],
+   null,
+   [
+    -5
+   ],
+   [
+    -5,
+    0
+   ]
   ],
   "server_processing": [
    [],

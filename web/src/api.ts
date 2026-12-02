@@ -299,12 +299,16 @@ export interface AlertEvent {
   describes: string
   value: number
   target: string
+  /** Absent when the target has since been deleted. */
+  target_id?: number
   agent_id: number
   family: string
 }
 
-export async function fetchAlertEvents(limit = 50): Promise<AlertEvent[]> {
-  const r = await fetch(`/api/v1/alert-events?limit=${limit}`, { cache: 'no-store' })
+/** The newest `limit` events, of one target when `targetId` is given. */
+export async function fetchAlertEvents(limit = 50, targetId?: number): Promise<AlertEvent[]> {
+  const only = targetId === undefined ? '' : `&target_id=${targetId}`
+  const r = await fetch(`/api/v1/alert-events?limit=${limit}${only}`, { cache: 'no-store' })
   // Absent on an instance whose store cannot keep history; an empty list reads
   // the same as "nothing has happened yet", which is the honest fallback.
   if (r.status === 404) return []
@@ -368,7 +372,7 @@ export interface TargetSettings {
   packet_size: SettingValue<number>
   dscp: SettingValue<number>
   agents: SettingValue<string>
-  /** What the N probes of an interval are: icmp, dns, tcp, http, https, irtt. */
+  /** What the N probes of an interval are: icmp, dns, tcp, http, https, irtt, ntp. */
   probe_type: SettingValue<string>
   /** 0 means "the default for this probe type"; tcp has none and requires one. */
   probe_port: SettingValue<number>
@@ -406,6 +410,13 @@ export interface Target {
   enabled: boolean
   sort_order: number
   is_group: boolean
+  /**
+   * Why the prober refuses this target as configured (a tcp target with no
+   * port, an ntp target whose probes are under 2 s apart), in the words the
+   * log uses and without a full stop. Absent when it is measured, and for a
+   * group. A target in this state has no data, so it is the reason a graph is empty.
+   */
+  not_measured?: string
   /** Whether the caller may change this node: a grant is per subtree. */
   writable: boolean
   settings: TargetSettings
@@ -681,6 +692,15 @@ const PROBE_CONN: Record<number, string> = {
   7: 'no route to host',
 }
 
+/** store.ProbeNTP*: why an NTP server's reply is not a time. */
+const NTP_REASONS: Record<number, string> = {
+  1: 'rate limited (RATE)',
+  2: 'access denied (DENY)',
+  3: 'access restricted (RSTR)',
+  4: 'kiss-o\'-death',
+  5: 'unsynchronised',
+}
+
 /** The DNS response codes, by number (RFC 1035 and 2136). */
 const DNS_RCODES: Record<number, string> = {
   1: 'FORMERR',
@@ -706,6 +726,7 @@ export function probeErrorName(code: number): string {
   if (kind === 1) return PROBE_CONN[detail] ?? `connection error ${detail}`
   if (kind === 2) return `HTTP ${detail}`
   if (kind === 3) return `DNS ${DNS_RCODES[detail] ?? `rcode ${detail}`}`
+  if (kind === 4) return `NTP ${NTP_REASONS[detail] ?? `reason ${detail}`}`
   return `probe error ${code}`
 }
 

@@ -30,17 +30,16 @@ const defaultIRTTPort = 2112
 // middlebox on the target's behalf. The cost is that it only works where you
 // control both ends — the far side has to be running `irtt server`.
 //
-// IRTT also measures one-way delay in each direction, which is genuinely more
-// than smokeng stores. Only the round trip is kept: the schema holds one
-// distribution per interval, and splitting it would be a change to what a
-// measurement *is* rather than an addition to it.
+// IRTT also measures each direction on its own. The delay variation per
+// direction and the time the far end held each packet are kept as extra series
+// (recordIRTTSeries); absolute one-way delay is not, for the reason given there.
 func probeIRTT(ctx context.Context, col *collector, addr netip.Addr, spec TargetSpec, deadline time.Time) {
 	port := spec.ProbePort
 	if port == 0 {
 		port = defaultIRTTPort
 	}
 
-	step := irttStep(spec)
+	step := probeStep(spec)
 
 	cfg := irtt.NewClientConfig()
 	// Its own timer. NewClientConfig points every client at the package-level
@@ -246,11 +245,12 @@ func irttDuration(spec TargetSpec, step time.Duration, available time.Duration) 
 	return min(want, limit)
 }
 
-// irttStep is the spacing between an irtt session's packets, paced to match the
-// target's probe mode so switching a target between icmp and irtt changes what
-// the packets are, not when they go out. Shared with validateSpec, which
-// refuses a target whose step is not positive.
-func irttStep(spec TargetSpec) time.Duration {
+// probeStep is the spacing between a target's probes, which for irtt is the
+// spacing of a session's packets: paced to match the target's probe mode so
+// switching a target between icmp and irtt changes what the packets are, not
+// when they go out. Shared with validateSpec, which refuses an irtt target
+// whose step is not positive and an ntp target whose step is under ntpMinStep.
+func probeStep(spec TargetSpec) time.Duration {
 	if spec.Mode == "spread" && spec.Pings > 0 {
 		return time.Duration(spec.IntervalS) * time.Second / time.Duration(spec.Pings)
 	}

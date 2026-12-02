@@ -11,13 +11,15 @@ import {
   type Target,
 } from './api'
 import { fmtLoss, fmtUs } from './format'
-import { Stat, StatusDot, ErrorText, LivePill, useLiveRefresh } from './shared'
+import { Stat, StatusDot, ErrorText, LivePill, NavLink, useLiveRefresh, TargetLink } from './shared'
 import {
   afterName,
   alertKey,
   countedFlags,
   agentQuietNote,
   seriesNotes,
+  noDataNote,
+  overviewState,
   isV6,
   groupRows,
   STATUS_COLOR,
@@ -69,6 +71,8 @@ interface Row {
   // What the flags were, in words, for the row to say beside its square.
   notes: string[]
   spark: number[]
+  // The read itself failed: nothing was learned, which is not "nothing measured".
+  failed: boolean
 }
 
 /**
@@ -82,9 +86,14 @@ interface Row {
 export default function Overview({
   family,
   onOpenDetail,
+  canEdit,
+  onOpenTargets,
 }: {
   family: FamilyChoice
   onOpenDetail: (id: number) => void
+  // Whether this user may add targets, and the way to the screen that does it.
+  canEdit: boolean
+  onOpenTargets: () => void
 }) {
   // Every series, whatever the family filter says: the filter is applied to
   // what is drawn, so changing it shows the other rows at once instead of the
@@ -141,7 +150,7 @@ export default function Overview({
         const agentById = new Map(agents.map((a: AgentInfo) => [a.id, a]))
         const built = await Promise.all(
           series.map(async (x) => {
-            const none = { median: null, p95: null, loss: 0, sent: 0, received: 0, flags: 0, notes: [], spark: [] }
+            const none = { median: null, p95: null, loss: 0, sent: 0, received: 0, flags: 0, notes: [], spark: [], failed: false }
             if (x.agentId === null) return { ...x, ...none }
             // A silent agent explains a row with no data, and an old one with
             // little; said first, since it is the cause of what follows.
@@ -152,13 +161,18 @@ export default function Overview({
               // Read without columns, so interval by interval: one row is one interval.
               const at = (ts: number) =>
                 new Date(ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-              const notes = seriesNotes(s, x.target.settings.probe_type.effective, at, isV6(x.family, x.target))
-              return { ...x, ...summarise(s), notes: quiet ? [quiet, ...notes] : notes, spark: sparkOf(s) }
+              const notes = [
+                // An empty window is not a problem to flag, but a blank row says
+                // nothing; a target added a minute ago looks exactly like this.
+                ...(s.ts.length === 0 ? [noDataNote(Number(x.target.settings.interval_s.effective))] : []),
+                ...seriesNotes(s, x.target.settings.probe_type.effective, at, isV6(x.family, x.target)),
+              ]
+              return { ...x, ...summarise(s), failed: false, notes: quiet ? [quiet, ...notes] : notes, spark: sparkOf(s) }
             } catch {
               // Not "no data": nothing was learned about the series at all. A
               // silent agent stays first, being the likelier cause.
               const unread = 'could not be read'
-              return { ...x, ...none, notes: quiet ? [quiet, unread] : [unread] }
+              return { ...x, ...none, failed: true, notes: quiet ? [quiet, unread] : [unread] }
             }
           }),
         )
@@ -189,6 +203,9 @@ export default function Overview({
   }, [refreshTick])
 
   const rows = all && all.filter((r) => showsFamily(family, r.target, r.family))
+  // A series nothing was sent on has loss 0 only because there was nothing to
+  // lose; it must not read as a clean worst case.
+  const state = rows && overviewState(targetCount, rows)
   const worst = rows?.reduce((a, r) => Math.max(a, r.loss), 0) ?? 0
   // The userspace pair on tcp, http(s) and irtt is not counted: see countedFlags.
   const counted = (r: { flags: number; target: Target }) =>
@@ -222,7 +239,9 @@ export default function Overview({
           // about something an operator is already handling.
           sub={
             firing.length === 0
-              ? 'all quiet'
+              ? state === 'unmeasured'
+                ? 'nothing measured'
+                : 'all quiet'
               : firing.every((a) => a.acked)
                 ? 'all acknowledged'
                 : `${firing.filter((a) => !a.acked).length} need attention`
@@ -231,8 +250,10 @@ export default function Overview({
         />
         <Stat
           label="Worst loss"
-          value={rows ? fmtLoss(worst) : '—'}
-          sub="in the last hour"
+          value={state === 'measured' ? fmtLoss(worst) : '—'}
+          sub={
+            state === 'unmeasured' ? 'nothing measured' : state === 'unread' ? 'could not be read' : 'in the last hour'
+          }
           tone={worst > 0 ? 'bad' : undefined}
         />
         <Stat
@@ -253,9 +274,26 @@ export default function Overview({
           {rows === null ? (
             <p className="hint panel-pad">Measuring…</p>
           ) : rows.length === 0 ? (
-            <p className="hint panel-pad">
-              {targetCount > 0 ? 'Every series is hidden by the family filter.' : 'No targets yet.'}
-            </p>
+            <div className="panel-pad">
+              {targetCount > 0 ? (
+                <p className="hint">Every series is hidden by the family filter.</p>
+              ) : (
+                <>
+                  {/* The same ways in as the empty Graphs screen names. */}
+                  <p className="hint">
+                    {canEdit
+                      ? 'No targets yet — add one under Targets, or import a TOML file there.'
+                      : 'No targets yet — someone who may edit targets can add them under Targets.'}{' '}
+                    A SmokePing config imports with <code>smokeng config import-smokeping</code>.
+                  </p>
+                  {canEdit && (
+                    <button className="pill accent" onClick={onOpenTargets}>
+                      Open Targets
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
           ) : (
             <>
               {groups.map((g) => {
@@ -309,9 +347,10 @@ export default function Overview({
                         const noData = r.sent === 0
                         return (
                           <li key={seriesKey(r.target.id, r.agentId, r.family)}>
-                            <button
+                            <NavLink
                               className="health-row"
-                              onClick={() => onOpenDetail(r.target.id)}
+                              route={{ view: 'detail', detailId: r.target.id }}
+                              onGo={() => onOpenDetail(r.target.id)}
                             >
                               <StatusDot
                                 background={STATUS_COLOR[rowStatus(r, counted(r))]}
@@ -360,7 +399,7 @@ export default function Overview({
                                 <span className="visually-hidden">loss </span>
                                 {noData ? '—' : fmtLoss(r.loss)}
                               </span>
-                            </button>
+                            </NavLink>
                           </li>
                         )
                         })}
@@ -406,7 +445,8 @@ export default function Overview({
                       {a.rule}
                     </span>
                     <span className="hint small">
-                      {a.describes} on <code>{a.target}</code>
+                      {a.describes} on{' '}
+                      <TargetLink path={a.target} id={a.target_id} onOpen={onOpenDetail} />
                       {afterName(seriesLabel(a.agent, a.family))}
                     </span>
                   </li>
@@ -432,7 +472,7 @@ export default function Overview({
                     />
                     <span className="activity-what">
                       <strong>{e.firing ? 'fired' : 'cleared'}</strong> · {e.rule} on{' '}
-                      <code>{e.target}</code>
+                      <TargetLink path={e.target} id={e.target_id} onOpen={onOpenDetail} />
                       {afterName(e.family)}
                     </span>
                     <span className="activity-when">{rel(e.ts)}</span>
@@ -450,7 +490,15 @@ export default function Overview({
               hour, not counting the userspace-timing flag that every tcp, http(s) and irtt probe
               has:
             </p>
-            {flagged === 0 ? (
+            {rows === null ? (
+              <p className="hint small">Measuring…</p>
+            ) : state === 'hidden' ? (
+              <p className="hint small">No series is shown, so nothing can be flagged.</p>
+            ) : state === 'unread' ? (
+              <p className="hint small">The series could not be read, so their quality is not known.</p>
+            ) : state === 'unmeasured' ? (
+              <p className="hint small">Nothing was measured in the last hour, so nothing can be flagged.</p>
+            ) : flagged === 0 ? (
               <p className="quiet-line">
                 <span className="dot" style={{ background: 'var(--good)' }} aria-hidden="true" />
                 Nothing flagged — every series was measured cleanly.

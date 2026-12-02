@@ -12,6 +12,9 @@ tree](images/graphs.png)
 is the target tree, and the toolbar sets the time range, log scale, live follow, and the
 compare overlay.*
 
+The same summary, in a few lines, is behind **help** in the toolbar of the graphs view and
+beside the range buttons of the detail view, with a link to this page.
+
 ## The smoke
 
 Each pixel column pools every measurement whose interval overlaps that column, deposits
@@ -92,6 +95,18 @@ nothing could be sent at all, because the hostname gave no address or this host 
 that is drawn as a gap, like a missing interval, and left out of the loss figures. Loss under 0.1 % is shown as
 `<0.1%`, never as `0.0%`. What counts as lost for each probe type is in [Probes](probes.md).
 
+## With more contrast
+
+**Higher contrast** in the `Aa` menu, or a system that asks for more contrast, changes how a
+plot is drawn. The smoke loses its gradual fade: it is drawn in four flat steps, and the
+faintest of them stands out plainly against the background. A late reply on its own, which is
+a breath of colour in the plain rendering, is a solid mark here, a few pixels taller than the
+time it stands for. That holds while its column has up to a few hundred samples; in a column
+that pools more, one reply is too thin to draw in either rendering. What is lost is the fine
+difference between two densities that fall in the same step. The median line, the axis
+labels, the crosshair and the readout are drawn in the text colour, and the readout and,
+where they fit, the labels are larger.
+
 ## Path change marks
 
 If `trace_interval_s` is non-zero, smokeng periodically runs a TTL-limited traceroute and
@@ -126,6 +141,13 @@ route is recorded, rather than a wrong one.
 - **custom** — type a start and end. Any window, as far back as the data goes.
 - **zoom out** — twice as much time around the same centre. A window that would reach past
   now becomes a live, trailing one.
+
+The address holds the window and the choices on the graphs view. `range` is the trailing
+window in seconds (left out at 1h), `from` and `to` a fixed window in epoch seconds, `log=0`
+linear latency, `compare=1` compare, and `hide=3,7` the targets unticked in the list. A
+detail view takes `range`, `from` and `to` too. Copying the address shares exactly that
+view, and it survives a reload and a trip to another tab; choosing a window adds no
+history entries. A trailing window is not frozen in the address, only its length.
 
 The graphs view and the detail view have the same controls for the window: the range buttons,
 `log`, `live`, `custom`, `zoom out`, a label that says which window is on screen, and
@@ -198,7 +220,8 @@ with the `not sent` badge, not an empty plot and not loss.
 
 ## The detail view
 
-Clicking a target opens it at length: the pooled median, p95 and spread (p95 − p5) over the
+Clicking a target opens it (a target is an ordinary link, so Ctrl- or Cmd-click, middle click or
+"Open in new tab" puts several side by side to compare) at length: the pooled median, p95 and spread (p95 − p5) over the
 window on screen, computed from the same samples the plot draws, above a full-height smoke
 plot and the target's effective settings, alert rules and vantage points. For a target
 measured over both families the figures, the plot, any extra plots, the route-change marks and
@@ -249,7 +272,39 @@ ones draw is set by `graph_series`; see [Configuration](configuration.md).
 The jitter plots are the difference between consecutive packets, so the sign is kept: a
 packet that caught up with its predecessor is below zero. The two ends' clocks need not agree.
 A series the far end returned no timestamps for reads as "not measured", not as zero. ICMP,
-DNS, HTTP and TCP targets have no such plots.
+DNS, HTTP and TCP targets have no jitter plots.
+
+## Phase plots for http and https
+
+An `http` target gets two extra plots under its round-trip smoke, an `https` target three:
+the time to connect (`phase_connect`), the time in the TLS handshake (`phase_tls`, `https`
+only) and the time waiting for the answer (`phase_wait`). They split the round trip into where
+it went. The round trip itself is unchanged, and the parts of one probe fit inside that probe's
+round trip. The plots draw a median per interval, and medians do not add up: the three
+medians together can be more than the median round trip.
+
+Connect is the path: a TCP handshake is one round trip to the target and touches nothing of the
+service. Wait minus connect is roughly the server's think time, since wait is one round trip
+plus the time the server took. TLS includes the cryptography on both ends, the prober's own
+included, so a slow prober shows there too. A slow application shows in wait and leaves connect
+flat; a slow path moves both. Intervals from before the phases existed, or from an agent older
+than the master, read as "not measured", not as zero.
+
+## Clock offset plot for ntp
+
+An `ntp` target gets two extra plots under its round-trip smoke: the time the server held each
+request (`server_processing`) and the offset of its clock (`clock_offset`). The round trip
+itself has the hold time taken out, so it is the network and not the server.
+
+The offset is the server's clock minus the prober's, so above zero the server is ahead and
+below zero it is behind. It is good to within half the round trip: the calculation assumes both
+directions take equally long, and a path that is slower one way shifts it by half the
+difference, so on a 40 ms path a few milliseconds of offset is not yet a finding. The prober's
+own clock is the reference, so a prober with a wrong clock moves the offset of every server it
+measures by the same amount: if all of them step together, suspect the prober, and compare
+with a second vantage point. An interval where the server's timestamps did not fit inside the
+round trip has neither plot and reads as "not measured", as does one from an agent older than
+the master.
 
 ## Compare
 
@@ -296,7 +351,7 @@ the target's page in how many intervals of its window.
 
 | Badge | Meaning | What to do |
 | --- | --- | --- |
-| `userspace TX` / `userspace RX` | Timestamps were taken in userspace, not by the kernel. Scheduler jitter is included in the measurement, so the smoke is wider than the network really is. On Linux, `tcp`, `http(s)` and `irtt` targets always carry both badges, because those probes are timed in userspace. On `icmp` and `dns` targets on Linux it means kernel timestamping was unavailable. Expected for everything on macOS. | Expect it on tcp, http(s) and irtt. On icmp or dns, check the host for scheduler load before blaming the path. |
+| `userspace TX` / `userspace RX` | Timestamps were taken in userspace, not by the kernel. Scheduler jitter is included in the measurement, so the smoke is wider than the network really is. On Linux, `tcp`, `http(s)` and `irtt` targets always carry both badges, because those probes are timed in userspace. On `icmp`, `dns` and `ntp` targets on Linux it means kernel timestamping was unavailable. Expected for everything on macOS. | Expect it on tcp, http(s) and irtt. On icmp or dns, check the host for scheduler load before blaming the path. |
 | `raw socket` | Unprivileged datagram ICMP was unavailable, so smokeng fell back to a raw socket. Accuracy is unaffected; it means the sysctl is not set. See [Getting started](getting-started.md). | Set the sysctl; see Getting started. |
 | `dropped replies` | The kernel receive queue overflowed and discarded replies. **Some of the loss shown is smokeng's, not the network's.** | Do not quote the loss as network loss. Raise the receive buffer or cut the ping rate, then measure again. |
 | `clock step` | The wall clock jumped during these intervals. The affected round-trip times cannot be trusted. | Ignore those intervals' latency. Check NTP on the prober. |

@@ -16,29 +16,52 @@ import (
 	"github.com/timdebruijn/smokeng/internal/probe/timestamp"
 )
 
-// dnsResult is one query's outcome, in the terms the collector records.
-type dnsResult struct {
-	// Sent is true once the query is actually on the wire. A write that fails
+// udpResult is one UDP exchange's outcome, in the terms the collector records.
+type udpResult struct {
+	// Sent is true once the request is actually on the wire. A write that fails
 	// (EPERM from a firewall, ENOBUFS, EMSGSIZE) leaves it false with TXUser
 	// already stamped, so the caller can tell a local send failure — which is
-	// ours — from a query that went out and drew no answer, which is the
-	// resolver's. TXUser alone cannot: it is set just before the write.
+	// ours — from a request that went out and drew no answer, which is the
+	// server's. TXUser alone cannot: it is set just before the write.
 	Sent bool
-	// TXUser is stamped just before the query is handed to the kernel, and is
+	// TXUser is stamped just before the request is handed to the kernel, and is
 	// what finalize falls back to when there is no kernel stamp.
 	TXUser time.Time
 	// TXKernel is zero when the kernel supplied none. finalize validates it
-	// against this query's own bounds before believing it.
+	// against this request's own bounds before believing it.
 	TXKernel time.Time
 	RX       time.Time
 	RXKernel bool
+	// Reply is the datagram the accept function took as the answer. Only
+	// meaningful with RX set.
+	Reply []byte
+}
+
+// dnsResult is a DNS query's outcome: the exchange, and its response code.
+type dnsResult struct {
+	udpResult
 	// RCode is the reply's response code (the low four bits of its flags, so
 	// without any EDNS extension): 0 is NOERROR. Only meaningful with RX set.
 	RCode uint8
 }
 
-// dnsRoundTrip sends one DNS query on a socket of its own and times the reply,
-// taking kernel timestamps where the platform offers them.
+// dnsRoundTrip sends one DNS query and times the reply. A reply is ours when
+// it is long enough to hold the flags and carries the query's id: a connected
+// UDP socket bounds who may send to us, not what they may send.
+func dnsRoundTrip(ctx context.Context, query []byte, wantID uint16, addr netip.Addr, port int, spec TargetSpec) (dnsResult, error) {
+	res, err := udpRoundTrip(ctx, query, func(b []byte) bool {
+		return len(b) >= 4 && binary.BigEndian.Uint16(b[:2]) == wantID
+	}, addr, port, spec)
+	out := dnsResult{udpResult: res}
+	if res.Reply != nil {
+		out.RCode = res.Reply[3] & 0x0f
+	}
+	return out, err
+}
+
+// udpRoundTrip sends one request on a socket of its own and times the first
+// datagram accept takes as the answer, taking kernel timestamps where the
+// platform offers them. The dns and ntp probes are its two callers.
 //
 // This exists instead of the library's Exchange because Exchange owns its
 // socket, and a socket we do not own cannot be asked for SO_TIMESTAMPING. What
@@ -48,13 +71,14 @@ type dnsResult struct {
 // kernel-stamped probes were unmoved. A resolver's latency is worth knowing to
 // the same standard as a ping's.
 //
-// One socket per query, connected to the server. That means no demultiplexing:
-// the socket carries exactly one exchange, so the error queue's TX counter is
-// unambiguous and a reply cannot belong to another query. The DNS ID is still
-// checked, because a connected UDP socket bounds who may send to us, not what
-// they may send.
-func dnsRoundTrip(ctx context.Context, query []byte, wantID uint16, addr netip.Addr, port int, spec TargetSpec) (dnsResult, error) {
-	var res dnsResult
+// One socket per request, connected to the server. That means no
+// demultiplexing: the socket carries exactly one exchange, so the error queue's
+// TX counter is unambiguous and a reply cannot belong to another request. What
+// accept checks (the DNS id, the NTP origin timestamp) is still needed, because
+// a connected UDP socket bounds who may send to us, not what they may send.
+// Anything accept refuses is ignored and the wait goes on until the timeout.
+func udpRoundTrip(ctx context.Context, query []byte, accept func(reply []byte) bool, addr netip.Addr, port int, spec TargetSpec) (udpResult, error) {
+	var res udpResult
 
 	// Unmap once, here: a v4 address carried in v6 form must pick AF_INET and
 	// IP_TOS, not their v6 counterparts, and deciding that twice from an
@@ -66,7 +90,7 @@ func dnsRoundTrip(ctx context.Context, query []byte, wantID uint16, addr netip.A
 	}
 	fd, err := unix.Socket(domain, unix.SOCK_DGRAM, unix.IPPROTO_UDP)
 	if err != nil {
-		return res, fmt.Errorf("dns: socket: %w", err)
+		return res, fmt.Errorf("udp: socket: %w", err)
 	}
 	// From here the fd is owned by this function until it is handed to
 	// net.FileConn, which takes a copy of its own.
@@ -79,7 +103,7 @@ func dnsRoundTrip(ctx context.Context, query []byte, wantID uint16, addr netip.A
 
 	if spec.DSCP != 0 {
 		if err := setDSCP(fd, addr.Is6(), spec.DSCP); err != nil {
-			return res, fmt.Errorf("dns: set DSCP: %w", err)
+			return res, fmt.Errorf("udp: set DSCP: %w", err)
 		}
 	}
 
@@ -92,22 +116,22 @@ func dnsRoundTrip(ctx context.Context, query []byte, wantID uint16, addr netip.A
 		return res, err
 	}
 	if err := unix.Connect(fd, sa); err != nil {
-		return res, fmt.Errorf("dns: connect: %w", err)
+		return res, fmt.Errorf("udp: connect: %w", err)
 	}
 	if err := unix.SetNonblock(fd, true); err != nil {
-		return res, fmt.Errorf("dns: set nonblocking: %w", err)
+		return res, fmt.Errorf("udp: set nonblocking: %w", err)
 	}
 
 	// Hand the socket to the runtime's poller rather than blocking an OS
 	// thread per query. Twenty queries an interval across a hundred resolvers
 	// is two thousand concurrent waits, and pinning a thread to each is a cost
 	// the measurement does not need to pay.
-	f := os.NewFile(uintptr(fd), "dns-probe")
+	f := os.NewFile(uintptr(fd), "udp-probe")
 	conn, err := net.FileConn(f)
 	f.Close() // FileConn duplicated it
 	closeFD = false
 	if err != nil {
-		return res, fmt.Errorf("dns: adopt socket: %w", err)
+		return res, fmt.Errorf("udp: adopt socket: %w", err)
 	}
 	defer conn.Close()
 
@@ -136,7 +160,7 @@ func dnsRoundTrip(ctx context.Context, query []byte, wantID uint16, addr netip.A
 	if _, err := conn.Write(query); err != nil {
 		// Sent stays false: the query never reached the wire, so this is a
 		// send failure, not resolver loss.
-		return res, fmt.Errorf("dns: send: %w", err)
+		return res, fmt.Errorf("udp: send: %w", err)
 	}
 	res.Sent = true
 
@@ -147,13 +171,13 @@ func dnsRoundTrip(ctx context.Context, query []byte, wantID uint16, addr netip.A
 		if rxErr != nil {
 			return res, rxErr
 		}
-		// A reply for a different query is not ours to time. On a connected
-		// socket this is vanishingly unlikely, and checking costs two bytes.
-		if n < 4 || binary.BigEndian.Uint16(buf[:2]) != wantID {
+		// A reply for a different request is not ours to time. On a connected
+		// socket this is vanishingly unlikely, and checking is cheap.
+		if !accept(buf[:n]) {
 			continue
 		}
 		res.RX = time.Now()
-		res.RCode = buf[3] & 0x0f
+		res.Reply = buf[:n]
 		if caps.KernelRX {
 			if t, ok := timestamp.FromOOB(oob[:oobn]); ok {
 				res.RX, res.RXKernel = t, true
@@ -210,7 +234,7 @@ func sockaddrFor(addr netip.Addr, port int) (unix.Sockaddr, error) {
 		return &unix.SockaddrInet6{Port: port, Addr: addr.As16()}, nil
 	}
 	if !addr.Is4() {
-		return nil, fmt.Errorf("dns: %s is neither IPv4 nor IPv6", addr)
+		return nil, fmt.Errorf("udp: %s is neither IPv4 nor IPv6", addr)
 	}
 	return &unix.SockaddrInet4{Port: port, Addr: addr.As4()}, nil
 }
