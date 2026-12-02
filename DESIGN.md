@@ -214,7 +214,7 @@ must produce a distribution of N round-trip times per interval. A check yielding
 number, or up/down, does not belong here however useful it might be elsewhere. That is
 what keeps this a latency instrument rather than a monitoring suite.
 
-Seven types, all built:
+Eight types, all built:
 
 | Type | What it times | Why it earns its place |
 | --- | --- | --- |
@@ -224,6 +224,7 @@ Seven types, all built:
 | `http` / `https` | Request to response headers | Service latency including TLS, for the thing users actually wait on |
 | `irtt` | A UDP session against `irtt server` | Ordinary UDP: not control-plane rate-limited like ICMP, and never answered by a middlebox |
 | `ntp` | An NTP client request to a time server you run, less the server's hold time | Says how far a time server's clock is out, and whether it still has a time; kernel-timestamped |
+| `doh` | A DNS query over HTTPS (RFC 8484), on a fresh connection, to the answer read | Resolvers are moving to encrypted transport, and a resolver can be fast on UDP port 53 while its DoH front end is slow or serves an expired certificate |
 
 **ntp times the exchange and keeps four decisions out of the way of the number.** The request
 carries a random nonce as its Transmit Timestamp, not our clock: the server echoes it as the
@@ -244,6 +245,22 @@ checked before the leap indicator, since a kiss packet also has leap 3) and a se
 it has no time (leap 3, or stratum 16 or more) are loss with a probe error, as a DNS answer
 other than NOERROR is; a `RATE` is recorded every time and the probe does not back off. It is
 the first type in `tree.LaterProbeTypes`.
+
+**doh is its own type, not a setting on dns, because it times something else.** `dns` is one
+kernel-stamped UDP packet; `doh` is a cold connection, with a TCP handshake, a TLS handshake and
+then the query, the same difference as between `tcp` and `https`. The two cannot share a band, so
+they cannot share a type. It is built like `https` (a connection per probe, a dial to the address
+we resolved, the certificate checked against the target's host, no redirect), with four decisions.
+It asks for HTTP/2 (`ForceAttemptHTTP2`): a transport with its own TLS config and dialer speaks
+HTTP/1.1 otherwise, and Quad9 answers DoH over HTTP/1.1 with a 505, where Cloudflare, Google and
+Quad9 all answer over HTTP/2; ALPN still lets a server that only offers HTTP/1.1 be measured. The
+request is built by hand, because the DNS library's `dnshttp.NewRequest` always appends
+`/dns-query` to the URL and so cannot carry a path the target configured (measured: it asked for
+`/dns-query/dns-query` and got a 404). Unlike `https` the body is read and the timer stops after
+it, since the answer is the body. And the query has ID 0, as RFC 8484 section 4.1 asks of a client.
+An answer counts only if it is a DNS response to that query (content type, length, QR bit, ID),
+and its response code is judged as `dns` judges it. It is the second type in
+`tree.LaterProbeTypes`, and userspace-timed on both sides.
 
 **IRTT's absolute one-way delays are not stored; what holds without synchronised clocks is.**
 The type was admitted partly because it can say *which* direction is slow. Beside the round
@@ -284,7 +301,7 @@ different keys. Key text is read as irtt reads `--hmac`: `0x` prefix is hex, els
 **`icmp`, `dns` and `ntp` are kernel-timestamped; the rest are not.** dns (and ntp, through the same
 UDP round trip) runs on a socket of our
 own rather than the library's, precisely so SO_TIMESTAMPING can be set on it — a resolver's
-latency deserves the same standard as a ping's. `tcp`, `http`, `https` and `irtt` carry
+latency deserves the same standard as a ping's. `tcp`, `http`, `https`, `doh` and `irtt` carry
 `FlagUserspaceTX|FlagUserspaceRX` unconditionally (§5.2), and cannot be fixed the same way:
 their handshakes complete inside the kernel and userspace only observes the call returning,
 so there is no packet of ours left to stamp.
@@ -331,9 +348,9 @@ asked for.
 like everything else — a value shown in the UI must be able to say where it came from.
 Shared where the meaning genuinely coincides:
 
-- `probe_port` — dns 53, tcp required, http 80, https 443, irtt 2112, ntp 123
-- `dns_query`, `dns_rr_type` — what to ask for; the target's host is the server
-- `http_path` — what to request; the target's host is the server
+- `probe_port` — dns 53, tcp required, http 80, https 443, irtt 2112, ntp 123, doh 443
+- `dns_query`, `dns_rr_type` — what to ask for (dns and doh); the target's host is the server
+- `http_path` — what to request (http, https; doh, default `/dns-query`); the target's host is the server
 
 A setting belonging to an inactive type is inherited and stored as usual, and simply not
 read. The UI shows only the ones the active type uses, because a form offering
@@ -1048,7 +1065,7 @@ horrifying — slaves have no local config at all and *eval Perl code sent by th
 The proposed narrow version shares none of that: agents poll
 `GET /api/v1/agent/targets` (authenticated with the same Ed25519 request signing; an optional
 `X-Agent-Features` header lists what the agent can measure: `both`, and `probe-<type>` for
-each probe type added after the six every agent knows, of which `ntp` is the first) and
+each probe type added after the six every agent knows, of which `ntp` is the first and `doh` the second) and
 receive pure data — their assigned targets with resolved effective settings, nothing
 else, never code, pull-only, master remains the single source of truth. Decision
 (2026-08-29): exactly this is allowed; the ban stands for everything beyond it.

@@ -29,19 +29,7 @@ const defaultDNSPort = 53
 // userspace fallback is flagged like everywhere else. A band widened by a busy
 // prober must not be readable as a slow resolver.
 func probeDNS(ctx context.Context, col *collector, idx int, addr netip.Addr, spec TargetSpec) {
-	name := strings.TrimSpace(spec.DNSQuery)
-	if name == "" {
-		// Asking the root for its NS records is the smallest question every
-		// resolver can answer, so it is what we ask when nobody said.
-		name = "."
-	}
-	rr := dns.TypeA
-	if name == "." {
-		rr = dns.TypeNS
-	}
-	if v, ok := rrType(spec.DNSRRType); ok {
-		rr = v
-	}
+	name, rr := dnsQuestion(spec)
 
 	port := spec.ProbePort
 	if port == 0 {
@@ -111,4 +99,22 @@ func probeDNS(ctx context.Context, col *collector, idx int, addr netip.Addr, spe
 func rrType(s string) (uint16, bool) {
 	t, ok := dns.StringToType[strings.ToUpper(strings.TrimSpace(s))]
 	return t, ok
+}
+
+// dnsQuestion is the name and record type a dns or doh probe asks.
+func dnsQuestion(spec TargetSpec) (string, uint16) {
+	name := strings.TrimSpace(spec.DNSQuery)
+	if name == "" {
+		// Asking the root for its NS records is the smallest question every
+		// resolver can answer, so it is what we ask when nobody said.
+		name = "."
+	}
+	rr := dns.TypeA
+	if name == "." {
+		rr = dns.TypeNS
+	}
+	if v, ok := rrType(spec.DNSRRType); ok {
+		rr = v
+	}
+	return name, rr
 }

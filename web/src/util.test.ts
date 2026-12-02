@@ -322,8 +322,8 @@ test('the two families of one window are two in-flight requests', async () => {
 })
 
 test('countedFlags leaves out the userspace pair only where the probe type always carries it', () => {
-  // irtt, tcp and http(s) are timed in userspace on every interval.
-  for (const type of ['irtt', 'tcp', 'http', 'https']) {
+  // irtt, tcp, http(s) and doh are timed in userspace on every interval.
+  for (const type of ['irtt', 'tcp', 'http', 'https', 'doh']) {
     assert.equal(countedFlags(0b11, type), 0, type)
     assert.equal(countedFlags(0b01, type), 0, type)
     // Anything else on the same interval still counts: dropped replies, a clock step.

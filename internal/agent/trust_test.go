@@ -24,7 +24,7 @@ import (
 	"github.com/timdebruijn/smokeng/internal/store"
 )
 
-// The CAs a master hands down reach https probes and nothing else. In
+// The CAs a master hands down reach the probes that speak TLS (https, doh) and nothing else. In
 // particular they must not let the master vouch for its own certificate:
 // "who this agent measures" and "who this agent believes" are separate
 // questions, and collapsing them would let one compromised master bootstrap

@@ -58,6 +58,7 @@ const SETTINGS: SettingDef[] = [
       { value: 'https', label: 'https — as http, including the TLS handshake' },
       { value: 'irtt', label: 'irtt — UDP session; needs irtt server at the far end' },
       { value: 'ntp', label: 'ntp — time request to a server you run; needs probes at least 2 s apart' },
+      { value: 'doh', label: 'doh — DNS over HTTPS; every probe is a cold connection with two handshakes' },
     ],
   },
   { key: 'interval_s', label: 'Interval', unit: DURATION_FORMAT, kind: 'duration', min: 1 },
@@ -90,21 +91,21 @@ const SETTINGS: SettingDef[] = [
     kind: 'number',
     min: 1,
     max: 65535,
-    types: ['dns', 'tcp', 'http', 'https', 'irtt', 'ntp'],
-    hint: 'Unset uses the default for the type — 53, 80, 443, 2112, 123. tcp has no default and needs one.',
+    types: ['dns', 'tcp', 'http', 'https', 'irtt', 'ntp', 'doh'],
+    hint: 'Unset uses the default for the type — 53, 80, 443, 2112, 123, 443 for doh. tcp has no default and needs one.',
   },
   {
     key: 'dns_query',
     label: 'DNS query',
     kind: 'text',
-    types: ['dns'],
+    types: ['dns', 'doh'],
     hint: 'The name to ask for. Unset asks the root for its NS records, the smallest question every resolver can answer.',
   },
   {
     key: 'dns_rr_type',
     label: 'DNS record type',
     kind: 'choice',
-    types: ['dns'],
+    types: ['dns', 'doh'],
     choices: ['A', 'AAAA', 'CNAME', 'MX', 'NS', 'PTR', 'SOA', 'SRV', 'TXT'].map((v) => ({
       value: v,
       label: v,
@@ -114,14 +115,14 @@ const SETTINGS: SettingDef[] = [
     key: 'http_path',
     label: 'HTTP path',
     kind: 'text',
-    types: ['http', 'https'],
-    hint: 'Unset requests /. Redirects are not followed: a 3xx is one round trip to this host, and chasing it would report two as one.',
+    types: ['http', 'https', 'doh'],
+    hint: 'Unset requests / (/dns-query for doh). Redirects are not followed: a 3xx is one round trip to this host, and chasing it would report two as one.',
   },
   {
     key: 'tls_skip_verify',
     label: 'Skip TLS verification',
     kind: 'bool',
-    types: ['https'],
+    types: ['https', 'doh'],
     hint: 'Leave off. An internal certificate is better handled by trusting its CA with --tls-ca-file, which keeps verification on; turning this off measures a service without establishing it is the right one.',
   },
   { key: 'dscp', label: 'DSCP', kind: 'number', min: 0, max: 63, adminOnly: true },
@@ -506,7 +507,7 @@ function TargetDetail({ target, agents, busy, isAdmin, onOpenDetail, onPatch, on
           table either: these measurements say a service answered, not that it
           was the right service. */}
       {!target.is_group &&
-        String(target.settings.probe_type.effective) === 'https' &&
+        ['https', 'doh'].includes(String(target.settings.probe_type.effective)) &&
         target.settings.tls_skip_verify.effective === true && (
           <p className="hint warn-line">
             Certificates are not verified for this target. A measurement here shows that

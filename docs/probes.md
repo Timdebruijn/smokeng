@@ -14,6 +14,7 @@ Every probe type produces a distribution of N round-trip times per interval. Pic
 | `http` / `https` | request started (new connection) | response headers received | timeout, refused or reset, TLS rejected, status 400 or higher |
 | `irtt` | per packet, by the irtt client | reply for that packet | packet without a reply |
 | `ntp` | NTP client request written | a reply carrying our nonce arrives, less the server's hold time | no reply within `timeout_ms`, a Kiss-o'-Death, or a server that says it has no time |
+| `doh` | request started (new connection) | the complete DNS answer has been read | timeout, refused or reset, TLS rejected, an HTTP status other than 200, an answer that is not a DNS response, or a response code other than NOERROR |
 
 Path discovery (traceroute) is not a probe type; see [Path discovery](#path-discovery).
 
@@ -27,10 +28,12 @@ failure* with a reason. The loss rail shows it labelled as smokeng's side, not t
 | --- | --- |
 | Timeout (any type) | loss |
 | `http`/`https` status 400 or higher | loss, with the status as the probe error |
-| `tcp` or `http(s)` connection refused, reset, timed out, rejected in TLS, closed without a response, or without a route | loss, with which of those as the probe error |
+| `doh` HTTP status other than 200 (a redirect included) | loss, with the status as the probe error |
+| `doh` answer that is not a DNS response to this query (wrong content type, shorter than a DNS header, not a response, another ID) | loss, with the probe error "other" |
+| `tcp`, `http(s)` or `doh` connection refused, reset, timed out, rejected in TLS, closed without a response, or without a route | loss, with which of those as the probe error |
 | ICMP error for an echo (unreachable, prohibited) | loss, with the error named on the graph |
-| `dns` reply whose response code is not NOERROR (SERVFAIL, REFUSED, NXDOMAIN, …) | loss, with the response code as the probe error; see [DNS](#dns) |
-| Out of file descriptors, ports or buffers on the prober (`tcp`, `http`) | send failure |
+| `dns` or `doh` reply whose response code is not NOERROR (SERVFAIL, REFUSED, NXDOMAIN, …) | loss, with the response code as the probe error; see [DNS](#dns) |
+| Out of file descriptors, ports or buffers on the prober (`tcp`, `http`, `doh`) | send failure |
 | Query or request that could not be built or written | send failure |
 | `ntp` Kiss-o'-Death (`RATE`, `DENY`, `RSTR` or another code), or a server that says it is unsynchronised | loss, with which as the probe error; see [NTP](#ntp) |
 | `irtt` session that never opened | send failure for every probe of the interval |
@@ -39,7 +42,7 @@ failure* with a reason. The loss rail shows it labelled as smokeng's side, not t
 | `irtt` session that paced fewer packets than asked | not counted at all; the interval is narrower |
 | Receive queue overflow on the ICMP socket | interval flagged `dropped replies`; some loss is ours |
 
-**The probe error** says why `tcp`, `http(s)`, `dns` and `ntp` probes failed at the service. Each
+**The probe error** says why `tcp`, `http(s)`, `doh`, `dns` and `ntp` probes failed at the service. Each
 interval keeps the commonest one, like the ICMP error and the send reason. The graph shows it as
 a badge beside the plot with a count, the overview row names it under the host, and the target's
 page lists it above the figures. It is in the CSV download and the measurements API as
@@ -110,6 +113,43 @@ is not inspected.
 - A resolver going slow is invisible to ICMP.
 
 Settings: `dns_query`, `dns_rr_type`, `probe_port` (default 53), `dscp`, `timeout_ms`.
+
+## DoH
+
+**Times** one DNS query to the target, a DNS-over-HTTPS resolver (RFC 8484), on a fresh
+connection: TCP handshake, TLS handshake, the `POST` and the answer. The timer starts where the
+`http` probe's does and stops when the complete DNS message has been read. Unlike `https`, the
+body is read: here the answer is the body, and it is one small message.
+
+- **Every sample is a cold client, two handshakes included.** A `dns` target is one UDP packet.
+  The two types measure different things, so a `doh` band sitting above a `dns` band on the same
+  resolver is not a finding until you have subtracted that. Beside a `tcp` target on the same
+  port, `doh` shows what the TLS handshake and the query add.
+- **What `dns` cannot see.** A resolver can be fast on UDP port 53 while its DoH front end is
+  slow, or serves an expired certificate. That is what this type is for.
+- **Loss, in the order it is judged:** a failed connection, a timeout, or a TLS or certificate
+  rejection, with which of those as the probe error; an HTTP status other than 200, a redirect
+  included, with the status; a 200 that is not a DNS answer to this query (the content type is
+  not `application/dns-message`, the body is shorter than a DNS header or longer than 65535
+  octets, it is not a response, or its ID is not the one sent), with the probe error "other"; and
+  a response code other than NOERROR, with the code, exactly as for [`dns`](#dns). Only a
+  NOERROR answer is a sample.
+- **The request** is `POST https://<host>:<port><path>` with `Content-Type` and `Accept` set to
+  `application/dns-message` and the smokeng `User-Agent`. The path is `http_path`, or
+  `/dns-query` when that is unset. The query has ID 0, as RFC 8484 asks of a client. Redirects are
+  not followed.
+- **HTTP/2 is used where the server offers it.** Resolvers such as Quad9 answer DoH over
+  HTTP/1.1 with a 505, so the probe asks for HTTP/2 in the TLS handshake. A server that offers
+  nothing else is still measured, over HTTP/1.1.
+- **The query is the same one every interval**, as for `dns`: a recursive resolver answers it
+  from cache after the first. Without `dns_query` the probe asks `.` NS, and `dns_rr_type`
+  defaults to `A` for a named query.
+- smokeng resolves the name itself and dials that address; the certificate is verified against
+  the target's `host`. See [Internal certificates](#internal-certificates).
+- Timed in userspace on both sides, like `https`, and flagged so. No extra series are recorded.
+
+Settings: `probe_port` (default 443), `dns_query`, `dns_rr_type`, `http_path` (default
+`/dns-query`), `tls_skip_verify`, `dscp`, `timeout_ms`.
 
 ## TCP
 
@@ -325,8 +365,8 @@ change when the smoke changed?
 | Setting | Applies to | Notes |
 | --- | --- | --- |
 | `packet_size` | `icmp`, `irtt` | Payload bytes for `icmp`, packet length for `irtt`; 12 to 9000 on write |
-| `dscp` | `icmp`, `dns`, `tcp`, `http`, `https`, `irtt`, `ntp` | Not path discovery. **Admin only** to set |
-| `timeout_ms` | all | Per probe for `dns`, `tcp`, `http`, `https`, `ntp`. For `icmp` and `irtt`, an interval is closed `timeout_ms` after it ends |
+| `dscp` | `icmp`, `dns`, `tcp`, `http`, `https`, `irtt`, `ntp`, `doh` | Not path discovery. **Admin only** to set |
+| `timeout_ms` | all | Per probe for `dns`, `tcp`, `http`, `https`, `doh`, `ntp`. For `icmp` and `irtt`, an interval is closed `timeout_ms` after it ends |
 
 `dscp` marks the prober's traffic on the network it runs on, so only a global admin can set it:
 a user with an edit grant on a subtree is refused (`internal/api/targets.go`). `retention_s` is
@@ -345,7 +385,7 @@ targets, with `dscp = 46` and `0`, shows whether the network treats them differe
   Without it, `icmp` falls back to a raw socket if the process may open one (root or
   `CAP_NET_RAW`), flagged `raw socket`. Path discovery has no fallback: without the sysctl no
   path is recorded.
-- `dns`, `ntp`, `tcp`, `http`, `https` and `irtt` use ordinary UDP and TCP sockets and need no
+- `dns`, `ntp`, `tcp`, `http`, `https`, `doh` and `irtt` use ordinary UDP and TCP sockets and need no
   privilege.
 
 ## Dual stack and what a name resolves to
@@ -415,7 +455,7 @@ falls where it happens to, not what causes it. It does not touch the loss figure
 
 ## Internal certificates
 
-Most `https` targets worth watching are internal, and an internal certificate is signed by a CA
+Most `https` and `doh` targets worth watching are internal, and an internal certificate is signed by a CA
 the host does not trust. There are two ways out. They are not equivalent.
 
 **Trust the CA.** Verification stays on.
@@ -437,7 +477,7 @@ It is a flag and not a target setting because a CA belongs to the deployment, no
 measurement.
 
 **Remote agents get these CAs from the master**, delivered with their assignments, so a
-rotation reaches every agent within a poll. They apply to `https` probes only, never to an
+rotation reaches every agent within a poll. They apply to `https` and `doh` probes only, never to an
 agent's own connection to its master. An agent can add its own with `--tls-ca-file` or refuse
 the master's with `--no-remote-cas`; see [Remote agents](agents.md).
 
@@ -458,7 +498,7 @@ page and the graph show it. There is no instance-wide switch.
 ## Timing accuracy
 
 `icmp`, `dns` and `ntp` are kernel-timestamped, so what they report is the network and not the
-network plus whatever delayed the prober. `tcp`, `http`, `https` and `irtt` are timed around a
+network plus whatever delayed the prober. `tcp`, `http`, `https`, `doh` and `irtt` are timed around a
 userspace call and carry the `userspace TX/RX` flag on every measurement. A band widened by a
 busy prober must never be readable as a slow service.
 
@@ -467,5 +507,5 @@ kernel-timed `icmp` and `dns` did not move (`ntp` is stamped the same way as `dn
 matters for your `tcp` and `http` targets, run the prober as its own process; see
 [Operations](operations.md).
 
-`tcp`, `http` and `https` cannot be stamped by the kernel: the handshake completes inside the
+`tcp`, `http`, `https` and `doh` cannot be stamped by the kernel: the handshake completes inside the
 kernel and userspace only sees the call return.

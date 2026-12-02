@@ -486,13 +486,13 @@ const USERSPACE_FLAGS = 0b11
  * The flags that count against how cleanly a series was measured: all of them,
  * less the userspace pair on a probe type that carries it on every interval
  * with a reply.
- * tcp, http(s) and irtt are timed around a userspace call or handed a duration,
+ * tcp, http(s), doh and irtt are timed around a userspace call or handed a duration,
  * so the pair is how they work, and a dot that can never be green says
  * nothing. icmp, dns and ntp are stamped by the kernel: there the pair means that
  * failed, and it counts.
  */
 export function countedFlags(flags: number, probeType: unknown): number {
-  return ['tcp', 'http', 'https', 'irtt'].includes(String(probeType)) ? flags & ~USERSPACE_FLAGS : flags
+  return ['tcp', 'http', 'https', 'doh', 'irtt'].includes(String(probeType)) ? flags & ~USERSPACE_FLAGS : flags
 }
 
 /** Alerts that still need attention: neither acknowledged nor silenced. */
