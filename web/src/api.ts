@@ -15,8 +15,66 @@ export interface Me {
   subject?: string
 }
 
+/** What a proxy answers, or the browser fails with, while smokeng is restarting. */
+const away = (status: number) => status === 502 || status === 503 || status === 504
+
+/** How long a read waits for smokeng to come back before it fails as before. */
+const AWAY_MAX_MS = 60_000
+
+let back: Promise<void> | null = null
+const awayListeners = new Set<(away: boolean) => void>()
+
+/** Calls fn with true while reads are waiting for smokeng to answer again, false once they stop. */
+export function onServerAway(fn: (away: boolean) => void): () => void {
+  awayListeners.add(fn)
+  return () => awayListeners.delete(fn)
+}
+
+/**
+ * One poll shared by every waiting read: resolves once smokeng answers again,
+ * rejects after AWAY_MAX_MS. Polling once, not per read, keeps a screen of
+ * twenty plots from retrying twenty times.
+ */
+function serverBack(): Promise<void> {
+  back ??= (async () => {
+    awayListeners.forEach((f) => f(true))
+    const until = Date.now() + AWAY_MAX_MS
+    try {
+      while (Date.now() < until) {
+        await new Promise((r) => setTimeout(r, 2000))
+        try {
+          if (!away((await fetch('/api/v1/me', { cache: 'no-store' })).status)) return
+        } catch {
+          // Still away.
+        }
+      }
+      throw new Error('smokeng is not answering')
+    } finally {
+      back = null
+      awayListeners.forEach((f) => f(false))
+    }
+  })()
+  return back
+}
+
+/**
+ * A read that waits out a restart: when smokeng is away, it waits until it
+ * answers and asks again, so a screen keeps its last figures for those seconds
+ * instead of filling with errors. Only for reads: a change is not repeated.
+ */
+async function read(url: string): Promise<Response> {
+  try {
+    const r = await fetch(url, { cache: 'no-store' })
+    if (!away(r.status)) return r
+  } catch (e) {
+    if (!(e instanceof TypeError)) throw e
+  }
+  await serverBack()
+  return fetch(url, { cache: 'no-store' })
+}
+
 async function get<T>(url: string, what: string): Promise<T> {
-  const r = await fetch(url, { cache: 'no-store' })
+  const r = await read(url)
   if (!r.ok) throw new Error(`${what}: HTTP ${r.status}`)
   return (await r.json()) as T
 }
@@ -308,7 +366,7 @@ export interface AlertEvent {
 /** The newest `limit` events, of one target when `targetId` is given. */
 export async function fetchAlertEvents(limit = 50, targetId?: number): Promise<AlertEvent[]> {
   const only = targetId === undefined ? '' : `&target_id=${targetId}`
-  const r = await fetch(`/api/v1/alert-events?limit=${limit}${only}`, { cache: 'no-store' })
+  const r = await read(`/api/v1/alert-events?limit=${limit}${only}`)
   // Absent on an instance whose store cannot keep history; an empty list reads
   // the same as "nothing has happened yet", which is the honest fallback.
   if (r.status === 404) return []
@@ -911,7 +969,7 @@ export function seriesURL(
 }
 
 async function fetchSeriesUncached(url: string): Promise<Series> {
-  const r = await fetch(url, { cache: 'no-store' })
+  const r = await read(url)
   if (!r.ok) {
     // A 400 says what to change (a window too large for one read); that is
     // worth showing, where a status code alone is not.
@@ -941,7 +999,7 @@ export function decodeSeries(bytes: Uint8Array): Series {
 
 /** The whole target tree as TOML — the same text `config export` writes. */
 export async function exportConfig(): Promise<string> {
-  const r = await fetch('/api/v1/config', { cache: 'no-store' })
+  const r = await read('/api/v1/config')
   if (!r.ok) throw new Error(`config export: HTTP ${r.status}`)
   return r.text()
 }
