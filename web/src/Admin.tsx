@@ -20,7 +20,7 @@ import {
 import { ConfirmButton, useAction, useFormError, ErrorText, announce } from './shared'
 import { fmtDuration, readDuration } from './format'
 import { SERIES_PROBE_TYPES } from './series'
-import { mayChange, orderedTargets } from './util'
+import { mayChange, moveTargets, orderedTargets } from './util'
 
 interface SettingDef {
   key: SettingKey
@@ -285,6 +285,7 @@ export default function Admin({
           <TargetDetail
             key={selected.id}
             target={selected}
+            targets={targets}
             agents={agents}
             // Per node, not per user: an editor of one subtree is a viewer above
             // and beside it. The server enforces this regardless; disabling the
@@ -352,6 +353,8 @@ function validateSetting(
 
 interface DetailProps {
   target: Target
+  /** The whole tree, for the places this node can be moved to. */
+  targets: Target[]
   agents: AgentInfo[]
   busy: boolean
   isAdmin: boolean
@@ -361,13 +364,33 @@ interface DetailProps {
   onAddChild: (body: TargetPatch) => Promise<string | null>
 }
 
-function TargetDetail({ target, agents, busy, isAdmin, onOpenDetail, onPatch, onDelete, onAddChild }: DetailProps) {
+function TargetDetail({ target, targets, agents, busy, isAdmin, onOpenDetail, onPatch, onDelete, onAddChild }: DetailProps) {
   const isRoot = target.parent_id === null
   const [adding, setAdding] = useState<'target' | 'group' | null>(null)
   // The form replaces the button that opened it; give focus back when it closes.
   const addTarget = useRef<HTMLButtonElement>(null)
   const addGroup = useRef<HTMLButtonElement>(null)
   const wasAdding = useRef<'target' | 'group' | null>(null)
+  const moveHint = useId()
+  const moveSelect = useId()
+  // A move changes which alert rules and grants cover the node, so it is a button
+  // and not the select's change event: stepping through a closed select with the
+  // arrow keys would otherwise move the node through every group on the way.
+  // After a refused move the select keeps the choice, so the user sees what was
+  // tried next to the error and can fix it (or pick again) without starting over.
+  const [dest, setDest] = useState(target.parent_id)
+  useEffect(() => setDest(target.parent_id), [target.id, target.parent_id])
+  const destNode = targets.find((t) => t.id === dest)
+  // The button is disabled again once the move is done, which would leave the
+  // focus on the page. Put it on the select, which stays enabled and in place.
+  const select = useRef<HTMLSelectElement>(null)
+  const [moved, setMoved] = useState(false)
+  useEffect(() => {
+    if (moved && !busy) {
+      setMoved(false)
+      select.current?.focus()
+    }
+  }, [moved, busy])
   useEffect(() => {
     if (wasAdding.current && !adding) (wasAdding.current === 'group' ? addGroup : addTarget).current?.focus()
     wasAdding.current = adding
@@ -392,6 +415,45 @@ function TargetDetail({ target, agents, busy, isAdmin, onOpenDetail, onPatch, on
       <div className="fields">
         {!isRoot && (
           <TextField label="Name" value={target.name} busy={busy} onSave={(v) => onPatch({ name: v }, 'Name saved')} />
+        )}
+        {!isRoot && (
+          <>
+            <div className="field">
+              <label htmlFor={moveSelect}>Group</label>
+              <div className="move">
+                <select
+                  id={moveSelect}
+                  ref={select}
+                  value={dest ?? ''}
+                  disabled={busy}
+                  aria-describedby={moveHint}
+                  onChange={(e) => setDest(Number(e.target.value))}
+                >
+                  {moveTargets(targets, target).map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.path}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  disabled={busy || !destNode || dest === target.parent_id}
+                  aria-label={destNode ? `Move ${target.name} to ${destNode.path}` : 'Move'}
+                  onClick={() => {
+                    if (destNode)
+                      void onPatch({ parent_id: destNode.id }, `Moved ${target.name} to ${destNode.path}`).then(
+                        (ok) => ok && setMoved(true),
+                      )
+                  }}
+                >
+                  Move
+                </button>
+              </div>
+            </div>
+            <p className="hint" id={moveHint}>
+              Moving changes what this {target.is_group ? 'group' : 'target'} inherits from the groups above it: settings,
+              alert rules and access. Its measurements move with it.
+            </p>
+          </>
         )}
         <TextField
           label="Title"

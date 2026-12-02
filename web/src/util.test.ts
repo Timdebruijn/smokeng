@@ -38,6 +38,7 @@ import {
   rowStatus,
   worstStatus,
   mayChange,
+  moveTargets,
   parseFamilyChoice,
   resolveSeries,
   TABS,
@@ -431,6 +432,41 @@ test('mayChange follows the node, and keeps admin-only settings with an admin', 
   assert.equal(mayChange(editable, true, true), true)
   // The server's word wins over the role either way.
   assert.equal(mayChange(readOnly, true), false)
+})
+
+// root(1) > A(2) > B(3) > C(4); root > D(5); root > E(6) not writable.
+const tree = (writable: (id: number) => boolean = () => true): Target[] =>
+  (
+    [
+      [1, null, ''],
+      [2, 1, 'A'],
+      [3, 2, 'B'],
+      [4, 3, 'C'],
+      [5, 1, 'D'],
+      [6, 1, 'E'],
+    ] as const
+  ).map(([id, parent_id, name]) => ({ id, parent_id, name, sort_order: 0, writable: writable(id) }) as unknown as Target)
+const moveIds = (all: Target[], id: number) =>
+  moveTargets(all, all.find((t) => t.id === id)!).map((t) => t.id)
+
+test('a node can move anywhere except under itself or its own descendants', () => {
+  const all = tree()
+  assert.deepEqual(moveIds(all, 2), [1, 5, 6]) // A: not A, B, C
+  assert.deepEqual(moveIds(all, 3), [1, 2, 5, 6]) // B: not B, C
+  assert.deepEqual(moveIds(all, 4), [1, 2, 3, 5, 6])
+  assert.deepEqual(moveIds(all, 5), [1, 2, 3, 4, 6])
+})
+
+test('a destination the caller may not write is not offered, but the current parent stays', () => {
+  const all = tree((id) => id !== 6 && id !== 2)
+  // D sits under the root; E and A are read-only to this caller.
+  assert.deepEqual(moveIds(all, 5), [1, 3, 4])
+  // B sits under the read-only A: A stays so the select shows where B is.
+  assert.deepEqual(moveIds(all, 3), [1, 2, 5])
+})
+
+test('the order of the list does not matter to what counts as a descendant', () => {
+  assert.deepEqual(moveIds([...tree()].reverse(), 2), [1, 5, 6])
 })
 
 test('the settings the Targets screen keeps with an admin are the ones the server refuses', () => {

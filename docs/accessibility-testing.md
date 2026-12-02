@@ -62,11 +62,17 @@ heard through a screen reader, so a miss there is a finding and not a mistake in
    opens.
 4. **Change the target tree.** On Targets, select a node, change a setting and reset it.
    Add a child with an empty name, then with a name that exists, then properly. Delete it.
+   Move a node: choose another group in the Group select (arrow through several groups
+   first), then press Move; do it once more to a name that exists there.
    Open the TOML import and leave it again; do that once more at 400% zoom.
    *Expect:* each row of the tree says whether it is a group or a target and at which level,
    and the row you choose is announced; a saved setting is announced and also shown for about
-   five seconds in a bar at the bottom of the screen; the add-child form takes the focus and
-   gives it back to its button; the browser points at the empty required field;
+   five seconds in a bar at the bottom of the screen; a move is announced ("Moved … to …")
+   and shown in the same bar; arrowing through the select moves nothing; Move is named for
+   the node and the group, and is disabled while the choice is the current group; after a
+   move the focus is on the select; a refused move leaves the choice in the select next to the
+   error; the add-child form takes the focus and gives it back to its button; the browser
+   points at the empty required field;
    the server's refusal marks the name field, moves the focus there and is read once; deleting
    asks for confirmation and Cancel puts the focus back; after the delete the focus is at the
    start of the screen; the dialog keeps the focus inside, returns it when closed, and keeps
