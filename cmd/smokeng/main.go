@@ -445,6 +445,9 @@ func serve(args []string) error {
 	case err := <-errc:
 		return err
 	case <-ctx.Done():
+		// A second signal ends the process at once rather than waiting out
+		// the intervals being finished.
+		stop()
 		log.Printf("shutting down")
 		// The engine first: it finishes the intervals in progress and flushes
 		// its last batch before the store closes, and the UI and the agents'

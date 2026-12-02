@@ -68,7 +68,12 @@ func TestStopFinishesAnIntervalThatFits(t *testing.T) {
 			case <-time.After(5 * time.Second):
 				t.Fatal("runTarget did not return after the stop")
 			}
-			m := <-e.results
+			var m store.Measurement
+			select {
+			case m = <-e.results:
+			default:
+				t.Fatal("no row was emitted for the stopped interval")
+			}
 			if cut := m.Flags&store.FlagTruncated != 0; cut != tc.wantCut {
 				t.Errorf("cut short = %v, want %v (flags 0x%x)", cut, tc.wantCut, m.Flags)
 			}

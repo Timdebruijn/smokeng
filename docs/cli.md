@@ -40,7 +40,8 @@ There is no `probe` subcommand. Probing happens inside `serve` (on the master) a
 ## serve
 
 Runs the master: prober, API and web UI, in one process. It stops cleanly on SIGINT and
-SIGTERM.
+SIGTERM: it finishes the intervals in progress first (up to 30 s), serving the UI meanwhile.
+A second signal stops it at once.
 
 ```
 smokeng serve --db /var/lib/smokeng/smokeng.db --listen 127.0.0.1:8080
@@ -195,7 +196,8 @@ where the key is needed before the unit that would print it.
 ### agent run
 
 Runs the agent: probes locally, buffers in a local database, pushes to the master. It stops
-cleanly on SIGINT and SIGTERM and makes a last attempt to drain the buffer first (up to 30 s).
+cleanly on SIGINT and SIGTERM: it finishes the intervals in progress (up to 30 s), then makes a
+last attempt to drain the buffer (up to 30 s more).
 It prints its public key at start.
 
 Needs `--master` plus either `--agent-id` or `--token`. Once enrolled, the id is stored next to

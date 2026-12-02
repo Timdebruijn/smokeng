@@ -355,6 +355,8 @@ taken is gone; agents re-send only what is still in their local buffers.
 2. Stop the service, replace the binary, start it. The database schema migrates forward on open.
    Stopping takes up to 30 seconds: intervals in progress are finished first, so a restart
    leaves no `cut short` flags on burst targets, at most a gap where an interval was missed.
+   A supervisor with a shorter stop timeout (Docker's default is 10 s) kills it before that;
+   give it at least 40 s, and an agent 70 s.
 3. Check `journalctl -u smokeng` for the new version in the `listening` line.
 
 Migrations run in one transaction (`internal/store/sqlite.go`), so a failed migration

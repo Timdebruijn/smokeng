@@ -30,9 +30,13 @@ const (
 
 // drainMax is how long a stop or a reload may wait for a bucket to finish
 // rather than cut it short. A burst fits, even 20 pings 1 s apart; a spread
-// interval or an irtt session mostly does not, and is cut as before. Well
+// interval or an irtt session mostly does not, unless the stop lands in its
+// last stretch, and is cut as before. Well
 // inside systemd's default 90 s stop timeout. A variable so a test can shorten it.
 var drainMax = 30 * time.Second
+
+// drainSlack is how long after a draining bucket's last timeout it is read.
+const drainSlack = time.Second
 
 // Engine runs the local agent: it schedules every enabled leaf target whose
 // effective agent list includes "local", probes it per bucket, and batches
@@ -490,11 +494,19 @@ func (e *Engine) runTarget(ctx context.Context, spec TargetSpec) {
 		// skip buckets whenever the phase offset is shorter than the timeout.
 		finalizeAt := time.Unix(bucket, 0).Add(interval).Add(timeout)
 
-		// When every probe of this bucket has answered or run out its timeout.
-		// A burst is decided long before finalizeAt; an irtt or stamp session
-		// runs to finalizeAt itself.
-		decided := times[len(times)-1].Add(timeout)
-		if spec.ProbeType == "irtt" || spec.ProbeType == "stamp" {
+		// A stop that lands before this bucket's first send ends the loop: only
+		// an interval already in progress is finished, not a new one started.
+		if ctx.Err() != nil {
+			return
+		}
+		// When every probe of this bucket has answered or run out its timeout,
+		// plus drainSlack: a probe leaves a little after its scheduled time and
+		// its reply takes a little to be read, and a reply just inside the
+		// timeout must still count, as it would at finalizeAt. A burst is
+		// decided long before finalizeAt; an irtt or stamp session runs to
+		// finalizeAt itself.
+		decided := times[len(times)-1].Add(timeout + drainSlack)
+		if spec.ProbeType == "irtt" || spec.ProbeType == "stamp" || decided.After(finalizeAt) {
 			decided = finalizeAt
 		}
 		// A stop or a reload finishes the bucket rather than cutting it short
