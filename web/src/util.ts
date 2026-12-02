@@ -495,6 +495,24 @@ export function countedFlags(flags: number, probeType: unknown): number {
   return ['tcp', 'http', 'https', 'irtt'].includes(String(probeType)) ? flags & ~USERSPACE_FLAGS : flags
 }
 
+/**
+ * What a firing row adds when the value it shows no longer breaks its rule, or
+ * null. The value is the last interval the server evaluated; an alert clears
+ * only after `clear_intervals` of them in a row fail the condition, so until
+ * then it is still firing beside a figure that is fine. Said only for the
+ * metrics that are a plain comparison: a shape or bimodality rule judges the
+ * value against a baseline, which this screen does not have.
+ */
+export function clearingNote(
+  rule: { metric: string; op: '>' | '<'; threshold: number; clear_intervals: number } | undefined,
+  value: number,
+): string | null {
+  if (!rule || !['loss', 'median', 'p95', 'spread'].includes(rule.metric)) return null
+  if (rule.op === '>' ? value > rule.threshold : value < rule.threshold) return null
+  const n = rule.clear_intervals
+  return `back within the rule; clears after ${n} ${n === 1 ? 'interval' : 'intervals'} like this in a row`
+}
+
 /** Alerts that still need attention: neither acknowledged nor silenced. */
 export function countUnacked(alerts: { acked?: boolean; silenced?: boolean }[]): number {
   return alerts.filter((a) => !a.acked && !a.silenced).length
@@ -665,11 +683,26 @@ export function flagCounts(
   })
 }
 
-/** One flag on an overview row: "cut short in 1 of 12 intervals, last at 22:25". */
-export function flagNote(f: { label: string; count: number }, intervals: number, lastAt: string): string {
-  return f.count === intervals
-    ? `${f.label} in every interval`
-    : `${f.label} in ${f.count} of ${intervals} ${intervals === 1 ? 'interval' : 'intervals'}, last at ${lastAt}`
+/**
+ * One flag on an overview row: "cut short in 1 of 12 intervals, last at 22:25".
+ *
+ * A reason found on probes (`probes`) is counted per interval, and an interval
+ * has it when at least one lost probe had it, and for a code when it was the
+ * commonest among them. So "timed out in every interval" would read as nothing
+ * getting through while replies still came: the line says "on some probes"
+ * unless the read shows every probe of every interval lost, and then says so.
+ */
+export function flagNote(
+  f: { label: string; count: number },
+  intervals: number,
+  lastAt: string,
+  probes?: 'some' | 'all',
+): string {
+  if (f.count === intervals) {
+    if (probes === 'all') return `${f.label} in every interval, every probe lost`
+    return `${f.label}${probes ? ' on some probes' : ''} in every interval`
+  }
+  return `${f.label}${probes === 'some' ? ' on some probes' : ''} in ${f.count} of ${intervals} ${intervals === 1 ? 'interval' : 'intervals'}, last at ${lastAt}`
 }
 
 /**
@@ -810,6 +843,8 @@ export function namedFlags<F extends { label: string }>(flags: F[], icmpNamed: b
 export function seriesNotes(
   s: {
     ts: ArrayLike<number>
+    sent: ArrayLike<number>
+    received: ArrayLike<number>
     flags: ArrayLike<number>
     icmpErrors: (number | null)[]
     sendErrors: (number | null)[]
@@ -821,7 +856,25 @@ export function seriesNotes(
   v6 = false,
 ): string[] {
   const n = s.ts.length
-  const note = (label: string, e: { count: number; last: number }) => flagNote({ label, count: e.count }, n, at(e.last))
+  // Every probe lost in every interval that sent any: the one case where a
+  // reason in every interval may be read as total loss, because it is.
+  let sentAny = false
+  let gotAny = false
+  for (let i = 0; i < n; i++) {
+    sentAny ||= s.sent[i] > 0
+    gotAny ||= s.received[i] > 0
+  }
+  const probes = !sentAny ? undefined : gotAny ? 'some' : 'all'
+  // "Not sent" is also an interval in which nothing went out (no address, no
+  // route). That one has no probes to be some of, or to have lost: "on some
+  // probes" is said only if an interval carrying the flag did send something.
+  let sentWhileFailed = false
+  for (let i = 0; i < n; i++) sentWhileFailed ||= !!(s.flags[i] & FLAG_SEND_FAILED) && s.sent[i] > 0
+  const sendProbes = sentWhileFailed ? probes : undefined
+  // The flags that are about the interval as a whole (cut short, clock step)
+  // pass no `probes`; reasons found on probes do.
+  const note = (label: string, e: { count: number; last: number }, found?: 'some' | 'all') =>
+    flagNote({ label, count: e.count }, n, at(e.last), found)
   const icmp = codeCounts(s.ts, s.icmpErrors)
   const send = codeCounts(s.ts, s.sendErrors)
   const positional = positionalCount(s)
@@ -836,15 +889,15 @@ export function seriesNotes(
     }
     return { count, last }
   }
-  const remainder = (label: string, e: { count: number; last: number }) => (e.count > 0 ? [note(label, e)] : [])
+  const remainder = (label: string, e: { count: number; last: number }) => (e.count > 0 ? [note(label, e, label === 'not sent' ? sendProbes : probes)] : [])
   return [
-    ...namedFlags(flagCounts(s, probeType), icmp.length > 0, send.length > 0).map((f) => note(f.label, f)),
-    ...icmp.map((e) => note(icmpErrorName(e.code, v6), e)),
+    ...namedFlags(flagCounts(s, probeType), icmp.length > 0, send.length > 0).map((f) => note(f.label, f, f.label === 'not sent' ? sendProbes : f.label === 'ICMP errors' ? probes : undefined)),
+    ...icmp.map((e) => note(icmpErrorName(e.code, v6), e, probes)),
     ...(icmp.length > 0 ? remainder('ICMP errors', uncoded(FLAG_ICMP_ERROR, s.icmpErrors)) : []),
-    ...send.map((e) => note(`not sent: ${sendReasonLabel(e.code)}`, e)),
+    ...send.map((e) => note(`not sent: ${sendReasonLabel(e.code)}`, e, sendProbes)),
     ...(send.length > 0 ? remainder('not sent', uncoded(FLAG_SEND_FAILED, s.sendErrors)) : []),
     // Why probes failed at the service, which the loss column cannot say.
-    ...probeErrorCounts(s).map((e) => note(probeErrorName(e.code), e)),
+    ...probeErrorCounts(s).map((e) => note(probeErrorName(e.code), e, probes)),
     ...(positional.count > 0 ? [note('positional loss', positional)] : []),
   ]
 }

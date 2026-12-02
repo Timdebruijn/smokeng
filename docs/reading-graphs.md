@@ -340,14 +340,22 @@ a row that is yellow there is yellow there too.
 
 Both name what a badge leaves as a category. The overview row names each ICMP error and each
 reason probes were not sent, instead of `ICMP errors` and `not sent`, for example `host prohibited
-in 3 of 12 intervals` or `not sent: no route in 12 of 12 intervals`; the target's
+on some probes in 3 of 12 intervals` or `not sent: no route on some probes in 11 of 12 intervals`; the target's
 page names the commonest of each in its window. An ICMP error of a v6 series is read as ICMPv6,
 whose types are numbered differently (3/0 there is `hop limit exceeded`). Intervals flagged
 before codes were stored, or by an older agent, keep the bare `ICMP errors` or `not sent`,
 counted on their own. Both also name the probe errors, which explain
-loss rather than flag it, for example `HTTP 503 in 12 of 12 intervals, last at 22:25`, and
+loss rather than flag it, for example `HTTP 503 on some probes in 11 of 12 intervals, last at 22:25`, and
 positional loss, which says something about the target: the overview row in how many intervals,
 the target's page in how many intervals of its window.
+
+A reason counts an interval when at least one lost probe had it (the commonest, for a code), so it
+does not say every probe was lost: `timed out on some probes in every interval` can sit beside a
+median and a loss of 95%. Only when no probe got a reply in any interval does the row say `timed
+out in every interval, every probe lost`. A `not sent` line says `on some probes` only if an
+interval it counts sent something, as with a refused write; for intervals in which nothing was sent
+at all, as with no address or no route, there are no probes to count among, and the row says only
+`not sent: no route in 1 of 4 intervals, last at 22:25`, or `in every interval`.
 
 | Badge | Meaning | What to do |
 | --- | --- | --- |

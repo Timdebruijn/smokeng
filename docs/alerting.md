@@ -411,7 +411,13 @@ never has to guess which one is true.
 Currently firing alerts are also visible in the UI under **Alerts**, and in the bell in the
 header. The target's path in each of them, on the Overview and in the history opens that
 target's detail screen; in the history only while the target still exists. The bell has a
-last item that opens Alerts. The count is exported to Prometheus as `smokeng_alerts_firing`. If you would rather alert from
+last item that opens Alerts. The count is exported to Prometheus as `smokeng_alerts_firing`.
+The value in the list on Alerts is the figure of the last interval the rule was evaluated on,
+so a firing alert can sit beside a figure that no longer breaks its rule, until
+`clear_intervals` such intervals have followed one another. The row then adds `back within
+the rule; clears after N intervals like this in a row`. It says so for loss, median, p95 and
+spread, where the figure is compared with the threshold as it is; for shape and bimodality
+rules, which judge it against a baseline, it says nothing extra. If you would rather alert from
 Prometheus, scrape [`/metrics`](operations.md) and skip the webhook entirely.
 
 Webhook delivery is the only notifier implemented. Email and chat integrations are
