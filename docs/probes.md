@@ -271,7 +271,11 @@ on the socket is ignored and the probe goes on waiting until its timeout.
   comes back, is named as such), and these replies, which are answers that carry no time:
   - **A Kiss-o'-Death** (stratum 0): the probe error says `RATE`, `DENY`, `RSTR` or another
     kiss code (the code is in the log). The probe does not back off after a `RATE`; it records
-    it every time.
+    it every time. A limiter drops most of what it refuses and answers only some of it with a
+    kiss, so an interval's probe error, which is the commonest one, usually reads timed out
+    while the log names the `RATE`. Measured against chrony limiting to one answer in four
+    seconds with probes two seconds apart: 20 of 60 answered, every interval's probe error
+    timed out, and an `icmp` target to the same host lost nothing.
   - **A server that says it has no time** (leap indicator 3, or stratum 16 or more): the probe
     error says unsynchronised.
 - Besides the sample, each probe that gave one records two series, in microseconds:
