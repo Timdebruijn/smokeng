@@ -328,12 +328,18 @@ export default function SeriesPlot({
           Use the arrow keys to move the cursor through the values; Escape clears it.
         </span>
         {state === 'empty' && <p className="series-note">No measurements in this window.</p>}
-        {state === 'unmeasured' && (
-          <p className="series-note">{SERIES_TABLE[name].unmeasured}</p>
-        )}
+        {state === 'unmeasured' && <p className="series-note">Not measured.</p>}
         {state === 'error' && <p className="series-note">Could not load this series.</p>}
       </div>
-      <PlotFigures text={figures} />
+      {/* Why it was not measured runs to several lines, more on a phone, and the
+          plot's box has a fixed height: inside it the text ran over the caption
+          above and the plot below. Under the box it takes the room it needs, where
+          the figures line stands when there are figures. */}
+      {state === 'unmeasured' ? (
+        <p className="plot-figures">{SERIES_TABLE[name].unmeasured}</p>
+      ) : (
+        <PlotFigures text={figures} />
+      )}
     </figure>
   )
 }
