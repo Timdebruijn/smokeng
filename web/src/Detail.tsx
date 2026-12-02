@@ -43,6 +43,8 @@ import {
   worstStatus,
   afterName,
   alertKey,
+  logSearch,
+  parseLog,
   rulesCovering,
   seriesLabel,
   shownFamilies,
@@ -136,7 +138,12 @@ export default function Detail({
   onEdit: () => void
 }) {
   const { rangeS, from, to, refreshKey, live, zoom, setZoom, pickRange, onZoomOut, toggleLive } = useTimeWindow()
-  const [logScale, setLogScale] = useState(true)
+  const [logScale, setLogScale] = useState(() => parseLog(location.search))
+  // After the window's own write (the hook's effect is declared first), as on Graphs.
+  useEffect(() => {
+    const next = logSearch(location.search, logScale)
+    if (next !== location.search) history.replaceState(history.state, '', location.pathname + next + location.hash)
+  }, [logScale, rangeS, zoom])
   const { toggle: customToggle, form: customForm } = useCustomRange(from, to, setZoom)
   // Per family, under the key familyKey gives: a both target has two sets of figures.
   // With what the one pooled column says beyond the figures: the window's
