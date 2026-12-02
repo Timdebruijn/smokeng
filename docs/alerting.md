@@ -222,7 +222,10 @@ it, and its ancestors' rules are ignored.
 This is a deliberate choice. Accumulation makes the effective rule set of a node something
 you reconstruct by reading every ancestor, and makes "this one host is allowed to be
 slower" impossible to express without disabling rules from a distance. With replacement,
-what applies to a node is visible in one place.
+what applies to a node is visible in one place. A target's detail screen shows it: the rules
+that cover the target and where they come from, whether each is firing for it now, and its
+last ten transitions. A disabled rule on a node counts as one of its own rules (it is shown as
+disabled and replaces the inherited ones, but never fires).
 
 The practical consequence: if you want a node to keep the inherited loss rule *and* add a
 latency rule, restate both on that node.

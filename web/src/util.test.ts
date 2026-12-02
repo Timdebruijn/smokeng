@@ -13,6 +13,7 @@ import {
   alertName,
   openTargetName,
   RANGES,
+  rulesCovering,
   relativeTime,
   rangeWords,
   countedFlags,
@@ -704,4 +705,36 @@ test('nextSearch brings Graphs back as it was left, and sends other screens to t
   assert.equal(nextSearch('?target=4&range=60', { view: 'detail', detailId: 4 }, graphs, '?view=graphs&log=0'), '?view=graphs&log=0')
   assert.equal(nextSearch('?view=graphs&range=900', graphs, alerts, '?view=graphs&range=900'), '?view=alerts')
   assert.equal(nextSearch('?view=graphs&range=900', graphs, overview, '?view=graphs&range=900'), '')
+})
+
+// From alert/manager_test.go TestChildRulesReplaceInherited: a node's own
+// rules replace the ancestor's. The disabled case is not in that test; it
+// follows alert.Resolve (step.go), which asks NearestRuleNode (manager.go)
+// for the nearest node with len(byNode[id]) > 0, enabled or not.
+test('rulesCovering: the nearest node with any rule replaces the inherited ones', () => {
+  const nodes = [
+    { id: 1, parent_id: null },
+    { id: 2, parent_id: 1 },
+    { id: 3, parent_id: 2 },
+  ]
+  const group = { id: 10, target_id: 1, enabled: true }
+  const leaf = { id: 11, target_id: 3, enabled: true }
+  assert.deepEqual(rulesCovering(3, nodes, [group, leaf]), { from: 3, rules: [leaf] })
+  assert.deepEqual(rulesCovering(3, nodes, [group]), { from: 1, rules: [group] })
+  assert.deepEqual(rulesCovering(2, nodes, [group, leaf]), { from: 1, rules: [group] })
+  const off = { id: 12, target_id: 3, enabled: false }
+  assert.deepEqual(rulesCovering(3, nodes, [group, off]), { from: 3, rules: [off] })
+  assert.deepEqual(rulesCovering(3, nodes, []), { from: null, rules: [] })
+})
+
+// The API's shape for a scoped caller: the top of their view has parent_id
+// null, and the node above it is not in the list.
+test('rulesCovering: a scoped view ends at its top node', () => {
+  const nodes = [
+    { id: 2, parent_id: null },
+    { id: 3, parent_id: 2 },
+  ]
+  assert.deepEqual(rulesCovering(3, nodes, []), { from: null, rules: [] })
+  const top = { id: 10, target_id: 2 }
+  assert.deepEqual(rulesCovering(3, nodes, [top]), { from: 2, rules: [top] })
 })

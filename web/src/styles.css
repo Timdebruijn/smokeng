@@ -97,6 +97,35 @@
   border: 0;
 }
 
+/* The on-screen confirmation of an action (notify in shared.tsx). Inverted
+   against the page so it reads in either theme and the contrast setting;
+   fixed, never in the way of a click, no fixed height so long texts wrap and
+   text spacing and zoom just make it taller. Centred with auto margins, not
+   left: 50%: that leaves it half the viewport to lay out in, so a path
+   wrapped at 195 px on a phone. The border only shows in forced colours,
+   where the background is taken away. */
+.toast {
+  position: fixed;
+  z-index: 200;
+  bottom: 8px;
+  left: 0;
+  right: 0;
+  width: fit-content;
+  max-width: min(90vw, 480px);
+  margin-inline: auto;
+  box-sizing: border-box;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--fg);
+  color: var(--card);
+  box-shadow: var(--shadow-pop);
+  font-size: 14px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
 /* Accessibility menu and the firing bell, both in the header. */
 .a11y,
 .bell,
@@ -1472,6 +1501,12 @@ html {
   font-weight: 600;
 }
 
+.panel h3 {
+  font-size: 13px;
+  margin: 14px 0 4px;
+  font-weight: 600;
+}
+
 .setting-line,
 .rule-line {
   display: flex;
@@ -1479,6 +1514,17 @@ html {
   gap: 10px;
   padding: 5px 0;
   font-size: 13px;
+}
+
+.rule-line {
+  flex-wrap: wrap;
+}
+
+/* One state of a rule on its own line, under the rule's name. */
+.alert-state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .setting-line {
@@ -2069,14 +2115,13 @@ dialog.modal-host::backdrop {
 }
 
 .series-help {
-  color: var(--muted);
+  color: var(--dim);
   font-size: 0.78rem;
   flex: 1 1 20rem;
 }
 
 .series-readout {
   font-variant-numeric: tabular-nums;
-  color: var(--muted);
   font-size: 0.78rem;
   white-space: nowrap;
 }
@@ -2100,7 +2145,7 @@ dialog.modal-host::backdrop {
   margin: 0;
   padding: 0 2rem;
   text-align: center;
-  color: var(--muted);
+  color: var(--dim);
   font-size: 0.8rem;
 }
 
@@ -2112,7 +2157,7 @@ dialog.modal-host::backdrop {
 }
 
 .series-picker label.muted {
-  color: var(--muted);
+  color: var(--dim);
 }
 
 /* ── Phones ────────────────────────────────────────────────────────────── */

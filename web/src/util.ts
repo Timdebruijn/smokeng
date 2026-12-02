@@ -790,3 +790,30 @@ export function seriesNotes(
     ...(positional.count > 0 ? [note('positional loss', positional)] : []),
   ]
 }
+
+/**
+ * The rules that cover a target, the way alert.Resolve decides: the nearest
+ * node on the way up, the target itself included, that defines any rule at all
+ * defines the whole set, and the ancestors' rules are ignored. "Any" includes a
+ * disabled rule: it is not skipped, it just never fires, so it silences what
+ * would have been inherited. `from` is that node, null when no rule applies.
+ */
+export function rulesCovering<R extends { target_id: number }>(
+  targetId: number,
+  nodes: { id: number; parent_id: number | null }[],
+  rules: R[],
+): { from: number | null; rules: R[] } {
+  const byId = new Map(nodes.map((n) => [n.id, n]))
+  let cur = byId.get(targetId)
+  while (cur) {
+    const id = cur.id
+    const own = rules.filter((r) => r.target_id === id)
+    if (own.length > 0) return { from: id, rules: own }
+    // A scoped caller's top node has parent_id null whatever is above it, so
+    // the walk ends there without saying that anything lies further up.
+    const up = cur.parent_id === null ? undefined : byId.get(cur.parent_id)
+    if (!up) break
+    cur = up
+  }
+  return { from: null, rules: [] }
+}
