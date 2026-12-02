@@ -1,5 +1,6 @@
 // Small functions with a rule worth testing, kept free of React so a test can
 // load them with nothing but Node.
+import { fmtDateTime } from './format.ts'
 import { icmpErrorName, probeErrorName, sendReasonLabel, type Target } from './api.ts'
 
 /**
@@ -728,7 +729,7 @@ export function flagNote(
  */
 export function deliveryWarning(
   d: { ok: number; failed: number; dropped: number; failing: boolean; last_ok?: number; last_failed_at?: number; last_error?: string; last_dropped_at?: number },
-  at: (unixSeconds: number) => string = (ts) => new Date(ts * 1000).toLocaleString(),
+  at: (unixSeconds: number) => string = (ts) => fmtDateTime(ts),
   now = Date.now() / 1000,
 ): string | null {
   const drops = d.dropped > 0 ? ` ${d.dropped} ${d.dropped === 1 ? 'batch' : 'batches'} dropped since start.` : ''

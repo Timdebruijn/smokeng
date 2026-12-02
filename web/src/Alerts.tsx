@@ -24,7 +24,7 @@ import {
   clearBaseline,
   type AlertBaseline,
 } from './api'
-import { fmtLoss } from './format'
+import { fmtDateTime, fmtLoss } from './format'
 import ShapeOverlay from './ShapeOverlay'
 
 const METRICS: { value: AlertRule['metric']; label: string }[] = [
@@ -174,7 +174,7 @@ export default function Alerts({ isAdmin, onOpenDetail }: { isAdmin: boolean; on
                     <td className="dim">
                       {a.since ? (
                         <>
-                          since <span className="mono">{new Date(a.since * 1000).toLocaleString()}</span>
+                          since <span className="mono">{fmtDateTime(a.since)}</span>
                         </>
                       ) : (
                         ''
@@ -184,7 +184,7 @@ export default function Alerts({ isAdmin, onOpenDetail }: { isAdmin: boolean; on
                           {' '}
                           · silenced
                           {a.silenced_until
-                            ? ` until ${new Date(a.silenced_until * 1000).toLocaleString()}`
+                            ? ` until ${fmtDateTime(a.silenced_until)}`
                             : ''}
                         </span>
                       ) : a.acked && a.acked_by ? (
@@ -421,7 +421,7 @@ function GoldenNote({ rule, baselines }: { rule: AlertRule; baselines: AlertBase
   return (
     <span className="hint small">
       {' '}
-      · reference from {new Date(b.from_ts * 1000).toLocaleString()} ({b.intervals} intervals,{' '}
+      · reference from {fmtDateTime(b.from_ts)} ({b.intervals} intervals,{' '}
       {b.samples} samples
       {b.captured_by ? `, by ${b.captured_by}` : ''})
     </span>
@@ -570,9 +570,9 @@ function SilencesSection({
                 </td>
                 <td className="dim">
                   {s.upcoming && now < s.starts_at ? (
-                    <>from <span className="mono">{new Date(s.starts_at * 1000).toLocaleString()}</span> </>
+                    <>from <span className="mono">{fmtDateTime(s.starts_at)}</span> </>
                   ) : null}
-                  until <span className="mono">{new Date(s.ends_at * 1000).toLocaleString()}</span>
+                  until <span className="mono">{fmtDateTime(s.ends_at)}</span>
                 </td>
                 <td className="hint">{s.reason}</td>
                 <td>
@@ -610,7 +610,7 @@ function SilencesSection({
                   <td>
                     <code>{s.target ?? 'everything'}</code>
                   </td>
-                  <td className="dim mono">{new Date(s.ends_at * 1000).toLocaleString()}</td>
+                  <td className="dim mono">{fmtDateTime(s.ends_at)}</td>
                   <td className="hint">{s.reason}</td>
                 </tr>
               ))}
@@ -823,7 +823,7 @@ function AlertHistory({ onOpenDetail }: { onOpenDetail: (id: number) => void }) 
                   <TargetLink path={e.target} id={e.target_id} onOpen={onOpenDetail} />
                   <span className="hint small">{afterName(e.family)}</span>
                 </td>
-                <td className="mono">{new Date(e.ts * 1000).toLocaleString()}</td>
+                <td className="mono">{fmtDateTime(e.ts)}</td>
               </tr>
             ))}
           </tbody>
