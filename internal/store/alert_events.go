@@ -40,6 +40,15 @@ func (s *SQLite) ListAlertEvents(ctx context.Context, limit int) ([]alert.Event,
 	return s.ListAlertEventsFor(ctx, 0, limit)
 }
 
+// The filtered read has its own statement: with `? = 0 OR target_id = ?` the
+// planner cannot use alert_events_target (v34) and walks the table newest
+// first until the limit is met, which for a target with few events is all of it.
+const (
+	alertEventCols      = `SELECT id, ts, rule_id, target_id, agent_id, family, firing, rule_name, describes, value FROM alert_events`
+	alertEventsAll      = alertEventCols + ` ORDER BY ts DESC, id DESC LIMIT ?`
+	alertEventsOfTarget = alertEventCols + ` WHERE target_id = ? ORDER BY ts DESC, id DESC LIMIT ?`
+)
+
 // ListAlertEventsFor is ListAlertEvents for one target; 0 means every target.
 // The filter is part of the query, ahead of the limit, so that limit counts
 // that target's events and not the newest ones of all targets.
@@ -47,9 +56,11 @@ func (s *SQLite) ListAlertEventsFor(ctx context.Context, targetID int64, limit i
 	if limit <= 0 || limit > 1000 {
 		limit = 200
 	}
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, ts, rule_id, target_id, agent_id, family, firing, rule_name, describes, value
-		FROM alert_events WHERE ? = 0 OR target_id = ? ORDER BY ts DESC, id DESC LIMIT ?`, targetID, targetID, limit)
+	query, args := alertEventsAll, []any{limit}
+	if targetID != 0 {
+		query, args = alertEventsOfTarget, []any{targetID, limit}
+	}
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
