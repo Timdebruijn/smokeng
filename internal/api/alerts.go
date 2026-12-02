@@ -178,7 +178,7 @@ func (s *server) handleUpdateAlertRule(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, errors.New("bad rule id"))
 		return
 	}
-	rule, sc, ok := s.ruleFor(w, r, id, true)
+	rule, _, ok := s.ruleFor(w, r, id, true)
 	if !ok {
 		return
 	}
@@ -187,14 +187,20 @@ func (s *server) handleUpdateAlertRule(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, err)
 		return
 	}
+	// Where a rule applies, what it measures and what a shape rule is compared
+	// against are fixed once it exists. What the rule has accumulated belongs to
+	// them: its firing state and streaks, a shape rule's history, a captured
+	// golden reference. Changed underneath, a loss alert would go on firing with
+	// a latency rule's condition, and a reference taken on one node would judge
+	// the targets of another. A request that restates them unchanged is fine.
+	node, metric, baseline := rule.TargetID, rule.Metric, rule.Baseline
 	p.applyTo(rule)
-	if err := rule.Validate(); err != nil {
-		badRequest(w, err)
+	if rule.TargetID != node || rule.Metric != metric || rule.Baseline != baseline {
+		badRequest(w, errors.New("target_id, metric and baseline of a rule cannot be changed: delete the rule and create a new one"))
 		return
 	}
-	// Moving a rule to another node is a write to that node too.
-	if !sc.CanWrite(rule.TargetID) {
-		sc.deny(w, rule.TargetID)
+	if err := rule.Validate(); err != nil {
+		badRequest(w, err)
 		return
 	}
 	if err := s.st.UpsertAlertRule(r.Context(), rule); err != nil {

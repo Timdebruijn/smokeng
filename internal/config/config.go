@@ -577,7 +577,17 @@ func applyRules(ctx context.Context, st Store, f File, nodes map[string]*tree.Ta
 		if err != nil {
 			return err
 		}
-		if prev, ok := current[key]; ok {
+		if prev, ok := current[key]; ok && (prev.Metric != rule.Metric || prev.Baseline != rule.Baseline) {
+			// What a rule measures and what a shape rule is compared against are
+			// fixed once it exists, as in the API: its firing state, its streaks
+			// and a captured golden reference belong to them. A file that changes
+			// one under the same name asks for another rule, so the old one goes,
+			// with what it accumulated, and this one starts clean under a new id.
+			if err := st.DeleteAlertRule(ctx, prev.ID); err != nil {
+				return fmt.Errorf("config: alert rule %q: %w", key.name, err)
+			}
+			sum.RulesUpdated++
+		} else if ok {
 			rule.ID = prev.ID
 			if rule != *prev {
 				sum.RulesUpdated++
