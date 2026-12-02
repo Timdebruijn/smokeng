@@ -267,16 +267,32 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	json.NewEncoder(w).Encode(body)
 }
 
-// treePrefix is the package name internal/tree puts in front of its errors,
-// optionally behind the node it wraps them in ("target 8 (core): tree: ...").
-// It helps in a log line and means nothing to the person reading the form, so
-// it is dropped here, where the text leaves for a response; the errors keep it.
-var treePrefix = regexp.MustCompile(`^(target \d+ \(.*\): )?tree: `)
+// pkgPrefix is a Go package name in front of an error: internal/tree, alert,
+// store and config put theirs on what they return, and the errors that reach
+// badRequest carry them at the start or after a wrapper ("target 8 (core):
+// tree: ...", "config: alert rule \"x\": alert: ..."). It helps in a log line
+// and means nothing to the person reading the form, so it is dropped where the
+// text leaves for a response; the errors keep it. What sits between prefixes
+// (a node, a path, a rule name) is information and stays.
+var pkgPrefix = regexp.MustCompile(`(^|: )(?:tree|alert|store|config): `)
+
+// withoutPackagePrefixes drops each package prefix. A second pass is needed
+// because two in a row ("config: store: ...") share the ": " the first match
+// consumed.
+func withoutPackagePrefixes(msg string) string {
+	for {
+		next := pkgPrefix.ReplaceAllString(msg, "$1")
+		if next == msg {
+			return msg
+		}
+		msg = next
+	}
+}
 
 // badRequest reports a caller mistake: validation messages name the offending
 // field and are meant to be shown in the admin UI, without the package prefix.
 func badRequest(w http.ResponseWriter, err error) {
-	writeJSON(w, http.StatusBadRequest, map[string]string{"error": treePrefix.ReplaceAllString(err.Error(), "$1")})
+	writeJSON(w, http.StatusBadRequest, map[string]string{"error": withoutPackagePrefixes(err.Error())})
 }
 
 // badRequestMsg reports a caller mistake without wrapping a Go error.

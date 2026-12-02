@@ -116,30 +116,28 @@ test('the readout says no data for an interval that sent nothing, and the replie
 })
 
 test('a server error marks the field it names, and nothing when it names none', () => {
-  assert.equal(errorField('target', 'tree: name "a/b" must not contain a slash'), 'name')
-  assert.equal(errorField('target', 'tree: duplicate sibling name "core" under target 3'), 'name')
+  assert.equal(errorField('target', 'name "a/b" must not contain a slash'), 'name')
+  assert.equal(errorField('target', 'duplicate sibling name "core" under target 3'), 'name')
   // As the running server sends it: wrapped in the node it is about.
-  assert.equal(errorField('target', 'target 8 (a/b): tree: name "a/b" must not contain a slash'), 'name')
-  assert.equal(errorField('target', 'target 8 (x): tree: host and address_family must be set together'), null)
-  assert.equal(errorField('target', 'tree: host "not a host!!" contains \' \', which is not part of a DNS name'), 'host')
-  assert.equal(errorField('target', 'tree: address_family both needs a hostname, and host "192.0.2.1" is an IP address'), 'family')
+  assert.equal(errorField('target', 'target 8 (a/b): name "a/b" must not contain a slash'), 'name')
+  assert.equal(errorField('target', 'target 8 (x): host and address_family must be set together'), null)
+  assert.equal(errorField('target', 'host "not a host!!" contains \' \', which is not part of a DNS name'), 'host')
+  assert.equal(errorField('target', 'address_family both needs a hostname, and host "192.0.2.1" is an IP address'), 'family')
   // Names two fields: no field is marked.
-  assert.equal(errorField('target', 'tree: host and address_family must be set together (a node with neither is a group)'), null)
-  assert.equal(errorField('target', 'tree: 600 targets is more than the 500 smokeng will hold'), null)
-  assert.equal(errorField('rule', 'alert: name is required'), 'name')
-  assert.equal(errorField('rule', 'alert: `for_intervals` must be at least 1 interval'), 'for')
-  assert.equal(errorField('rule', 'alert: `clear_intervals` must be at least 1 interval'), 'clear')
-  assert.equal(errorField('rule', 'alert: loss threshold must be a percentage between 0 and 100'), 'threshold')
+  assert.equal(errorField('target', 'host and address_family must be set together (a node with neither is a group)'), null)
+  assert.equal(errorField('target', '600 targets is more than the 500 smokeng will hold'), null)
+  assert.equal(errorField('rule', 'name is required'), 'name')
+  assert.equal(errorField('rule', '`for_intervals` must be at least 1 interval'), 'for')
+  assert.equal(errorField('rule', '`clear_intervals` must be at least 1 interval'), 'clear')
+  assert.equal(errorField('rule', 'loss threshold must be a percentage between 0 and 100'), 'threshold')
   assert.equal(errorField('silence', 'a silence needs an end after its start: set ends_at, or duration_s'), 'end')
-  assert.equal(errorField('grant', 'store: a grant needs a group name'), 'group')
+  assert.equal(errorField('grant', 'a grant needs a group name'), 'group')
   assert.equal(errorField('agent', 'an agent named "edge-1" already exists'), 'name')
   assert.equal(errorField('agent', 'an enrolment token may not live longer than 24 hours'), null)
   assert.equal(errorField('agent', 'internal error'), null)
-  // As the server sends them now, without the Go package's "tree: ".
-  assert.equal(errorField('target', 'name "a/b" must not contain a slash'), 'name')
   assert.equal(errorField('target', 'target 8 (x): duplicate sibling name "core" under target 3'), 'name')
-  assert.equal(errorField('target', 'host "not a host!" contains \' \', which is not part of a DNS name'), 'host')
-  assert.equal(errorField('target', 'host and address_family must be set together (a node with neither is a group)'), null)
+  // A rename to a taken agent name, from store.ErrNameTaken (internal/store/enrol.go).
+  assert.equal(errorField('agent', 'an agent with that name already exists'), 'name')
   // The duplicate rule name, from store.ErrRuleNameTaken (internal/store/alerts.go).
   assert.equal(errorField('rule', 'a rule with this name already exists on this node: choose another name'), 'name')
 })
@@ -154,11 +152,11 @@ test('a server message that names API fields is said in the form\'s own words', 
       'Give the silence an end after its start: a duration above zero, or an end time later than the start.',
     ],
     // internal/alert/alert.go, Rule.Validate
-    ['alert: name is required', 'Give the rule a name.'],
-    ['alert: `for_intervals` must be at least 1 interval', 'Consecutive intervals before firing must be at least 1.'],
-    ['alert: `clear_intervals` must be at least 1 interval', 'Intervals before clearing must be at least 1.'],
+    ['name is required', 'Type a name.'],
+    ['`for_intervals` must be at least 1 interval', 'Consecutive intervals before firing must be at least 1.'],
+    ['`clear_intervals` must be at least 1 interval', 'Intervals before clearing must be at least 1.'],
     // internal/store/grants.go
-    ['store: a grant needs a group name', 'Give the group this grant is for.'],
+    ['a grant needs a group name', 'Give the group this grant is for.'],
     // internal/tree/tree.go (bare, and wrapped in its node)
     ['duplicate sibling name "core" under target 3', 'A target named "core" already exists here. Choose another name.'],
     ['target 8 (core): duplicate sibling name "core" under target 3', 'A target named "core" already exists here. Choose another name.'],

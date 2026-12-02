@@ -1,6 +1,9 @@
 package api
 
 import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"net/http"
 	"strings"
 	"testing"
@@ -36,6 +39,54 @@ func TestDuplicateRuleNameIsASentence(t *testing.T) {
 	id := int64(second["id"].(float64))
 	code, body = do(t, h, "PATCH", "/api/v1/alert-rules/"+itoa(id), map[string]any{"name": "a"})
 	check("rename", code, body)
+}
+
+// alert: and store: are package names too. A threshold out of range and an
+// agent renamed to a taken name come back as the sentence alone.
+func TestAlertAndStoreRefusalsHaveNoPackagePrefix(t *testing.T) {
+	h, st := newTestServer(t)
+	code, body := do(t, h, "POST", "/api/v1/alert-rules",
+		map[string]any{"target_id": 1, "name": "a", "metric": "loss", "op": ">", "threshold": 500})
+	if msg, _ := body["error"].(string); code != http.StatusBadRequest ||
+		msg != "loss threshold must be a percentage between 0 and 100" {
+		t.Errorf("alert refusal: %d %q", code, msg)
+	}
+
+	var ids []int64
+	for _, name := range []string{"edge-1", "edge-2"} {
+		pub, _, _ := ed25519.GenerateKey(rand.Reader)
+		a, err := st.AddAgent(context.Background(), name, pub)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, a.ID)
+	}
+	code, body = do(t, h, "PATCH", "/api/v1/agents/"+itoa(ids[1]), map[string]any{"name": "edge-1"})
+	if msg, _ := body["error"].(string); code != http.StatusBadRequest ||
+		msg != "an agent with that name already exists" {
+		t.Errorf("store refusal: %d %q", code, msg)
+	}
+}
+
+// What occurs: a prefix at the start, behind a node, and several in a row
+// behind a TOML import's wrapper, where the path or rule name stays.
+func TestWithoutPackagePrefixes(t *testing.T) {
+	for in, want := range map[string]string{
+		"tree: name is required":                                  "name is required",
+		"target 8 (core): tree: host must not be empty":           "target 8 (core): host must not be empty",
+		"alert: name is required":                                 "name is required",
+		"store: a grant needs a group name":                       "a grant needs a group name",
+		`config: "/A/b": tree: name "x" must not contain a slash`: `"/A/b": name "x" must not contain a slash`,
+		`config: alert rule "r": alert: unknown metric "x"`:       `alert rule "r": unknown metric "x"`,
+		"config: resulting tree invalid: tree: no root node":      "resulting tree invalid: no root node",
+		"config: store: a grant needs a target":                   "a grant needs a target",
+		"name: json: cannot unmarshal string into Go value":       "name: json: cannot unmarshal string into Go value",
+		`a rule named "tree: x" is fine`:                          `a rule named "tree: x" is fine`,
+	} {
+		if got := withoutPackagePrefixes(in); got != want {
+			t.Errorf("%q -> %q, want %q", in, got, want)
+		}
+	}
 }
 
 // internal/tree puts "tree: " in front of its errors, for logs. A response
