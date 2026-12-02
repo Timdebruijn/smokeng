@@ -3,6 +3,42 @@
  * two ways in two places is how a screen ends up contradicting itself.
  */
 
+/**
+ * The time of day and the date with the time, as a person reads them in a
+ * sentence. The date keeps the browser's own order and separators; the hour
+ * cycle is fixed on 24 hours, so "since 23:22:20" can be set against a plot's
+ * axis without converting. `h23`, not `hour12: false`: some engines write
+ * midnight as 24:00 with the latter. Locale and zone are only passed by tests.
+ * `seconds` is off where a row never showed them; `short` is the two-digit
+ * year of a window label.
+ */
+export function fmtTime(unixSeconds: number, seconds = true, locale?: string, timeZone?: string): string {
+  return new Date(unixSeconds * 1000).toLocaleTimeString(locale ?? [], {
+    hour: '2-digit',
+    minute: '2-digit',
+    ...(seconds ? { second: '2-digit' } : {}),
+    hourCycle: 'h23',
+    timeZone,
+  })
+}
+
+export function fmtDateTime(unixSeconds: number, opts: { seconds?: boolean; short?: boolean; locale?: string; timeZone?: string } = {}): string {
+  const { seconds = true, short = false, locale, timeZone } = opts
+  const d = new Date(unixSeconds * 1000)
+  const loc = locale ?? []
+  if (short) return d.toLocaleString(loc, { dateStyle: 'short', timeStyle: seconds ? 'medium' : 'short', hourCycle: 'h23', timeZone })
+  return d.toLocaleString(loc, {
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    ...(seconds ? { second: '2-digit' } : {}),
+    hourCycle: 'h23',
+    timeZone,
+  })
+}
+
 /** Microseconds, at the precision the magnitude deserves. */
 export function fmtUs(us: number): string {
   if (us < 1000) return `${Math.round(us)}µs`
