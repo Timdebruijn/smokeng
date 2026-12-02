@@ -373,18 +373,28 @@ export function windowSearch(search: string, w: { rangeS: number; zoom: Zoom | n
   })
 }
 
-/** What the Graphs screen shows besides the window: the log scale (on unless
- *  ?log=0), compare (?compare=1) and the targets unticked in the list (?hide=3,7). */
+/** The log scale of the plots on a screen: on unless ?log=0. Graphs and a
+ *  detail screen read it the same way, so a link can say "linear" on either. */
+export function parseLog(search: string): boolean {
+  return new URLSearchParams(search).get('log') !== '0'
+}
+
+/** The inverse of parseLog, with the same rules as windowSearch. */
+export function logSearch(search: string, log: boolean): string {
+  return setParams(search, { log: log ? null : '0' })
+}
+
+/** What the Graphs screen shows besides the window: the log scale (see
+ *  parseLog), compare (?compare=1) and the targets unticked in the list (?hide=3,7). */
 export function parseGraphsChoices(search: string): { log: boolean; compare: boolean; hidden: number[] } {
   const p = new URLSearchParams(search)
   const hidden = (p.get('hide') ?? '').split(',').map(positiveInt).filter((n) => n !== null)
-  return { log: p.get('log') !== '0', compare: p.get('compare') === '1', hidden }
+  return { log: parseLog(search), compare: p.get('compare') === '1', hidden }
 }
 
 /** The inverse of parseGraphsChoices, with the same rules as windowSearch. */
 export function graphsChoicesSearch(search: string, c: { log: boolean; compare: boolean; hidden: number[] }): string {
-  return setParams(search, {
-    log: c.log ? null : '0',
+  return setParams(logSearch(search, c.log), {
     compare: c.compare ? '1' : null,
     hide: c.hidden.length ? c.hidden.join(',') : null,
   })
@@ -392,13 +402,13 @@ export function graphsChoicesSearch(search: string, c: { log: boolean; compare: 
 
 /**
  * The search string for a change of screen. A detail screen opened from a plot
- * shows the window that plot showed. Graphs comes back as it was left, from
+ * shows the window and the log scale that plot showed. Graphs comes back as it was left, from
  * `graphsMemory`, when there is one. Every other screen is the bare route.
  */
 export function nextSearch(current: string, from: Route, to: Route, graphsMemory: string | null): string {
   if (to.detailId !== null) {
     const carries = from.view === 'graphs' || from.view === 'detail'
-    return carries ? windowSearch(routeSearch(to), parseWindow(current)) : routeSearch(to)
+    return carries ? logSearch(windowSearch(routeSearch(to), parseWindow(current)), parseLog(current)) : routeSearch(to)
   }
   if (to.view === 'graphs' && graphsMemory !== null) return graphsMemory
   return routeSearch(to)
