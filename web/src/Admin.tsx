@@ -59,6 +59,7 @@ const SETTINGS: SettingDef[] = [
       { value: 'irtt', label: 'irtt — UDP session; needs irtt server at the far end' },
       { value: 'ntp', label: 'ntp — time request to a server you run; needs probes at least 2 s apart' },
       { value: 'doh', label: 'doh — DNS over HTTPS; every probe is a cold connection with two handshakes' },
+      { value: 'stamp', label: 'stamp — STAMP session (RFC 8762); needs a STAMP or TWAMP Light reflector at the far end' },
     ],
   },
   { key: 'interval_s', label: 'Interval', unit: DURATION_FORMAT, kind: 'duration', min: 1 },
@@ -91,8 +92,8 @@ const SETTINGS: SettingDef[] = [
     kind: 'number',
     min: 1,
     max: 65535,
-    types: ['dns', 'tcp', 'http', 'https', 'irtt', 'ntp', 'doh'],
-    hint: 'Unset uses the default for the type — 53, 80, 443, 2112, 123, 443 for doh. tcp has no default and needs one.',
+    types: ['dns', 'tcp', 'http', 'https', 'irtt', 'ntp', 'doh', 'stamp'],
+    hint: 'Unset uses the default for the type — 53, 80, 443, 2112, 123, 443 for doh, 862 for stamp. tcp has no default and needs one.',
   },
   {
     key: 'dns_query',
@@ -142,7 +143,7 @@ const SETTINGS: SettingDef[] = [
     label: 'Extra graphs',
     kind: 'series',
     types: SERIES_PROBE_TYPES,
-    hint: 'Which of the per-packet distributions measured beside the round trip are drawn. This changes what is shown, never what is kept — everything measured is stored regardless, so switching one on later shows its history rather than starting it from today. irtt targets measure jitter per direction and the time the far end held a packet, where the far end returns timestamps; http and https targets measure where the time of a request went; ntp targets measure the time the server held a request and the offset of its clock.',
+    hint: 'Which of the per-packet distributions measured beside the round trip are drawn. This changes what is shown, never what is kept — everything measured is stored regardless, so switching one on later shows its history rather than starting it from today. irtt targets measure jitter per direction and the time the far end held a packet, where the far end returns timestamps; http and https targets measure where the time of a request went; ntp targets measure the time the server held a request and the offset of its clock; stamp targets measure the time the reflector held a packet.',
   },
   {
     key: 'positional_loss',

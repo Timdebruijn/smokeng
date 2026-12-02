@@ -238,7 +238,7 @@ func TestValidateSpecRequiresAPortForTCP(t *testing.T) {
 	if err := validateSpec(TargetSpec{ProbeType: "tcp", ProbePort: 443}); err != nil {
 		t.Fatalf("tcp with a port was refused: %v", err)
 	}
-	for _, ty := range []string{"", "icmp", "dns", "http", "https", "doh"} {
+	for _, ty := range []string{"", "icmp", "dns", "http", "https", "doh", "stamp"} {
 		if err := validateSpec(TargetSpec{ProbeType: ty}); err != nil {
 			t.Fatalf("%q was refused without a port, but has a default: %v", ty, err)
 		}

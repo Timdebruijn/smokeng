@@ -7,6 +7,8 @@ test('seriesFor lists what a probe type measures, in table order', () => {
   assert.deepEqual(seriesFor('http'), ['phase_connect', 'phase_wait'])
   assert.deepEqual(seriesFor('https'), ['phase_connect', 'phase_tls', 'phase_wait'])
   assert.deepEqual(seriesFor('ntp'), ['server_processing', 'clock_offset'])
+  // stamp takes the hold time out as ntp does, but records no clock offset.
+  assert.deepEqual(seriesFor('stamp'), ['server_processing'])
   assert.deepEqual(seriesFor('icmp'), [])
   assert.deepEqual(seriesFor('nonsense'), [])
 })
@@ -22,9 +24,10 @@ test('SERIES_NAMES is the table keys in order', () => {
   assert.deepEqual(SERIES_NAMES, Object.keys(SERIES_TABLE))
 })
 
-test('server_processing says why it can be missing for both irtt and ntp', () => {
+test('server_processing says why it can be missing for irtt, ntp and stamp', () => {
   assert.match(SERIES_TABLE.server_processing.unmeasured, /irtt/)
   assert.match(SERIES_TABLE.server_processing.unmeasured, /ntp/)
+  assert.match(SERIES_TABLE.server_processing.unmeasured, /stamp/)
 })
 
 test('the phases are unsigned', () => {
@@ -43,7 +46,7 @@ test('a series names its own empty interval and its own short not-measured text'
     assert.equal(SERIES_TABLE[n].empty, 'nothing to compare')
     assert.equal(SERIES_TABLE[n].unmeasuredShort, 'not measured in this session')
   }
-  // server_processing is shared by irtt and ntp, so its words are true of both.
+  // server_processing is shared by irtt, ntp and stamp, so its words are true of both.
   assert.equal(SERIES_TABLE.server_processing.empty, 'no reply to take it from')
   assert.equal(SERIES_TABLE.server_processing.unmeasuredShort, 'not measured')
   assert.equal(SERIES_TABLE.clock_offset.empty, 'no value')

@@ -464,6 +464,15 @@ func setDSCP(fd int, v6 bool, dscp int) error {
 	return unix.SetsockoptInt(fd, unix.IPPROTO_IP, unix.IP_TOS, dscp<<2)
 }
 
+// setTTL sets the IP TTL, or the IPv6 hop limit, of the socket's outgoing
+// packets.
+func setTTL(fd int, v6 bool, ttl int) error {
+	if v6 {
+		return unix.SetsockoptInt(fd, unix.IPPROTO_IPV6, unix.IPV6_UNICAST_HOPS, ttl)
+	}
+	return unix.SetsockoptInt(fd, unix.IPPROTO_IP, unix.IP_TTL, ttl)
+}
+
 // forgetSeq drops a ping from the pending tables. With rewind it is a ping
 // that never reached the kernel, and the transmit counter is wound back so it
 // keeps step with sk_tskey. That is safe only while no other send has been

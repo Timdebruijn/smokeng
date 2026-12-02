@@ -214,7 +214,7 @@ must produce a distribution of N round-trip times per interval. A check yielding
 number, or up/down, does not belong here however useful it might be elsewhere. That is
 what keeps this a latency instrument rather than a monitoring suite.
 
-Eight types, all built:
+Nine types, all built:
 
 | Type | What it times | Why it earns its place |
 | --- | --- | --- |
@@ -225,6 +225,7 @@ Eight types, all built:
 | `irtt` | A UDP session against `irtt server` | Ordinary UDP: not control-plane rate-limited like ICMP, and never answered by a middlebox |
 | `ntp` | An NTP client request to a time server you run, less the server's hold time | Says how far a time server's clock is out, and whether it still has a time; kernel-timestamped |
 | `doh` | A DNS query over HTTPS (RFC 8484), on a fresh connection, to the answer read | Resolvers are moving to encrypted transport, and a resolver can be fast on UDP port 53 while its DoH front end is slow or serves an expired certificate |
+| `stamp` | A STAMP session (RFC 8762, unauthenticated) against a reflector, less the reflector's hold time | A router answers ICMP on its control plane; a reflector stamps arrival and departure, so the time it held the packet can be taken out. Kernel-timestamped |
 
 **ntp times the exchange and keeps four decisions out of the way of the number.** The request
 carries a random nonce as its Transmit Timestamp, not our clock: the server echoes it as the
@@ -235,7 +236,10 @@ nothing per interval: if the hold time fits inside the round trip for every prob
 sample, every sample is corrected and `server_processing` and `clock_offset` are recorded
 (`clock_offset` is `((T2 - T1) + (T3 - T4)) / 2`, signed, good to within half the round trip);
 if it does not for one, none is corrected and both series are absent, so that an absent series
-always means the interval's round trips include the server's hold time. `finalize` does this
+always means the interval's round trips include the server's hold time. A far end whose two
+stamps are the same reading in every reply of an interval has not measured a hold time, so
+`server_processing` is absent then too, as irtt refuses stamps taken at the midpoint; the
+offset does not depend on it and stays. `finalize` does this
 from a per-ping hold value, which a later probe type with a far-end hold time can reuse. NTP
 servers rate-limit clients (an ntpd with `limited` discards packets under two seconds apart),
 so `validateSpec` refuses an `ntp` target whose probes are less than 2 s apart rather than
@@ -261,6 +265,42 @@ it, since the answer is the body. And the query has ID 0, as RFC 8484 section 4.
 An answer counts only if it is a DNS response to that query (content type, length, QR bit, ID),
 and its response code is judged as `dns` judges it. It is the second type in
 `tree.LaterProbeTypes`, and userspace-timed on both sides.
+
+**stamp is a session, and keeps six decisions.** It is the Simple Two-Way Active Measurement
+Protocol (RFC 8762), unauthenticated mode, and smokeng is the Session-Sender only: it never
+reflects, and it works against a STAMP reflector or a TWAMP Light one (RFC 8762 section 4.6).
+Its reason to exist is what `icmp` cannot do for a router: a router answers echo requests on its
+control plane, and a reflector stamps a packet when it arrives (T2) and when it leaves (T3), so
+the time it held it can be taken out.
+
+- *One session per interval.* One UDP socket connected to the reflector, a new source port the
+  next interval, and one goroutine in `runTarget`, as for irtt. A socket per packet would be N
+  sessions to a stateful reflector, and a router keeps per-session state with limits. Unlike irtt
+  the engine's own schedule paces it: the session is handed the send times and the time the
+  bucket finalizes, so `probe_mode` and `burst_gap_ms` apply unchanged, and it returns at that
+  time or when its context is done, because `finalize` waits for it.
+- *The hold time is taken out as for ntp and irtt.* The sample is `(T4 - T1) - (T3 - T2)`, with
+  T2 and T3 read in the format the reply says (the Z bit: NTP 32.32 or PTPv2 truncated, 32 bits
+  of nanoseconds), all or nothing per interval through the same per-ping hold value that ntp
+  uses, and recorded as `server_processing`.
+- *No clock offset, and no jitter per direction.* A router's clock is often not synchronised to
+  anything, and the plan is to show the path, not the clock. The reflector stamps on its wall
+  clock, which is why `trustFrom` makes irtt refuse wall-clock jitter, and it is why stamp has
+  none.
+- *Kernel stamps on a socket of its own,* matched by the transmit counter, which is the send
+  index until a write fails: whether a failed write consumed a counter value is unknowable, so
+  after one the later packets use the userspace stamp, flagged, as on the shared icmp socket.
+- *TTL 255, and an Error Estimate multiplier of 1.* RFC 5357 has a sender set the TTL to 255,
+  and RFC 4656 says a receiver should discard a packet whose multiplier is 0.
+- *A refusal belongs to earlier packets.* The ICMP port unreachable comes back as an error from
+  the next read or write and does not say which packet drew it; on a write Linux does not send
+  that datagram. It is recorded against the packets sent so far with no reply, and a write that
+  returned it is repeated. Not authenticated, no larger packets (RFC 8972 Extra Padding), no
+  per direction figures.
+
+It has been measured against twampy 1.3.2 as a TWAMP Light responder and not against a router:
+the packet formats are from the RFC.
+It is the third type in `tree.LaterProbeTypes`.
 
 **IRTT's absolute one-way delays are not stored; what holds without synchronised clocks is.**
 The type was admitted partly because it can say *which* direction is slow. Beside the round
@@ -298,7 +338,7 @@ HMAC-protected endpoint gets its own keyfile. Keying on the configured host rath
 resolved address keeps the mapping stable across DNS changes and lets different servers hold
 different keys. Key text is read as irtt reads `--hmac`: `0x` prefix is hex, else raw bytes.
 
-**`icmp`, `dns` and `ntp` are kernel-timestamped; the rest are not.** dns (and ntp, through the same
+**`icmp`, `dns`, `ntp` and `stamp` are kernel-timestamped; the rest are not.** dns (and ntp, through the same
 UDP round trip) runs on a socket of our
 own rather than the library's, precisely so SO_TIMESTAMPING can be set on it — a resolver's
 latency deserves the same standard as a ping's. `tcp`, `http`, `https`, `doh` and `irtt` carry
@@ -348,7 +388,7 @@ asked for.
 like everything else — a value shown in the UI must be able to say where it came from.
 Shared where the meaning genuinely coincides:
 
-- `probe_port` — dns 53, tcp required, http 80, https 443, irtt 2112, ntp 123, doh 443
+- `probe_port` — dns 53, tcp required, http 80, https 443, irtt 2112, ntp 123, doh 443, stamp 862
 - `dns_query`, `dns_rr_type` — what to ask for (dns and doh); the target's host is the server
 - `http_path` — what to request (http, https; doh, default `/dns-query`); the target's host is the server
 
@@ -1065,7 +1105,7 @@ horrifying — slaves have no local config at all and *eval Perl code sent by th
 The proposed narrow version shares none of that: agents poll
 `GET /api/v1/agent/targets` (authenticated with the same Ed25519 request signing; an optional
 `X-Agent-Features` header lists what the agent can measure: `both`, and `probe-<type>` for
-each probe type added after the six every agent knows, of which `ntp` is the first and `doh` the second) and
+each probe type added after the six every agent knows, of which `ntp` is the first, `doh` the second and `stamp` the third) and
 receive pure data — their assigned targets with resolved effective settings, nothing
 else, never code, pull-only, master remains the single source of truth. Decision
 (2026-08-29): exactly this is allowed; the ban stands for everything beyond it.

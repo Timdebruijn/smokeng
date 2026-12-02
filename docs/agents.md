@@ -271,7 +271,7 @@ as neither loss nor a clean interval ([Probes](probes.md#what-loss-means)).
 
 A probe type added after `icmp`, `dns`, `tcp`, `http`, `https` and `irtt` has a feature word of
 its own, `probe-` followed by the type, and an agent that can measure it lists that word in the
-same header. `ntp` and `doh` are such types, with the words `probe-ntp` and `probe-doh`: an agent
+same header. `ntp`, `doh` and `stamp` are such types, with the words `probe-ntp`, `probe-doh` and `probe-stamp`: an agent
 older than the release that added one is not sent targets of that type and is shown as unable to
 measure them. The
 master sends a target of such a type only to an agent that said so: an agent

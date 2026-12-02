@@ -177,15 +177,15 @@ seconds, so the limits above apply to the value in seconds.
 
 | Key | Types | Type | Root default | Constraint | Meaning |
 | --- | --- | --- | --- | --- | --- |
-| `probe_type` | all | string | `"icmp"` | `icmp`, `dns`, `tcp`, `http`, `https`, `irtt`, `ntp`, `doh` | What the probes of an interval are |
+| `probe_type` | all | string | `"icmp"` | `icmp`, `dns`, `tcp`, `http`, `https`, `irtt`, `ntp`, `doh`, `stamp` | What the probes of an interval are |
 | `interval_s` | all | int | `60` | 1 – 86 400 | Seconds between measurement intervals |
 | `pings_per_interval` | all | int | `20` | 1 – 1000 | Probes per interval: the width of your distribution |
 | `probe_mode` | all | string | `"burst"` | `burst` or `spread` | `burst` sends the probes back to back; `spread` distributes them across the interval. See [Probes](probes.md#politeness-how-much-load-a-target-gets) |
 | `burst_gap_ms` | all | int | `10` | 0 – 600 000 | Milliseconds between probes in burst mode. `irtt` needs more than 0, `ntp` at least 2000. `pings_per_interval × burst_gap_ms` must be less than `interval_s × 1000` |
 | `timeout_ms` | all | int | `1000` | 1 – 600 000, and no longer than the interval | How long a reply may take before it counts as lost |
 | `packet_size` | `icmp`, `irtt` | int | `56` | 12 – 9000 | Payload bytes (`icmp`) or packet length (`irtt`) |
-| `dscp` | `icmp`, `dns`, `tcp`, `http`, `https`, `irtt`, `ntp`, `doh` | int | `0` | 0 – 63 | DSCP marking. Admin-only to set; see [Probes](probes.md#which-settings-apply) |
-| `probe_port` | `dns`, `tcp`, `http`, `https`, `irtt`, `ntp`, `doh` | int | unset | 1 – 65535 | Port; unset means the type's default (`tcp` has none and needs it) |
+| `dscp` | `icmp`, `dns`, `tcp`, `http`, `https`, `irtt`, `ntp`, `doh`, `stamp` | int | `0` | 0 – 63 | DSCP marking. Admin-only to set; see [Probes](probes.md#which-settings-apply) |
+| `probe_port` | `dns`, `tcp`, `http`, `https`, `irtt`, `ntp`, `doh`, `stamp` | int | unset | 1 – 65535 | Port; unset means the type's default (`tcp` has none and needs it) |
 | `dns_query` | `dns`, `doh` | string | unset | a domain name | What to ask. Unset asks `.` NS |
 | `dns_rr_type` | `dns`, `doh` | string | unset | `A`, `AAAA`, `CNAME`, `MX`, `NS`, `PTR`, `SOA`, `SRV`, `TXT` | Which record to ask for |
 | `http_path` | `http`, `https`, `doh` | string | unset | a path | What to request; unset means `/`, and `/dns-query` for `doh` |
@@ -193,7 +193,7 @@ seconds, so the limits above apply to the value in seconds.
 | `agents` | all | array | `["local"]` | every name must be enrolled | Which vantage points measure this target |
 | `trace_interval_s` | path discovery | int | `300` | 0, or 30 – 604 800 | Seconds between traceroutes; `0` disables path discovery |
 | `retention_s` | all | int | `0` | 0, or 3600 – 315 360 000 | Seconds to keep raw measurements; `0` keeps them forever. Older intervals are deleted whole, never downsampled; see [Operations](operations.md). Admin-only to set |
-| `graph_series` | `irtt`, `http`, `https`, `ntp` | string | `all` | `all`, `""`, or names | Which extra per-packet distributions are drawn. Display only |
+| `graph_series` | `irtt`, `http`, `https`, `ntp`, `stamp` | string | `all` | `all`, `""`, or names | Which extra per-packet distributions are drawn. Display only |
 | `positional_loss` | all | string | `"exclude"` | `exclude` or `flag_only` | Whether alert rules on loss read intervals flagged `positional loss` (loss at fixed send positions, as a target's ICMP rate limiter produces) as having no loss. `flag_only` counts them like any other. See [Alerting](alerting.md#loss-at-fixed-send-positions) |
 
 `agents` is checked against the agents you have enrolled. A name that matches none is refused,
@@ -205,15 +205,16 @@ the tree is deliberately applied before the agents that will serve it. A space-s
 ### `graph_series`
 
 Some probe types measure more than the round trip: an `irtt` session measures more per packet,
-`http` and `https` record where the time of each request went, and `ntp` records how long the
-server held a request and how far its clock is from the prober's. smokeng stores all of it;
+`http` and `https` record where the time of each request went, `ntp` records how long the
+server held a request and how far its clock is from the prober's, and `stamp` records how long
+the reflector held a packet. smokeng stores all of it;
 this setting chooses what is drawn.
 
 | Series | What it is |
 | --- | --- |
 | `ipdv_send` | How much later or earlier each packet reached the far end than the one before it |
 | `ipdv_receive` | The same on the way back |
-| `server_processing` | `irtt`, `ntp`: how long the far end held each packet before replying |
+| `server_processing` | `irtt`, `ntp`, `stamp`: how long the far end held each packet before replying |
 | `phase_connect` | `http`, `https`: the TCP handshake |
 | `phase_tls` | `https`: the TLS handshake |
 | `phase_wait` | `http`, `https`: from the request written to the first byte of the response |
@@ -247,6 +248,7 @@ setting it once on the group.
 | `irtt` | A UDP session against `irtt server` | 2112 | `packet_size`, `probe_port` |
 | `ntp` | An NTP request to a time server | 123 | `probe_port` |
 | `doh` | A DNS query over HTTPS (RFC 8484) | 443 | `dns_query`, `dns_rr_type`, `http_path`, `probe_port`, `tls_skip_verify` |
+| `stamp` | A STAMP session (RFC 8762) against a reflector, less its hold time | 862 | `probe_port` |
 
 ```toml
 [targets."Klanten/GemeenteX/portaal"]
