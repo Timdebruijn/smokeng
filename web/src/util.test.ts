@@ -5,6 +5,8 @@ import { availabilityURL, fetchSeries, icmpErrorName, pathsURL, probeErrorName, 
 import { axisLabel } from './layout.ts'
 import {
   graphGroups,
+  targetHint,
+  targetMatches,
   afterName,
   deliveryWarning,
   agentQuietNote,
@@ -805,4 +807,19 @@ test('guideURL points a release at its own tag and anything else at main', () =>
   for (const v of ['dev', 'unknown', '', undefined, 'v0.35.0-3-gabc1234', 'abc1234-dirty', 'v0.35.0-rc1', 'v0.35']) {
     assert.equal(guideURL(v), at('main'), String(v))
   }
+})
+
+test('targetMatches finds a target by title, path or host, in any case', () => {
+  const t = { ...target(null), title: 'Example.org website', path: '/Internet/example-https', host: 'Example.ORG' }
+  for (const q of ['website', 'internet', 'example-https', 'example.org', '']) assert.ok(targetMatches(t, q), q)
+  assert.ok(!targetMatches(t, 'nope'))
+  assert.ok(targetMatches({ ...t, title: null }, 'internet'))
+  assert.ok(!targetMatches({ ...t, title: null }, 'website'))
+  assert.ok(!targetMatches({ ...t, host: null }, 'null'))
+})
+
+test('targetHint adds the path only where a title took its place as the label', () => {
+  const t = { ...target(null), title: 'Site', path: '/a/b', host: 'h.example' }
+  assert.equal(targetHint(t), '/a/b · h.example')
+  assert.equal(targetHint({ ...t, title: null }), 'h.example')
 })

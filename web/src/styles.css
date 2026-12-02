@@ -2093,6 +2093,12 @@ dialog.modal-host::backdrop {
   font-size: 13.5px;
 }
 
+/* A path beside a host can be longer than a phone is wide: both parts may wrap. */
+.palette-item span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .palette-item.active {
   background: var(--accent-soft);
   color: var(--accent-text);

@@ -875,3 +875,17 @@ export function rulesCovering<R extends { target_id: number }>(
   }
   return { from: null, rules: [] }
 }
+
+/**
+ * Whether a target answers to the typed text (already trimmed and lower-cased):
+ * by its title, its path or its host. Graphs, Alerts and the bell show the
+ * path, so a target with a title must still be found by it.
+ */
+export function targetMatches(t: Target, q: string): boolean {
+  return [t.title, t.path, t.host].some((v) => (v ?? '').toLowerCase().includes(q))
+}
+
+/** The palette row's second line: the path as well when a title replaced it as the label. */
+export function targetHint(t: Target): string {
+  return t.title != null ? `${t.path} · ${t.host ?? ''}` : (t.host ?? '')
+}
