@@ -1151,6 +1151,7 @@ html {
   gap: 14px;
   align-items: start;
   flex-wrap: wrap;
+  container-type: inline-size;
 }
 
 .graphs-main {
@@ -1166,6 +1167,19 @@ html {
   top: calc(var(--appbar-h, 56px) + 14px);
   max-height: calc(100vh - var(--appbar-h, 56px) - 34px);
   overflow-y: auto;
+}
+
+/* Narrower than 832px the list and the plots no longer fit side by side (258
+   for the list with its padding and border, a gap of 14, 560 for the plots)
+   and the list wraps to its own row above them. Sticking there kept it in
+   view for the whole page while the plots' canvases, which are positioned,
+   were painted over it. So above the plots it scrolls away with the page. A
+   container query, not a media query: the larger text setting zooms the page,
+   which narrows this row without changing the width of the viewport. */
+@container (width < 832px) {
+  .sidebar {
+    position: static;
+  }
 }
 
 .sidebar .filter {
