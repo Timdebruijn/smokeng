@@ -1172,13 +1172,18 @@ html {
 /* Narrower than 832px the list and the plots no longer fit side by side (258
    for the list with its padding and border, a gap of 14, 560 for the plots)
    and the list wraps to its own row above them. Sticking there kept it in
-   view for the whole page while the plots' canvases, which are positioned,
-   were painted over it. So above the plots it scrolls away with the page. A
-   container query, not a media query: the larger text setting zooms the page,
-   which narrows this row without changing the width of the viewport. */
+   view for the whole page while the plots, whose canvases sit in a positioned
+   box, were painted over it. So above the plots it scrolls away with the
+   page, at its full height: the cap and the scrolling of its own were for the
+   list that stays in view. A container query, not a media query: the larger
+   text setting zooms the page, which narrows this row without changing the
+   width of the viewport. (layout.test.ts holds 832 to that sum.) The longer
+   selector outranks the cap the low-window block further down sets. */
 @container (width < 832px) {
-  .sidebar {
+  .graphs .sidebar {
     position: static;
+    max-height: none;
+    overflow-y: visible;
   }
 }
 
