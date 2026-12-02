@@ -438,7 +438,9 @@ prober measures both families in every case.
 **A target of a later probe type needs both sides to be new.** A probe type added after `icmp`,
 `dns`, `tcp`, `http`, `https` and `irtt` has a feature word, `probe-` followed by the type. An
 agent lists the words it knows in `X-Agent-Features` when it asks for its targets, and the master
-sends a target of such a type only to an agent that listed its word:
+sends a target of such a type only to an agent that listed its word. `ntp` is the first such type
+(`probe-ntp`); an agent older than the release that added it is not sent `ntp` targets and is
+shown as unable to measure them:
 
 | Master | Agent | A target of a later probe type is |
 |---|---|---|

@@ -2,12 +2,15 @@ package probe
 
 import (
 	"context"
+	"crypto/tls"
 	"log"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/netip"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/timdebruijn/smokeng/internal/store"
@@ -23,8 +26,60 @@ const (
 // traffic is monitoring rather than a client, and where it came from.
 const userAgent = "smokeng (+https://github.com/timdebruijn/smokeng)"
 
+// phaseTrace stamps the moments inside one request that split its time into
+// connect, TLS and wait. The hooks run on goroutines of the transport, so the
+// stamps are guarded. They are read with the monotonic clock, like the sample.
+// The DNS hooks are not used: smokeng resolves the name itself.
+type phaseTrace struct {
+	mu                                     sync.Mutex
+	connStart, connDone, tlsStart, tlsDone time.Time
+	wrote, firstByte                       time.Time
+}
+
+// stamp sets *t to now; a failed step is not stamped, so its phase is left out.
+func (p *phaseTrace) stamp(t *time.Time, err error) {
+	if err != nil {
+		return
+	}
+	now := time.Now()
+	p.mu.Lock()
+	*t = now
+	p.mu.Unlock()
+}
+
+func (p *phaseTrace) clientTrace() *httptrace.ClientTrace {
+	return &httptrace.ClientTrace{
+		ConnectStart:         func(_, _ string) { p.stamp(&p.connStart, nil) },
+		ConnectDone:          func(_, _ string, err error) { p.stamp(&p.connDone, err) },
+		TLSHandshakeStart:    func() { p.stamp(&p.tlsStart, nil) },
+		TLSHandshakeDone:     func(_ tls.ConnectionState, err error) { p.stamp(&p.tlsDone, err) },
+		WroteRequest:         func(i httptrace.WroteRequestInfo) { p.stamp(&p.wrote, i.Err) },
+		GotFirstResponseByte: func() { p.stamp(&p.firstByte, nil) },
+	}
+}
+
+// phases subtracts the stamps. A phase whose start or end never fired, or that
+// comes out negative, is not ok: it is left out of the series, never zero.
+func (p *phaseTrace) phases() (d [numPhases]time.Duration, ok [numPhases]bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	span := func(k int, from, to time.Time) {
+		if from.IsZero() || to.IsZero() {
+			return
+		}
+		if v := to.Sub(from); v >= 0 {
+			d[k], ok[k] = v, true
+		}
+	}
+	span(phaseConnect, p.connStart, p.connDone)
+	span(phaseTLS, p.tlsStart, p.tlsDone)
+	span(phaseWait, p.wrote, p.firstByte)
+	return d, ok
+}
+
 // probeHTTP times one request against the target and records the time to
-// response headers.
+// response headers. It also notes where that time went (connect, TLS, wait),
+// which finalize turns into series for the probes that gave a sample.
 //
 // This is the type that measures a service rather than a path. It builds a
 // fresh connection every probe — TCP handshake, TLS handshake where the scheme
@@ -79,7 +134,9 @@ func probeHTTP(ctx context.Context, col *collector, idx int, addr netip.Addr, sp
 	rctx, cancel := context.WithTimeout(ctx, time.Duration(spec.TimeoutMS)*time.Millisecond)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(rctx, http.MethodGet, url, nil)
+	// The trace only watches: the sample below is still the span around Do.
+	var trace phaseTrace
+	req, err := http.NewRequestWithContext(httptrace.WithClientTrace(rctx, trace.clientTrace()), http.MethodGet, url, nil)
 	if err != nil {
 		// A malformed URL never reached the network, so this is a send
 		// failure: nothing was asked of the target, so it is flagged not sent.
@@ -131,5 +188,7 @@ func probeHTTP(ctx context.Context, col *collector, idx int, addr netip.Addr, sp
 		}
 		return
 	}
+	d, ok := trace.phases()
+	col.onPhases(idx, d, ok)
 	col.onRX(idx, rx, false)
 }

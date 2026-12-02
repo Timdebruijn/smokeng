@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/timdebruijn/smokeng/internal/probe"
 	"github.com/timdebruijn/smokeng/internal/store"
 	"github.com/timdebruijn/smokeng/internal/tree"
 )
@@ -55,7 +56,7 @@ func targetJSON(sc *Scope, n *tree.Target) (map[string]any, error) {
 	if parent != nil && !sc.Visible(*parent) {
 		parent = nil
 	}
-	return map[string]any{
+	body := map[string]any{
 		"id":             n.ID,
 		"parent_id":      parent,
 		"name":           n.Name,
@@ -94,7 +95,17 @@ func targetJSON(sc *Scope, n *tree.Target) (map[string]any, error) {
 			"http_path":          settingJSON(sc, n.ID, res.HTTPPath),
 			"tls_skip_verify":    settingJSON(sc, n.ID, res.TLSSkipVerify),
 		},
-	}, nil
+	}
+	// Why the prober refuses this target, when it does. It is derived from the
+	// settings above, which this caller can already see, so it discloses
+	// nothing and needs no check of its own. A group is never probed, so it
+	// has nothing to refuse.
+	if n.Host != nil {
+		if why := probe.NotMeasured(res); why != "" {
+			body["not_measured"] = why
+		}
+	}
+	return body, nil
 }
 
 // settingJSON renders one resolved setting: source is the literal string

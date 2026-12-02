@@ -91,14 +91,17 @@ test('a pooled column says what it spans and that its flags are any-interval', (
   assert.ok(Number.isNaN(roundTripRows({ ...data, pooled: { ends: data.ts, rounds: [1, 1, 1, 1], positional: [0, 0, 0, 0] } }, FLAGS, 0)[1][3]))
 })
 
-test('an extra series tells "nothing to compare" from "not measured"', () => {
-  const rows = extraSeriesRows({ ts: [T0, T0 + 60, T0 + 120], median: [-3, NaN, NaN], measured: [1, 1, 0] })
+test('an extra series tells a measured interval without a value from "not measured", in its own words', () => {
+  const data = { ts: [T0, T0 + 60, T0 + 120], median: [-3, NaN, NaN], measured: [1, 1, 0] }
+  const rows = extraSeriesRows(data, 'nothing to compare')
   assert.deepEqual(rows.slice(1).map((r) => r[2]), ['measured', 'nothing to compare', 'not measured'])
+  // An http phase is empty for another reason, and says so.
+  assert.deepEqual(extraSeriesRows(data, 'no successful probe').slice(1).map((r) => r[2]), ['measured', 'no successful probe', 'not measured'])
   assert.equal(csv(rows)[2].split(',')[1], '')
 })
 
 test('a pooled extra series names its columns', () => {
-  const rows = extraSeriesRows({ ts: [T0], ends: [T0 + 60], median: [5], measured: [1] })
+  const rows = extraSeriesRows({ ts: [T0], ends: [T0 + 60], median: [5], measured: [1] }, 'nothing to compare')
   assert.deepEqual(rows[0], ['column_start_utc', 'column_end_utc', 'median_us', 'status'])
   assert.deepEqual(rows[1], ['2023-11-14T22:13:20Z', '2023-11-14T22:14:20Z', 5, 'measured'])
 })

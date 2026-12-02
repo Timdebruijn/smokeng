@@ -3,8 +3,8 @@ import { SERIES_LABELS, fetchSeries, type SeriesName } from './api'
 import { SERIES_TABLE } from './series'
 import { setCursor, subscribeCursor } from './crosshair'
 import { chartFigures, chartSummary, fmtUs } from './format'
-import { AXIS_W, fmtClock, fmtSigned, fmtWhen, inferSpan, rowAt, stepRow } from './layout'
-import { useRenderWorker, useWidth, PlotFigures, downloadCSV } from './shared'
+import { AXIS_W, fmtClock, fmtSigned, fmtWhen, inferSpan, rowAt, stepRow, INK } from './layout'
+import { useRenderWorker, useWidth, useLookTick, wantsContrast, PlotFigures, downloadCSV } from './shared'
 import { csvFileName, extraSeriesRows } from './seriesCSV'
 import type { Family } from './util'
 
@@ -67,6 +67,7 @@ export default function SeriesPlot({
   const [readout, setReadoutState] = useState<string | null>(null)
   const [summary, setSummary] = useState('')
   const [figures, setFigures] = useState('')
+  const look = useLookTick()
   const setReadout = (r: string | null) => {
     readoutRef.current = r
     setReadoutState(r)
@@ -112,7 +113,7 @@ export default function SeriesPlot({
           setState(s.ts.length === 0 ? 'empty' : 'unmeasured')
           setFigures('')
           setSummary(
-            chartSummary(plotName, when, s.ts.length === 0 ? 'no data in this window' : 'not measured in this session'),
+            chartSummary(plotName, when, s.ts.length === 0 ? 'no data in this window' : SERIES_TABLE[name].unmeasuredShort),
           )
           workerRef.current.postMessage({ type: 'clear' })
           return
@@ -160,8 +161,10 @@ export default function SeriesPlot({
               t0: from,
               t1: to,
               dark,
+              contrast: wantsContrast(),
               log: false,
               signed: SERIES_TABLE[name].signed,
+              signedAxis: SERIES_TABLE[name].axis,
               rail: false,
             },
           },
@@ -181,7 +184,7 @@ export default function SeriesPlot({
     return () => {
       cancelled = true
     }
-  }, [targetId, agentId, family, name, from, to, width])
+  }, [targetId, agentId, family, name, from, to, width, look])
 
   // The shared cursor: one crosshair across every stacked plot.
   useEffect(() => {
@@ -208,9 +211,10 @@ export default function SeriesPlot({
       }
       const plotW = cv.width - Math.round(AXIS_W * dpr)
       const x = Math.round(AXIS_W * dpr) + ((t - from) / (to - from)) * plotW
-      ctx.strokeStyle = matchMedia('(prefers-color-scheme: dark)').matches
-        ? 'rgba(255,255,255,0.35)'
-        : 'rgba(0,0,0,0.3)'
+      const dark = matchMedia('(prefers-color-scheme: dark)').matches
+      ctx.strokeStyle = wantsContrast()
+        ? dark ? INK.dark : INK.light
+        : dark ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.3)'
       ctx.lineWidth = Math.max(1, Math.round(dpr / 2))
       ctx.beginPath()
       ctx.moveTo(x + 0.5, 0)
@@ -229,14 +233,15 @@ export default function SeriesPlot({
       }
       const v = rows.median[idx]
       // Three different things, and the graph used to call all of them "not
-      // measured": the peer could not report it, it could but this interval
-      // had nothing to difference (one reply, so no consecutive pair), and a
-      // real value.
+      // measured": the prober could not report it, it could but this interval
+      // had no value (for jitter one reply, so no consecutive pair; for a phase
+      // no probe that succeeded), and a real value. The series says what its
+      // own empty interval is called.
       let reading: string
       if (!Number.isNaN(v)) {
         reading = `median ${SERIES_TABLE[name].signed ? fmtSigned(v) : fmtUs(v)}`
       } else if (rows.measured[idx] === 1) {
-        reading = 'nothing to compare'
+        reading = SERIES_TABLE[name].empty
       } else {
         reading = 'not measured'
       }
@@ -289,7 +294,7 @@ export default function SeriesPlot({
 
   const exportCSV = () => {
     const rows = rowsRef.current
-    if (rows) downloadCSV(csvFileName([targetName, family, name], rows.range.from, rows.range.to), extraSeriesRows(rows))
+    if (rows) downloadCSV(csvFileName([targetName, family, name], rows.range.from, rows.range.to), extraSeriesRows(rows, SERIES_TABLE[name].empty))
   }
 
   return (
@@ -324,12 +329,7 @@ export default function SeriesPlot({
         </span>
         {state === 'empty' && <p className="series-note">No measurements in this window.</p>}
         {state === 'unmeasured' && (
-          <p className="series-note">
-            Not measured. This session's timestamps do not support it — the far end stamps at the
-            midpoint or on one side only, or negotiated the monotonic clock away, and the figure
-            would mean something other than its heading. Check what the <code>irtt server</code>{' '}
-            was started with.
-          </p>
+          <p className="series-note">{SERIES_TABLE[name].unmeasured}</p>
         )}
         {state === 'error' && <p className="series-note">Could not load this series.</p>}
       </div>

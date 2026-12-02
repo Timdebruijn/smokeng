@@ -17,27 +17,34 @@ import {
   RANGES,
   TABS,
   filterByFamily,
-  fromLocalInput,
   parseRoute,
   resolveSeries,
-  routeSearch,
   screenTitle,
   seriesKey,
   seriesLabel,
   graphGroups,
-  toLocalInput,
+  graphsChoicesSearch,
+  nextSearch,
+  parseGraphsChoices,
   type FamilyChoice,
   type PlotSeries,
   type Route,
 } from './util'
-import { announce, Announcer, ErrorText, Hint, keepInView, LivePill, ResetZoom, useTimeWindow } from './shared'
+import { Announcer, ErrorText, keepInView, LivePill, NavLink, ResetZoom, useTimeWindow, PlotHelp, LogPill, SpanLabel, useCustomRange } from './shared'
 
 type View = Route['view']
+
+// The search string Graphs last wrote to the address, so the Graphs tab comes
+// back as it was left. Not stored: a reload has the address itself.
+let graphsMemory: string | null = null
 type HeaderMenu = 'user' | 'a11y' | 'bell' | null
 
 export default function App() {
   // The screen lives in the URL, so the browser's back and forward buttons walk
-  // through the screens, and a reload or a shared link opens the same one.
+  // through the screens, and a reload or a shared link opens the same one. So
+  // do the time window and the Graphs choices (log, compare, hidden targets):
+  // the screens write them with replaceState, so copying the address shares
+  // that view.
   // Not across sign-in: that returns to the bare path, so to the overview.
   const [route, setRoute] = useState(() => parseRoute(location.search))
   // Which target the detail screen is showing. Detail is reached from a plot,
@@ -52,9 +59,12 @@ export default function App() {
   const [me, setMe] = useState<Me | null>(null)
   // The loaded target's name, reported by DetailRoute: App only has its id.
   const [detailName, setDetailName] = useState<string | null>(null)
+  // The target "Edit in Targets" was pressed for. Targets opens on it once; the
+  // tab bar and the palette open Targets on the root as before.
+  const [editId, setEditId] = useState<number | null>(null)
   const show = (next: Route, push: boolean) => {
     if (next.view === route.view && next.detailId === route.detailId) return
-    if (push) history.pushState(null, '', location.pathname + routeSearch(next))
+    if (push) history.pushState(null, '', location.pathname + nextSearch(location.search, route, next, graphsMemory))
     if (next.detailId !== route.detailId) setDetailName(null)
     setRoute(next)
   }
@@ -89,6 +99,9 @@ export default function App() {
   // viewer must not even see the tab exists, and a link to it shows the overview.
   const view: View = route.view === 'access' && !isAdmin ? 'overview' : route.view
   const views: View[] = TABS.filter((t) => isAdmin || t !== 'access')
+  useEffect(() => {
+    if (view !== 'targets') setEditId(null)
+  }, [view])
 
   // ⌘K / Ctrl-K, the shortcut every tool of this shape has.
   useEffect(() => {
@@ -146,6 +159,7 @@ export default function App() {
         view={view}
         views={views}
         onView={setView}
+        onOpenDetail={openDetail}
         menu={menu}
         onMenu={setMenu}
         a11y={a11y}
@@ -170,21 +184,30 @@ export default function App() {
       {/* Keyed by what is shown, so after a failure the next screen starts clean. */}
       <ErrorBoundary key={view === 'detail' ? `detail-${detailId}` : view} what={view === 'detail' ? 'this target' : `the ${view} screen`}>
       {view === 'overview' ? (
-        <Overview family={family} onOpenDetail={openDetail} />
+        <Overview
+          family={family}
+          onOpenDetail={openDetail}
+          canEdit={isAdmin}
+          onOpenTargets={() => setView('targets')}
+        />
       ) : view === 'detail' && detailId !== null ? (
         <DetailRoute
           targetId={detailId}
           family={family}
+          version={me?.version}
           onBack={() => setView('graphs')}
-          onEdit={() => setView('targets')}
+          onEdit={() => {
+            setEditId(detailId)
+            setView('targets')
+          }}
           onName={setDetailName}
         />
       ) : view === 'graphs' ? (
-        <Graphs family={family} onOpenDetail={openDetail} />
+        <Graphs family={family} version={me?.version} onOpenDetail={openDetail} />
       ) : view === 'targets' ? (
-        <Admin isAdmin={isAdmin} />
+        <Admin isAdmin={isAdmin} initialId={editId} onOpenDetail={openDetail} />
       ) : view === 'alerts' ? (
-        <Alerts isAdmin={isAdmin} />
+        <Alerts isAdmin={isAdmin} onOpenDetail={openDetail} />
       ) : view === 'agents' ? (
         <Agents readOnly={!isAdmin} externalURL={me?.external_url} />
       ) : (
@@ -236,6 +259,7 @@ function AppHeader({
   view,
   views,
   onView,
+  onOpenDetail,
   onOpenPalette,
   a11y,
   onToggleA11y,
@@ -248,6 +272,7 @@ function AppHeader({
   view: View
   views: View[]
   onView: (v: View) => void
+  onOpenDetail: (id: number) => void
   onOpenPalette: () => void
   a11y: A11yState
   onToggleA11y: (k: keyof A11yState) => void
@@ -330,28 +355,29 @@ function AppHeader({
   return (
     <header className="appbar" ref={headerRef}>
       <div className="appbar-inner">
-        <button className="brand" onClick={() => onView('overview')}>
+        <NavLink className="brand" route={{ view: 'overview', detailId: null }} onGo={() => onView('overview')}>
           {/* The same ribbon as the tab icon: the smoke and its median. */}
           <img className="brand-mark" src="/favicon.svg" alt="" width={28} height={28} />
           <span className="brand-name">
             smoke<span className="brand-ng">ng</span>
           </span>
           {me?.version && <span className="version-tag">{me.version}</span>}
-        </button>
+        </NavLink>
         <nav className="tabs" ref={tabsRef}>
           {views.map((v) => (
-            <button
+            <NavLink
               key={v}
               className={view === v ? 'tab active' : 'tab'}
               aria-current={view === v ? 'page' : undefined}
-              onClick={() => onView(v)}
+              route={{ view: v, detailId: null }}
+              onGo={() => onView(v)}
               // In the phone's scrolling row a browser brings a focused tab
               // into view only when it is wholly outside it: one that is half
               // cut off stays half cut off, with its focus ring.
               onFocus={(e) => e.currentTarget.scrollIntoView({ inline: 'nearest', block: 'nearest' })}
             >
               {v[0].toUpperCase() + v.slice(1)}
-            </button>
+            </NavLink>
           ))}
         </nav>
         <span className="spacer" />
@@ -378,6 +404,10 @@ function AppHeader({
           onOpenAlerts={() => {
             onMenu(null)
             onView('alerts')
+          }}
+          onOpenDetail={(id) => {
+            onMenu(null)
+            onOpenDetail(id)
           }}
         />
         {me?.auth_enabled && me.authenticated && (
@@ -419,7 +449,7 @@ function AppHeader({
   )
 }
 
-function Graphs({ family, onOpenDetail }: { family: FamilyChoice; onOpenDetail: (id: number) => void }) {
+function Graphs({ family, version, onOpenDetail }: { family: FamilyChoice; version?: string; onOpenDetail: (id: number) => void }) {
   const [targets, setTargets] = useState<Target[]>([])
   const [agents, setAgents] = useState<AgentInfo[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -427,7 +457,8 @@ function Graphs({ family, onOpenDetail }: { family: FamilyChoice; onOpenDetail: 
   // from a list that came back without the name a target asked for.
   const [agentsError, setAgentsError] = useState<string | null>(null)
   const { rangeS, from, to, refreshKey, live, zoom, setZoom, pickRange, onZoomOut, toggleLive } = useTimeWindow()
-  const [logScale, setLogScale] = useState(true)
+  const [initial] = useState(() => parseGraphsChoices(location.search))
+  const [logScale, setLogScale] = useState(initial.log)
 
   useEffect(() => {
     fetchTargets()
@@ -451,25 +482,33 @@ function Graphs({ family, onOpenDetail }: { family: FamilyChoice; onOpenDetail: 
 
   const onZoom = (f: number, t: number) => setZoom({ from: f, to: t })
 
-  // A window typed in: the free range the presets are sugar over.
-  const [custom, setCustom] = useState<{ from: string; to: string } | null>(null)
-  // "show" removes the form it sits in; the focus goes back to the toggle.
-  const customButton = useRef<HTMLButtonElement>(null)
-  const customFrom = custom ? fromLocalInput(custom.from) : null
-  const customTo = custom ? fromLocalInput(custom.to) : null
-  const customOk = customFrom !== null && customTo !== null && customFrom < customTo
+  const { toggle: customToggle, form: customForm } = useCustomRange(from, to, setZoom)
 
   const leaves = targets.filter((t) => t.host !== null && t.enabled && !t.hidden)
 
   // Which targets are on screen. Everything, until someone narrows it: a
   // monitoring page that starts empty is a page that hides a problem.
-  const [hidden, setHidden] = useState<Set<number>>(new Set())
+  const [hidden, setHidden] = useState<Set<number>>(new Set(initial.hidden))
   const [graphSearch, setGraphSearch] = useState('')
   // Closed on a phone, where the filter list would otherwise sit above every
   // graph; the toolbar button opens it.
   const [sidebarOpen, setSidebarOpen] = useState(() => !window.matchMedia('(max-width: 640px)').matches)
-  const [compareOn, setCompareOn] = useState(false)
+  const [compareOn, setCompareOn] = useState(initial.compare)
   const shown = leaves.filter((t) => !hidden.has(t.id))
+  // Ids that no longer exist drop out of the address once the targets are
+  // known; before that they are kept, not guessed to be gone.
+  const hideList = [...hidden].filter((id) => !targets.length || leaves.some((t) => t.id === id)).sort((a, b) => a - b).join(',')
+  // After the window's own write (the hook's effect is declared first), so the
+  // memory holds the whole search string. It also reruns when the window changes.
+  useEffect(() => {
+    const next = graphsChoicesSearch(location.search, {
+      log: logScale,
+      compare: compareOn,
+      hidden: hideList ? hideList.split(',').map(Number) : [],
+    })
+    if (next !== location.search) history.replaceState(history.state, '', location.pathname + next + location.hash)
+    graphsMemory = next
+  }, [logScale, compareOn, hideList, rangeS, zoom])
   const toggleShown = (id: number) =>
     setHidden((prev) => {
       const next = new Set(prev)
@@ -477,11 +516,6 @@ function Graphs({ family, onOpenDetail }: { family: FamilyChoice; onOpenDetail: 
       else next.add(id)
       return next
     })
-  // The date belongs in the label once the window is not all of today.
-  const when = (t: number) =>
-    to - from > 43200 ? new Date(t * 1000).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : new Date(t * 1000).toLocaleTimeString()
-  const spanLabel = `${fmtSpan(to - from)} · ${when(from)} → ${when(to)}`
-
   const byName = new Map(agents.map((a) => [a.name, a.id]))
   // The filter decides which families are drawn; it never changes what is measured.
   const series = filterByFamily(
@@ -582,26 +616,9 @@ function Graphs({ family, onOpenDetail }: { family: FamilyChoice; onOpenDetail: 
               </button>
             ))}
           </div>
-          <button
-            className={logScale ? 'pill active' : 'pill'}
-            aria-pressed={logScale}
-            onClick={() => {
-              setLogScale(!logScale)
-              announce(`Log scale ${logScale ? 'off' : 'on'}`)
-            }}
-          >
-            log
-          </button>
+          <LogPill logScale={logScale} onToggle={setLogScale} />
           <LivePill live={live} onToggle={toggleLive} />
-          <button
-            ref={customButton}
-            className={custom ? 'pill active' : 'pill'}
-            aria-pressed={custom !== null}
-            onClick={() => setCustom(custom ? null : { from: toLocalInput(from), to: toLocalInput(to) })}
-            title="Choose the window's start and end"
-          >
-            custom
-          </button>
+          {customToggle}
           <button className="pill" onClick={onZoomOut} title="Show twice as much time">
             zoom out
           </button>
@@ -613,49 +630,24 @@ function Graphs({ family, onOpenDetail }: { family: FamilyChoice; onOpenDetail: 
           >
             compare
           </button>
-          <Hint
-            className="pill"
-            text="custom: choose the start and the end of the window yourself. zoom out: show twice as much time. compare: draw the medians of the targets shown as lines on one axis. To zoom in, drag on a target's plot, or press Enter on one that has the keyboard focus."
-          >
-            help
-          </Hint>
+          <PlotHelp version={version}>
+            custom: choose the start and the end of the window yourself. zoom out: show twice as much time. compare: draw the medians of the targets shown as lines on one axis. To zoom in, drag on a target's plot, or press Enter on one that has the keyboard focus.
+          </PlotHelp>
           <span className="spacer" />
-          <span className="span-label">{spanLabel}</span>
+          <SpanLabel from={from} to={to} />
           {zoom ? (
             <ResetZoom onReset={() => setZoom(null)} />
           ) : (
             // Only where there is a plot to drag on.
             series.length > 0 && <span className="hint small">drag on a plot to zoom</span>
           )}
-          {custom && (
-            <form
-              className="range-custom"
-              onSubmit={(e) => {
-                e.preventDefault()
-                if (!customOk) return
-                setZoom({ from: customFrom!, to: customTo! })
-                setCustom(null)
-                customButton.current?.focus()
-              }}
-            >
-              <label>
-                from <input autoFocus type="datetime-local" value={custom.from} onChange={(e) => setCustom({ ...custom, from: e.target.value })} />
-              </label>
-              <label>
-                to <input type="datetime-local" value={custom.to} onChange={(e) => setCustom({ ...custom, to: e.target.value })} />
-              </label>
-              <button className="pill accent" type="submit" disabled={!customOk}>
-                show
-              </button>
-              {!customOk && <span className="hint small">the start has to be before the end</span>}
-            </form>
-          )}
+          {customForm}
         </div>
         {error && <ErrorText>{error}</ErrorText>}
         {!error && leaves.length === 0 && (
           <p className="hint">
-            No targets yet — add them under <strong>Targets</strong>, or import a SmokePing config
-            with <code>smokeng config import-smokeping</code>.
+            No targets yet — add them under <strong>Targets</strong>, or import a TOML file there.
+            A SmokePing config imports with <code>smokeng config import-smokeping</code>.
           </p>
         )}
         {!error && leaves.length > 0 && shown.length === 0 && (
@@ -726,18 +718,23 @@ function Unmeasured({
       <div className="plot-head">
         <span className="dot" style={{ background: 'var(--dim)' }} aria-hidden="true" />
         <Heading>
-          <button className="plot-title link-title" onClick={onOpenDetail}>
+          <NavLink className="plot-title link-title" route={{ view: 'detail', detailId: target.id }} onGo={onOpenDetail}>
             {target.title ?? target.path}
-          </button>
+          </NavLink>
         </Heading>
         <span className="host">
           {target.host} · {target.address_family}
         </span>
         <span className="agent">not enrolled</span>
         <span className="spacer" />
-        <button className="pill" onClick={onOpenDetail} aria-label={`Detail: ${target.title ?? target.path}`}>
+        <NavLink
+          className="pill"
+          route={{ view: 'detail', detailId: target.id }}
+          onGo={onOpenDetail}
+          aria-label={`Detail: ${target.title ?? target.path}`}
+        >
           Detail <span aria-hidden="true">→</span>
-        </button>
+        </NavLink>
       </div>
       {listFailed ? (
         <p className="hint">
@@ -867,12 +864,14 @@ function GroupToggle({
 function DetailRoute({
   targetId,
   family,
+  version,
   onBack,
   onEdit,
   onName,
 }: {
   targetId: number
   family: FamilyChoice
+  version?: string
   onBack: () => void
   onEdit: () => void
   onName: (name: string) => void
@@ -892,12 +891,5 @@ function DetailRoute({
   if (targets === null) return <p className="hint">Loading…</p>
   // A link can outlive its target, and the list can fail to load.
   if (!target) return <ErrorText>This target could not be loaded. It may have been removed.</ErrorText>
-  return <Detail target={target} agents={agents} family={family} onBack={onBack} onEdit={onEdit} />
-}
-
-function fmtSpan(seconds: number): string {
-  if (seconds < 90) return `${Math.round(seconds)}s`
-  if (seconds < 5400) return `${Math.round(seconds / 60)}m`
-  if (seconds < 172800) return `${(seconds / 3600).toFixed(1)}h`
-  return `${(seconds / 86400).toFixed(1)}d`
+  return <Detail target={target} agents={agents} family={family} version={version} onBack={onBack} onEdit={onEdit} />
 }
