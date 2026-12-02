@@ -24,7 +24,7 @@ import {
   type SettingValue,
   type Target,
 } from './api'
-import { fmtLoss, fmtUs } from './format'
+import { fmtLoss, fmtUs, fmtDuration } from './format'
 import { Stat, StatusDot, ErrorText, NavLink, LivePill, ResetZoom, downloadCSV, useTimeWindow } from './shared'
 import {
   RANGES,
@@ -74,7 +74,7 @@ const SETTING_LABELS: {
   render?: (v: number | string | boolean) => string
 }[] = [
   { key: 'probe_type', label: 'Probe type' },
-  { key: 'interval_s', label: 'Interval', unit: 's' },
+  { key: 'interval_s', label: 'Interval', render: (v) => fmtDuration(Number(v)) },
   { key: 'pings_per_interval', label: 'Pings per interval' },
   { key: 'probe_mode', label: 'Probe mode' },
   { key: 'burst_gap_ms', label: 'Burst gap', unit: 'ms' },
@@ -87,11 +87,11 @@ const SETTING_LABELS: {
   { key: 'tls_skip_verify', label: 'Skip TLS verification', types: ['https'] },
   { key: 'dscp', label: 'DSCP' },
   { key: 'agents', label: 'Agents' },
-  { key: 'trace_interval_s', label: 'Path discovery', unit: 's' },
+  { key: 'trace_interval_s', label: 'Path discovery', render: (v) => (v === 0 ? 'off' : fmtDuration(Number(v))) },
   {
     key: 'retention_s',
     label: 'Retention',
-    render: (v) => (v === 0 ? 'forever' : `${v} s`),
+    render: (v) => (v === 0 ? 'forever' : fmtDuration(Number(v))),
   },
   {
     key: 'graph_series',
