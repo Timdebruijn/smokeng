@@ -55,7 +55,7 @@ func probeDoH(ctx context.Context, col *collector, idx int, addr netip.Addr, spe
 
 	// The same question the dns probe asks. ID 0, as RFC 8484 section 4.1
 	// asks of a client: the id is no use over HTTP, where the exchange is
-	// matched by the connection, and it keeps the request cacheable.
+	// matched by the connection.
 	name, rr := dnsQuestion(spec)
 	m := dns.NewMsg(name, rr)
 	m.ID = 0

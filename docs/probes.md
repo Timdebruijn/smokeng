@@ -127,6 +127,12 @@ body is read: here the answer is the body, and it is one small message.
   port, `doh` shows what the TLS handshake and the query add.
 - **What `dns` cannot see.** A resolver can be fast on UDP port 53 while its DoH front end is
   slow, or serves an expired certificate. That is what this type is for.
+- **A burst is twenty new TLS connections in a fifth of a second.** That is what the default
+  settings send, and a resolver or the load balancer in front of it may limit new connections
+  from one address; the loss you then see is the limiter's. For a resolver you do not run, use
+  `probe_mode = "spread"` and few probes per interval, as for any third-party target (see
+  [Politeness](#politeness-how-much-load-a-target-gets)). This has not been measured against a
+  public resolver in burst mode.
 - **Loss, in the order it is judged:** a failed connection, a timeout, or a TLS or certificate
   rejection, with which of those as the probe error; an HTTP status other than 200, a redirect
   included, with the status; a 200 that is not a DNS answer to this query (the content type is
