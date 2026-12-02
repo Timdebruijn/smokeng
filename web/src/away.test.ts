@@ -15,13 +15,13 @@ test('a read waits out a restart and then answers', async () => {
     if (calls.filter((c) => c === u).length === 1) throw new TypeError('Failed to fetch')
     return new Response('{"targets":[{"id":1}]}', { status: 200 })
   }) as typeof fetch
-  const seen: boolean[] = []
-  const off = onServerAway((a) => seen.push(a))
+  const seen: [boolean, boolean][] = []
+  const off = onServerAway((a, b) => seen.push([a, b]))
   try {
     const targets = await fetchTargets()
     assert.deepEqual(targets, [{ id: 1 }])
     assert.equal(meAsked, 2, 'polled /me until it stopped answering 502')
-    assert.deepEqual(seen, [true, false], 'said away while waiting, and back after')
+    assert.deepEqual(seen, [[true, false], [false, true]], 'said away while waiting, and back after')
   } finally {
     off()
     globalThis.fetch = real

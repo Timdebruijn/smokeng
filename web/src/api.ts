@@ -22,10 +22,20 @@ const away = (status: number) => status === 502 || status === 503 || status === 
 const AWAY_MAX_MS = 60_000
 
 let back: Promise<void> | null = null
-const awayListeners = new Set<(away: boolean) => void>()
+const awayListeners = new Set<(away: boolean, back: boolean) => void>()
 
-/** Calls fn with true while reads are waiting for smokeng to answer again, false once they stop. */
-export function onServerAway(fn: (away: boolean) => void): () => void {
+/**
+ * Whether reads are waiting for smokeng now. A live refresh skips its tick
+ * meanwhile: every skipped tick would otherwise be one more set of reads that
+ * all fire at once at a server that has just started.
+ */
+export const serverAway = () => back !== null
+
+/**
+ * Calls fn with away true while reads are waiting for smokeng to answer again,
+ * and false once they stop: with back true when it answered, false when they gave up.
+ */
+export function onServerAway(fn: (away: boolean, back: boolean) => void): () => void {
   awayListeners.add(fn)
   return () => awayListeners.delete(fn)
 }
@@ -37,21 +47,26 @@ export function onServerAway(fn: (away: boolean) => void): () => void {
  */
 function serverBack(): Promise<void> {
   back ??= (async () => {
-    awayListeners.forEach((f) => f(true))
+    awayListeners.forEach((f) => f(true, false))
     const until = Date.now() + AWAY_MAX_MS
+    let answered = false
     try {
       while (Date.now() < until) {
         await new Promise((r) => setTimeout(r, 2000))
         try {
-          if (!away((await fetch('/api/v1/me', { cache: 'no-store' })).status)) return
+          if (!away((await fetch('/api/v1/me', { cache: 'no-store', signal: AbortSignal.timeout(5000) })).status)) {
+            answered = true
+            return
+          }
         } catch {
-          // Still away.
+          // Still away, or a connection that hangs: the timeout keeps the
+          // minute a minute.
         }
       }
       throw new Error('smokeng is not answering')
     } finally {
       back = null
-      awayListeners.forEach((f) => f(false))
+      awayListeners.forEach((f) => f(false, answered))
     }
   })()
   return back
