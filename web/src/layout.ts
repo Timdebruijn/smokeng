@@ -35,6 +35,55 @@ export function fmtSigned(us: number): string {
   return (us > 0 ? '+' : '\u2212') + fmtUs(a)
 }
 
+/** The q-quantile of an ascending list; 0 for an empty one. */
+export function quantile(sorted: ArrayLike<number>, q: number): number {
+  if (sorted.length === 0) return 0
+  return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]
+}
+
+/**
+ * The y range of a signed series, from its values in ascending order.
+ *
+ * 'zero': symmetric about zero, sized from both tails, so the two directions
+ * of a jitter plot are drawn to the same scale and a plot whose zero drifted
+ * off centre cannot make a link that only ever bursts late look like one that
+ * jitters evenly.
+ *
+ * 'data': from the 0.5% to the 99.5% quantile, padded by 15% of that span at
+ * both ends, with zero not forced into view. For a clock offset the figure is
+ * where the server sits, and a symmetric axis would pin a server steady at
+ * +2 ms to a thin line at the top and hide a drift of 0.1 ms. A flat window
+ * still gets a span of 100 µs, as a flat jitter window does.
+ */
+export function signedRange(sorted: ArrayLike<number>, around: 'zero' | 'data'): { ymin: number; ymax: number } {
+  const lo = quantile(sorted, 0.005)
+  const hi = quantile(sorted, 0.995)
+  if (around === 'zero') {
+    let ymax = Math.max(Math.abs(lo), Math.abs(hi)) * 1.15
+    if (!(ymax > 0)) ymax = 100 // a perfectly flat window still needs an axis
+    return { ymin: -ymax, ymax }
+  }
+  // A flat window is centred on its value, not left at the bottom edge.
+  const span = Math.max(hi - lo, 100)
+  const mid = (lo + hi) / 2
+  return { ymin: mid - span * 0.65, ymax: mid + span * 0.65 }
+}
+
+/**
+ * A y-axis label for a signed series whose gridlines are `step` µs apart.
+ * fmtSigned rounds to a tenth of a millisecond, which on an axis that spans
+ * 100 µs would label five gridlines "+2.0ms"; this keeps as many digits as
+ * the step needs to tell neighbours apart.
+ */
+export function fmtSignedStep(us: number, step: number): string {
+  const a = Math.abs(us)
+  const sign = us < 0 ? '\u2212' : '+'
+  if (a < 1000) return Math.round(a) === 0 ? '0' : `${sign}${Math.round(a)}µs`
+  const [unit, name] = a < 1_000_000 ? [1000, 'ms'] : [1_000_000, 's']
+  const decimals = Math.min(6, Math.max(1, Math.ceil(-Math.log10(step / unit)) + 1))
+  return `${sign}${(a / unit).toFixed(decimals)}${name}`
+}
+
 /**
  * A time-axis label for a window `span` seconds wide: the time of day while the
  * window is a day or less, the date and hour up to four days, and the date
@@ -202,4 +251,42 @@ export function lossColour(loss: number, dark: boolean): [number, number, number
   const [r1, g1, b1] = VIRIDIS[i]
   const [r2, g2, b2] = VIRIDIS[i + 1]
   return [r1 + f * (r2 - r1), g1 + f * (g2 - g1), b1 + f * (b2 - b1)]
+}
+
+/**
+ * The text colour when the reader asked for more contrast: --fg of that
+ * setting in styles.css, which a canvas cannot read from a worker. A test
+ * holds the two together.
+ */
+export const INK = { light: '#0a1118', dark: '#ffffff' }
+
+/** The smoke's colour per theme. */
+export const SMOKE: Record<'light' | 'dark', [number, number, number]> = {
+  light: [23, 80, 190],
+  dark: [125, 185, 255],
+}
+
+/**
+ * Alpha of the smoke when the reader asked for more contrast, from the alpha
+ * the plain curve gives. The plain curve fades into the card, so thin smoke is
+ * there and cannot be seen. Here any density worth drawing gets one of four
+ * flat steps, and the faintest of them is 3:1 against the card: the outliers a
+ * density plot exists to show stand as plain marks, at the cost of the fine
+ * gradations between them.
+ */
+export function contrastAlpha(a: number, dark: boolean): number {
+  if (!(a >= 0.01)) return 0
+  const floor = dark ? 0.5 : 0.62
+  return floor + ((1 - floor) * Math.min(3, Math.floor(a * 4))) / 3
+}
+
+/**
+ * How many equal parts the time axis is cut into, so that the labels at their
+ * ends keep `gap` between them: four where they fit, else two, else one. The
+ * first and the last label stand `inset` inside the plot rather than on its
+ * edge, so it is the part beside them that has to hold a label.
+ */
+export function timeParts(plotW: number, widest: number, gap: number, inset: number): number {
+  for (const parts of [4, 2]) if (plotW / parts - inset >= widest + gap) return parts
+  return 1
 }

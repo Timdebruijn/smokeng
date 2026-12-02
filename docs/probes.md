@@ -13,6 +13,7 @@ Every probe type produces a distribution of N round-trip times per interval. Pic
 | `tcp` | `connect()` called | handshake complete | timeout, or connection refused |
 | `http` / `https` | request started (new connection) | response headers received | timeout, refused or reset, TLS rejected, status 400 or higher |
 | `irtt` | per packet, by the irtt client | reply for that packet | packet without a reply |
+| `ntp` | NTP client request written | a reply carrying our nonce arrives, less the server's hold time | no reply within `timeout_ms`, a Kiss-o'-Death, or a server that says it has no time |
 
 Path discovery (traceroute) is not a probe type; see [Path discovery](#path-discovery).
 
@@ -31,13 +32,14 @@ failure* with a reason. The loss rail shows it labelled as smokeng's side, not t
 | `dns` reply whose response code is not NOERROR (SERVFAIL, REFUSED, NXDOMAIN, …) | loss, with the response code as the probe error; see [DNS](#dns) |
 | Out of file descriptors, ports or buffers on the prober (`tcp`, `http`) | send failure |
 | Query or request that could not be built or written | send failure |
+| `ntp` Kiss-o'-Death (`RATE`, `DENY`, `RSTR` or another code), or a server that says it is unsynchronised | loss, with which as the probe error; see [NTP](#ntp) |
 | `irtt` session that never opened | send failure for every probe of the interval |
 | A lookup that fails for any reason on a name that never resolved, or that gives no address of the target's family. A name that resolved earlier in this run of the prober keeps being probed at its last address while the resolvers fail, and is no data once the resolvers answer that the record is gone and none of them has it. After a restart nothing is remembered, so a name that does not resolve then is no data | **no data**, reason `no address to send to`; nothing is sent |
 | The prober's routing table has no route to the target's address, asked once per interval before any probe is sent | **no data**, reason `no route to the target` |
 | `irtt` session that paced fewer packets than asked | not counted at all; the interval is narrower |
 | Receive queue overflow on the ICMP socket | interval flagged `dropped replies`; some loss is ours |
 
-**The probe error** says why `tcp`, `http(s)` and `dns` probes failed at the service. Each
+**The probe error** says why `tcp`, `http(s)`, `dns` and `ntp` probes failed at the service. Each
 interval keeps the commonest one, like the ICMP error and the send reason. The graph shows it as
 a badge beside the plot with a count, the overview row names it under the host, and the target's
 page lists it above the figures. It is in the CSV download and the measurements API as
@@ -131,8 +133,9 @@ Settings: `probe_port` (required), `dscp`, `timeout_ms`.
 **Times** a `GET` on a fresh connection, from the start of the request to the **response
 headers**: TCP handshake, TLS handshake for `https`, request, and the server's processing.
 
-- **Server think time is in the number.** A slow application looks like a slow network. To
-  separate the two, compare with a `tcp` target on the same port.
+- **Server think time is in the number.** A slow application looks like a slow network. The
+  `phase_wait` series (below) says how much of the time was the wait for the answer; comparing
+  with a `tcp` target on the same port also separates the two.
 - Timing stops at the headers. The body is not read, so transfer speed does not widen the band.
 - There is no keep-alive: every probe includes the handshakes, so every sample is a cold client.
 - **Status 400 or higher is loss**, with the status as the probe error. 1xx to 3xx are good
@@ -144,6 +147,26 @@ headers**: TCP handshake, TLS handshake for `https`, request, and the server's p
 - Certificates are verified, and one that cannot be verified reads as total loss. See
   [Internal certificates](#internal-certificates).
 - The request carries `User-Agent: smokeng (+https://github.com/timdebruijn/smokeng)`.
+
+Beside the round trip, each successful probe records where its time went, as three series in
+microseconds:
+
+- `phase_connect`: from the TCP connect starting to the handshake completing. One round trip to
+  the target, and nothing of the service.
+- `phase_tls`: from the TLS handshake starting to its end. `https` only; `http` has no such
+  series.
+- `phase_wait`: from the request being written to the first byte of the response. One round trip
+  plus the server's think time.
+
+Only a probe that produced a sample contributes, so the series and the round trip describe the
+same requests; a failed probe, or one counted as loss, adds nothing. A phase that could not be
+timed for a probe is left out for that probe, never stored as zero: for instance when the
+answer was already in before the prober had noted that the request was written, which a busy
+prober can do to a very fast answer. A server that sends an interim response (a 1xx) ends
+`phase_wait` there, before the final headers the round trip waits for. All three are timed in
+userspace, like the sample, so they include the prober's own scheduling. The sample itself is
+unchanged. An agent older than this release sends none of them, and the graph then says "not
+measured". See [`graph_series`](configuration.md#graph_series) for drawing them.
 
 Settings: `http_path` (default `/`), `probe_port` (default 80, or 443 for `https`),
 `tls_skip_verify`, `dscp`, `timeout_ms`.
@@ -211,6 +234,69 @@ its own keyfile; see [Remote agents](agents.md).
 A key is read the way irtt reads `--hmac`: text starting `0x` is hex (`0xdeadbeef` is four
 bytes), anything else is used as is. An empty key, or bad hex after `0x`, is refused.
 
+## NTP
+
+**Read this first: an NTP server rate-limits its clients, and this probe is meant for servers
+you operate.** An ntpd with `restrict ... limited` discards a packet that comes within two
+seconds of the previous one from the same address, so smokeng's defaults (20 probes 10 ms apart)
+would read as loss the limiter made. A target with `probe_type = "ntp"` is therefore refused,
+and shown as not measured (on the Targets screen and on the target's page, with the reason),
+unless its probes are at least 2 seconds apart: in `spread` mode
+`interval_s / pings_per_interval` must be 2 or more, in `burst` mode `burst_gap_ms` must be 2000
+or more. The rule is per target: two targets that point at the same server from the same prober,
+or two agents on one host, each keep to it and can still trip the server's limiter together. A server with `limited` also enforces an average of one packet per 8 seconds, so
+unless the prober is exempted (an ntpd `restrict` line for its address without `limited`), at most `interval_s / 8` probes of an interval get through
+and the rest are lost. Do not point it at servers you do not operate: the public pool is not a
+measurement target, and an unwelcome client is what a `RATE` or `DENY` is for.
+
+**Times** one NTP client request (RFC 5905, mode 3) to the target, which is a time server, on a
+UDP socket of its own so the kernel can stamp it, as for `dns`. The request carries a random
+nonce in its Transmit Timestamp, not the prober's clock; a reply is ours when it is at least 48
+octets, is a server reply (mode 4) and echoes the nonce as its Origin Timestamp. Anything else
+on the socket is ignored and the probe goes on waiting until its timeout.
+
+- **The sample is the network part of the round trip.** The server stamps when it received the
+  request (T2) and when it replied (T3). The sample is `(T4 - T1) - (T3 - T2)`: the round trip
+  less the time the server held the request, the NTP delay. Both of the server's stamps are on
+  one clock, microseconds apart, so no clock needs to be synchronised for this. It is what the
+  `irtt` probe stores too.
+- **All or nothing per interval.** The hold time is plausible for a probe when it is not
+  negative and not longer than its round trip. If it is plausible for every probe of an interval
+  that gave a sample, every sample is corrected and the two series below are recorded. If it is
+  not for even one, no sample of that interval is corrected, both series are absent, and the log
+  says so once per interval. An absent series therefore always means that interval's round trips include
+  the server's hold time. A round trip longer than `timeout_ms` is lost, measured before the
+  correction.
+- **Loss** is no accepted reply within `timeout_ms` (a refusal, when an ICMP port unreachable
+  comes back, is named as such), and these replies, which are answers that carry no time:
+  - **A Kiss-o'-Death** (stratum 0): the probe error says `RATE`, `DENY`, `RSTR` or another
+    kiss code (the code is in the log). The probe does not back off after a `RATE`; it records
+    it every time. A limiter drops most of what it refuses and answers only some of it with a
+    kiss, so an interval's probe error, which is the commonest one, usually reads timed out
+    while the log names the `RATE`. Measured against chrony limiting to one answer in four
+    seconds with probes two seconds apart: 20 of 60 answered, every interval's probe error
+    timed out, and an `icmp` target to the same host lost nothing.
+  - **A server that says it has no time** (leap indicator 3, or stratum 16 or more): the probe
+    error says unsynchronised.
+- Besides the sample, each probe that gave one records two series, in microseconds:
+  `server_processing`, the hold time `T3 - T2`, and `clock_offset`, the server's clock minus the
+  prober's, `((T2 - T1) + (T3 - T4)) / 2`. It is signed: positive means the server is ahead. A
+  value that does not fit 32 bits (about 35 minutes) is left out for that probe, not clamped, and the
+  log says how many of an interval's probes were left out.
+  An interval whose probes were all lost has both series present and empty.
+- **The offset is relative to the prober's own clock and good to within half the round trip.**
+  It assumes both directions take equally long, so a path that is slower one way shifts it by
+  half the difference. A prober whose clock is off shifts every server it measures by the same
+  amount. It is a way of seeing a server drift, not a replacement for `chronyc` or `ntpq`
+  on the server.
+- The kernel stamps the prober's send and receive times where the platform allows it (Linux).
+  Both are wall-clock times, which the offset needs; elsewhere the userspace clock is used and
+  the measurement is flagged `userspace TX/RX`.
+
+Settings: `probe_port` (default 123), `dscp`, `timeout_ms`; `packet_size` does not apply, since
+a request is always 48 octets. An agent older than this release is not sent `ntp` targets;
+see [Remote agents](agents.md#versions).
+
 ## Path discovery
 
 Path discovery is not a probe type. It runs beside whatever the target's `probe_type` is, every
@@ -239,8 +325,8 @@ change when the smoke changed?
 | Setting | Applies to | Notes |
 | --- | --- | --- |
 | `packet_size` | `icmp`, `irtt` | Payload bytes for `icmp`, packet length for `irtt`; 12 to 9000 on write |
-| `dscp` | `icmp`, `dns`, `tcp`, `http`, `https`, `irtt` | Not path discovery. **Admin only** to set |
-| `timeout_ms` | all five | Per probe for `dns`, `tcp`, `http`, `https`. For `icmp` and `irtt`, an interval is closed `timeout_ms` after it ends |
+| `dscp` | `icmp`, `dns`, `tcp`, `http`, `https`, `irtt`, `ntp` | Not path discovery. **Admin only** to set |
+| `timeout_ms` | all | Per probe for `dns`, `tcp`, `http`, `https`, `ntp`. For `icmp` and `irtt`, an interval is closed `timeout_ms` after it ends |
 
 `dscp` marks the prober's traffic on the network it runs on, so only a global admin can set it:
 a user with an edit grant on a subtree is refused (`internal/api/targets.go`). `retention_s` is
@@ -259,7 +345,7 @@ targets, with `dscp = 46` and `0`, shows whether the network treats them differe
   Without it, `icmp` falls back to a raw socket if the process may open one (root or
   `CAP_NET_RAW`), flagged `raw socket`. Path discovery has no fallback: without the sysctl no
   path is recorded.
-- `dns`, `tcp`, `http`, `https` and `irtt` use ordinary UDP and TCP sockets and need no
+- `dns`, `ntp`, `tcp`, `http`, `https` and `irtt` use ordinary UDP and TCP sockets and need no
   privilege.
 
 ## Dual stack and what a name resolves to
@@ -371,13 +457,13 @@ page and the graph show it. There is no instance-wide switch.
 
 ## Timing accuracy
 
-`icmp` and `dns` are kernel-timestamped, so what they report is the network and not the network
-plus whatever delayed the prober. `tcp`, `http`, `https` and `irtt` are timed around a
+`icmp`, `dns` and `ntp` are kernel-timestamped, so what they report is the network and not the
+network plus whatever delayed the prober. `tcp`, `http`, `https` and `irtt` are timed around a
 userspace call and carry the `userspace TX/RX` flag on every measurement. A band widened by a
 busy prober must never be readable as a slow service.
 
 Under heavy load the userspace-timed `tcp` band widened about thirteenfold while the
-kernel-timed `icmp` and `dns` did not move; the numbers are in [DESIGN.md](../DESIGN.md). If this
+kernel-timed `icmp` and `dns` did not move (`ntp` is stamped the same way as `dns`); the numbers are in [DESIGN.md](../DESIGN.md). If this
 matters for your `tcp` and `http` targets, run the prober as its own process; see
 [Operations](operations.md).
 
