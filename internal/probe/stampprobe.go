@@ -163,8 +163,10 @@ type stampSlot struct {
 // does not say which packet drew it. On a read it is recorded as the probe
 // error of every packet sent so far that has no reply yet (one still being
 // written included: on loopback the report can be read before the write call
-// returns), and the session goes on. On a write Linux returns that pending error and does NOT send the
-// datagram, so the error belongs to earlier packets and not to the one being
+// returns), and the session goes on; any other error a read returns is taken
+// the same way, with its own reason, because stopping there would turn the
+// replies still to come into loss. On a write Linux returns that pending error
+// and does NOT send the datagram, so the error belongs to earlier packets and not to the one being
 // written: those are recorded as for a read, and this packet is written again,
 // which is the only way it is ever sent. Each such error is one pending report
 // about a packet already sent, so there are at most i of them before packet i
@@ -225,22 +227,33 @@ func probeStamp(ctx context.Context, col *collector, addr netip.Addr, spec Targe
 	}
 
 	readDone := make(chan struct{})
+	// A panic in the reader is carried to this goroutine, which the engine
+	// recovers; on its own goroutine it would end the process.
+	var readPanic any
 	go func() {
 		defer close(readDone)
+		defer func() { readPanic = recover() }()
 		buf := make([]byte, 1500)
 		oob := make([]byte, 256)
+		reports := 0
 		for {
 			nn, oobn, err := readMsg(rc, buf, oob)
 			if err != nil {
-				if errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENETUNREACH) {
-					refuse(err)
-					continue
+				if errors.Is(err, os.ErrDeadlineExceeded) || errors.Is(err, net.ErrClosed) {
+					return
 				}
-				if !errors.Is(err, os.ErrDeadlineExceeded) && !errors.Is(err, net.ErrClosed) {
+				// Anything else is a report from the socket about a packet
+				// already sent, whichever ICMP error it came from, and not a
+				// reason to stop reading: the replies still to come would be
+				// loss made here. Each packet can draw one, so more than that
+				// is a socket that will not read, and the loop ends.
+				refuse(err)
+				if reports++; reports > n {
 					log.Printf("probe: %s (%s): stamp read from %s: %v; no later reply of this interval is seen",
 						spec.label(), spec.Host, server, err)
+					return
 				}
-				return
+				continue
 			}
 			rx := time.Now()
 			r, ok := parseStampReply(buf[:nn])
@@ -340,6 +353,9 @@ func probeStamp(ctx context.Context, col *collector, addr netip.Addr, spec Targe
 	sleepUntil(ctx, deadline)
 	_ = conn.SetReadDeadline(time.Now())
 	<-readDone
+	if readPanic != nil {
+		panic(readPanic)
+	}
 	drain()
 	for counter, at := range stamps {
 		if int(counter) < len(counterIdx) {

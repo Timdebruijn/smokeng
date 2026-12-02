@@ -544,16 +544,13 @@ func (c *collector) finalize(spec TargetSpec, bucket int64, cond conditions) sto
 	// at the midpoint (trustFrom). There is nothing to subtract either way, so
 	// the samples are what they were, and server_processing is absent for the
 	// interval, not flat. One zero among other values is a short hold and is
-	// kept.
+	// kept. It is not logged: it is how that far end stamps, every interval,
+	// and not an event.
 	flat := len(held) > 0
 	for _, h := range held {
 		if h.hold != 0 {
 			flat = false
 		}
-	}
-	if flat {
-		log.Printf("probe: %s (%s): the far end stamped arrival and departure with the same reading on every reply; "+
-			"its hold time is not measured this interval", spec.label(), spec.Host)
 	}
 	if holdOK {
 		for _, h := range held {

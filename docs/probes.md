@@ -315,10 +315,10 @@ on the socket is ignored and the probe goes on waiting until its timeout.
   that gave a sample, every sample is corrected and the two series below are recorded. If it is
   not for even one, no sample of that interval is corrected, both series are absent, and the log
   says so once per interval. A server that writes one reading as both stamps in every reply of
-  an interval gives no hold time either: `server_processing` is absent for it and the log says
-  so, while `clock_offset`, which does not depend on it, is recorded. An absent
-  `server_processing` therefore always means that interval's round trips include
-  the server's hold time. A round trip longer than `timeout_ms` is lost, measured before the
+  an interval gives no hold time either: `server_processing` is absent for it, with nothing in
+  the log because it is how that server stamps and not an event, while `clock_offset`, which
+  does not depend on it, is recorded. In both cases nothing was taken out, so an absent
+  `server_processing` always means that interval's round trips include the server's hold time. A round trip longer than `timeout_ms` is lost, measured before the
   correction.
 - **Loss** is no accepted reply within `timeout_ms` (a refusal, when an ICMP port unreachable
   comes back, is named as such), and these replies, which are answers that carry no time:
@@ -353,8 +353,8 @@ see [Remote agents](agents.md#versions).
 ## STAMP
 
 **Read this first: interoperability with a real router has not been measured yet.** The packet
-formats in this probe are from RFC 8762 and were checked against its text and against another
-implementation's source, and the tests run against a reflector written for them. No router or
+formats in this probe are from RFC 8762 and were checked against its text, and the tests and
+the measurements ran against reflectors written for them, by the same hand as the probe. No router or
 other STAMP implementation has answered this probe so far, and none is claimed to work. Try it
 on one target and compare it with an `icmp` or `tcp` target on the same path before trusting it.
 
@@ -397,8 +397,9 @@ interval is closed.
   sample of that interval is corrected, the series is absent, and the log says so once per
   interval. A reflector that writes one reading as both stamps in every reply of an interval,
   or whose clock is too coarse to tell arrival from departure, gives no hold time either: there
-  is nothing to take out, the series is absent, and the log says so. One such reply among
-  others is a short hold and is kept. An absent `server_processing` therefore always means
+  is nothing to take out and the series is absent, with nothing in the log because it is how
+  that reflector stamps and not an event. One such reply among others is a short hold and is
+  kept. In both cases nothing was taken out, so an absent `server_processing` always means
   that interval's round trips include the reflector's hold time. A round trip longer than
   `timeout_ms` is lost, measured before the correction. An interval whose probes were all lost
   has the series present and empty.
@@ -409,9 +410,9 @@ interval is closed.
   carries is not read.
 - **Loss** is no accepted reply within `timeout_ms`: the interval is closed `timeout_ms` after
   it ends, as for `icmp`. Beside that:
-  - **A refusal.** An ICMP port unreachable (or host or network unreachable) comes back as an
-    error from the socket, once, from the next read or the next write; it does not say which
-    packet drew it. Every packet sent so far that has no reply is recorded as lost with the
+  - **A refusal.** An ICMP port unreachable (or any other ICMP error about a packet sent) comes
+    back as an error from the socket, once, from the next read or the next write; it does not
+    say which packet drew it. Every packet sent so far that has no reply is recorded as lost with the
     probe error `connection refused` (or `no route to host`), and the interval goes on: later packets are
     still sent. A reply that does arrive for such a packet counts.
   - **A write that returns the pending error.** On Linux the next write returns it and that
@@ -433,14 +434,23 @@ interval is closed.
 - **A reflector is not an amplifier here.** An unauthenticated reflector sends back packets the
   size of those it receives, so this probe gains nothing by spoofing. Who may use a reflector is
   still the operator's access list: allow the prober's address.
+- **The reply has to come from the address that was asked.** The socket is connected to the
+  target's address and port, and the kernel hands it nothing from anywhere else. A reflector
+  that answers from another of its addresses (a loopback, the egress interface) reads as 100%
+  loss with no reason, exactly like one that is not there. Point the target at the address the
+  reflector answers from.
 
 **Left out.** Authentication (HMAC); packets larger than 44 octets, which need the Extra Padding
 TLV of RFC 8972; loss per direction; jitter per direction; and the forward hop count that the
 Session-Sender TTL in a reply carries.
 
 Settings: `probe_port` (default 862), `dscp`, `timeout_ms`; `packet_size` does not apply, since
-a packet is always 44 octets. A burst is fine: a reflector is made for it. An agent older than
-this release is not sent `stamp` targets; see [Remote agents](agents.md#versions).
+a packet is always 44 octets. Whether a burst is fine depends on the reflector, and has not been
+measured against a router: one that polices test packets drops the tail of a burst, and that
+reads as loss on the path. If `stamp` loses packets that `icmp` to the same host does not,
+[look at where in the send order they fell](cli.md#diag-loss-pattern) and try
+`probe_mode = "spread"`. An agent older than this release is not sent `stamp` targets; see
+[Remote agents](agents.md#versions).
 
 ## Path discovery
 

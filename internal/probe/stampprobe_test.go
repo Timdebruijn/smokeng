@@ -218,6 +218,12 @@ func TestStampHoldIsReadInTheRepliesFormat(t *testing.T) {
 	if got := ptp.hold(); got != 501*time.Millisecond {
 		t.Errorf("PTP hold = %v, want 501ms", got)
 	}
+	// The 32-bit seconds roll over between the two stamps: 0.9 s into the last
+	// second before, 0.1 s into the first after.
+	roll := stampReply{ptp: true, t2: 0xFFFFFFFF_00000000 | 900_000_000, t3: 100_000_000}
+	if got := roll.hold(); got != 200*time.Millisecond {
+		t.Errorf("PTP hold across the rollover = %v, want 200ms", got)
+	}
 	for name, r := range map[string]stampReply{
 		"T3 before T2":     {t2: 5 << 32, t3: 4 << 32},
 		"zero T2":          {t3: 4 << 32},
