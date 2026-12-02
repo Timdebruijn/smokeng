@@ -35,7 +35,8 @@ From a demo lab, not a production instance: [`make/`](make/) holds everything.
 - `make/shoot.mjs` takes the stills and `make/tour.mjs` the frames of the tour, both with
   `playwright-core` against the system Chrome, on the 15m range; `make/gif.py` joins the frames
   with Pillow using one palette built from every frame. Neither is a dependency of this
-  repository: see the first lines of each script.
+  repository: see the first lines of each script. The lab's master listens on `10.210.0.1:8300`
+  on its host; forward that port to `127.0.0.1:8300` or set `SMOKENG_URL`.
 
 Let the lab run for a quarter of an hour before shooting, so the 15-minute window is full. A
 young demo shows low availability *coverage* over 7 days, which is true and would read as

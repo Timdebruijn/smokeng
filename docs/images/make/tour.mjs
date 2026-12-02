@@ -49,8 +49,9 @@ for (const f of [0.3, 0.42, 0.54, 0.66, 0.78]) {
   await page.waitForTimeout(350)
   await frame(420)
 }
-// Where the congestion sits in the window is asked of the lab, not guessed: its weather runs
-// on a twelve-minute cycle with the bad stretch from second 360 to 600.
+// Where the congestion sits in the window is computed, not guessed: the lab's weather runs on
+// a twelve-minute cycle of the clock, with the bad stretch from second 360 to 600. This host's
+// clock and the lab's therefore have to agree.
 const now = Math.floor(Date.now() / 1000)
 const from = now - 900
 let start = now - ((now % 720) - 330)
