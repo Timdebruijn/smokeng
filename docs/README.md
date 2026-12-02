@@ -9,6 +9,7 @@ not a line — and keeps every sample of every interval, at the resolution it wa
 | --- | --- |
 | Get a first measurement on screen | [Getting started](getting-started.md) |
 | Find a network problem and prove it to someone | [Proving a problem](proving-a-problem.md), then [Reading the graphs](reading-graphs.md) |
+| Decide what to measure a thing with | [Choosing a probe](choosing-a-probe.md), then [Probes](probes.md) |
 | Fix something that is not working | [Troubleshooting](troubleshooting.md) |
 | Run it in production | [Operations](operations.md), [Authentication](authentication.md), the [Ansible role](../deploy/ansible/README.md) |
 | Automate it or wire it into a platform | [Configuration](configuration.md) (config as code), [CLI](cli.md), [API](api.md) |
@@ -18,6 +19,7 @@ not a line — and keeps every sample of every interval, at the resolution it wa
 
 **Measuring**
 - [Configuration](configuration.md): the TOML reference, the target tree, inheritance, limits
+- [Choosing a probe](choosing-a-probe.md): which probe types to put on a router, a link, a resolver, a web service, a time server
 - [Probes](probes.md): what each probe type measures, how loss is counted, and where it misleads
 - [Remote agents](agents.md): more vantage points, enrolment, running an agent as a service
 

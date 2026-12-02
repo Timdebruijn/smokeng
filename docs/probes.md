@@ -5,6 +5,8 @@ does each probe type time, what counts as loss, and what does that number not te
 
 Every probe type produces a distribution of N round-trip times per interval. Pick the type with
 `probe_type`; the settings are in [Configuration](configuration.md#probe-settings-reference).
+Which types to put on a router, a resolver, a web service or a time server, and how to read two
+of them side by side, is in [Choosing a probe](choosing-a-probe.md).
 
 | Type | Timer starts | Timer stops | Loss is |
 | --- | --- | --- | --- |
