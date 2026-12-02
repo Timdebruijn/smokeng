@@ -1950,6 +1950,10 @@ html {
   padding-left: 0.6rem;
 }
 
+.away-line {
+  margin: 0 0 1rem;
+}
+
 .activity-line {
   display: flex;
   gap: 10px;
