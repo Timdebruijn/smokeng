@@ -37,7 +37,7 @@ func mirrored(t *testing.T, st *store.SQLite) map[int64]tree.Target {
 func TestMirrorSkipsATargetItCannotValidate(t *testing.T) {
 	a, st, _ := newTestAgent(t, http.NotFoundHandler())
 	err := a.mirror(t.Context(), []assignment{
-		icmpAssignment(10, "/a", "icmp"), icmpAssignment(11, "/b", "stamp"), icmpAssignment(12, "/c", "tcp"),
+		icmpAssignment(10, "/a", "icmp"), icmpAssignment(11, "/b", "future"), icmpAssignment(12, "/c", "tcp"),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -71,7 +71,7 @@ func TestMirrorDisablesATargetThatTurnsInvalid(t *testing.T) {
 	if !mirrored(t, st)[10].Enabled {
 		t.Fatal("target 10 not enabled after the first mirror")
 	}
-	if err := a.mirror(t.Context(), []assignment{icmpAssignment(10, "/a", "stamp")}); err != nil {
+	if err := a.mirror(t.Context(), []assignment{icmpAssignment(10, "/a", "future")}); err != nil {
 		t.Fatal(err)
 	}
 	if n, ok := mirrored(t, st)[10]; !ok || n.Enabled {
@@ -106,7 +106,7 @@ func TestMirrorLogsASkippedTargetOnce(t *testing.T) {
 	log.SetOutput(&buf)
 	t.Cleanup(func() { log.SetOutput(prev) })
 	a, _, _ := newTestAgent(t, http.NotFoundHandler())
-	bad := []assignment{icmpAssignment(11, "/b", "stamp")}
+	bad := []assignment{icmpAssignment(11, "/b", "future")}
 	count := func() int { return strings.Count(buf.String(), "target 11") }
 	for range 2 {
 		if err := a.mirror(t.Context(), bad); err != nil {
@@ -132,11 +132,11 @@ func TestMirrorLogsASkippedTargetOnce(t *testing.T) {
 // and the agent validates, mirrors and stores it.
 func TestAnAgentMirrorsALaterProbeTypeItAnnounced(t *testing.T) {
 	old := tree.LaterProbeTypes
-	tree.LaterProbeTypes = append(append([]string{}, old...), "stamp")
+	tree.LaterProbeTypes = append(append([]string{}, old...), "future")
 	t.Cleanup(func() { tree.LaterProbeTypes = old })
 	m := newBothMaster(t, nil)
 	later := tree.Target{ParentID: new(int64(1)), Name: "later", Host: new("192.0.2.9"), AddressFamily: new("v4"),
-		Enabled: true, Settings: tree.Settings{Agents: new("ams-01"), ProbeType: new("stamp")}}
+		Enabled: true, Settings: tree.Settings{Agents: new("ams-01"), ProbeType: new("future")}}
 	if err := m.st.UpsertTarget(t.Context(), &later); err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestAnAgentMirrorsALaterProbeTypeItAnnounced(t *testing.T) {
 		t.Fatalf("pull: %v", err)
 	}
 	n, ok := mirrored(t, m.buf)[later.ID]
-	if !ok || !n.Enabled || n.Settings.ProbeType == nil || *n.Settings.ProbeType != "stamp" {
+	if !ok || !n.Enabled || n.Settings.ProbeType == nil || *n.Settings.ProbeType != "future" {
 		t.Errorf("mirrored later-type target = %+v (stored %v)", n, ok)
 	}
 }

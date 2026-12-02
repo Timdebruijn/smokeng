@@ -80,65 +80,12 @@ func dnsRoundTrip(ctx context.Context, query []byte, wantID uint16, addr netip.A
 func udpRoundTrip(ctx context.Context, query []byte, accept func(reply []byte) bool, addr netip.Addr, port int, spec TargetSpec) (udpResult, error) {
 	var res udpResult
 
-	// Unmap once, here: a v4 address carried in v6 form must pick AF_INET and
-	// IP_TOS, not their v6 counterparts, and deciding that twice from an
-	// unmapped and a mapped copy is how the two disagree.
-	addr = addr.Unmap()
-	domain := unix.AF_INET
-	if addr.Is6() {
-		domain = unix.AF_INET6
-	}
-	fd, err := unix.Socket(domain, unix.SOCK_DGRAM, unix.IPPROTO_UDP)
-	if err != nil {
-		return res, fmt.Errorf("udp: socket: %w", err)
-	}
-	// From here the fd is owned by this function until it is handed to
-	// net.FileConn, which takes a copy of its own.
-	closeFD := true
-	defer func() {
-		if closeFD {
-			unix.Close(fd)
-		}
-	}()
-
-	if spec.DSCP != 0 {
-		if err := setDSCP(fd, addr.Is6(), spec.DSCP); err != nil {
-			return res, fmt.Errorf("udp: set DSCP: %w", err)
-		}
-	}
-
-	// Before the send, or there is no transmit stamp to read back. Off Linux
-	// this reports nothing and the userspace clock is used, flagged as such.
-	caps := timestamp.EnableKernel(fd)
-
-	sa, err := sockaddrFor(addr, port)
+	conn, rc, caps, err := openUDP(addr, port, spec, 0)
 	if err != nil {
 		return res, err
-	}
-	if err := unix.Connect(fd, sa); err != nil {
-		return res, fmt.Errorf("udp: connect: %w", err)
-	}
-	if err := unix.SetNonblock(fd, true); err != nil {
-		return res, fmt.Errorf("udp: set nonblocking: %w", err)
-	}
-
-	// Hand the socket to the runtime's poller rather than blocking an OS
-	// thread per query. Twenty queries an interval across a hundred resolvers
-	// is two thousand concurrent waits, and pinning a thread to each is a cost
-	// the measurement does not need to pay.
-	f := os.NewFile(uintptr(fd), "udp-probe")
-	conn, err := net.FileConn(f)
-	f.Close() // FileConn duplicated it
-	closeFD = false
-	if err != nil {
-		return res, fmt.Errorf("udp: adopt socket: %w", err)
 	}
 	defer conn.Close()
 
-	rc, err := conn.(*net.UDPConn).SyscallConn()
-	if err != nil {
-		return res, err
-	}
 	deadline := time.Now().Add(time.Duration(spec.TimeoutMS) * time.Millisecond)
 	if err := conn.SetDeadline(deadline); err != nil {
 		return res, err
@@ -204,6 +151,80 @@ func udpRoundTrip(ctx context.Context, query []byte, accept func(reply []byte) b
 		})
 	}
 	return res, nil
+}
+
+// openUDP opens a UDP socket connected to addr:port with kernel timestamping
+// enabled, handed to the runtime's poller. ttl is the IP TTL or hop limit of
+// what it sends, or 0 to leave the system default. The caller closes the
+// returned connection.
+//
+// Timestamping is enabled before anything is sent, or there is no transmit
+// stamp to read back; its counter then starts at 0 for the first send. Off
+// Linux caps is empty and the userspace clock is used, flagged as such.
+func openUDP(addr netip.Addr, port int, spec TargetSpec, ttl int) (*net.UDPConn, syscall.RawConn, timestamp.Caps, error) {
+	// Unmap once, here: a v4 address carried in v6 form must pick AF_INET and
+	// IP_TOS, not their v6 counterparts, and deciding that twice from an
+	// unmapped and a mapped copy is how the two disagree.
+	addr = addr.Unmap()
+	domain := unix.AF_INET
+	if addr.Is6() {
+		domain = unix.AF_INET6
+	}
+	fd, err := unix.Socket(domain, unix.SOCK_DGRAM, unix.IPPROTO_UDP)
+	if err != nil {
+		return nil, nil, timestamp.Caps{}, fmt.Errorf("udp: socket: %w", err)
+	}
+	// From here the fd is owned by this function until it is handed to
+	// net.FileConn, which takes a copy of its own.
+	closeFD := true
+	defer func() {
+		if closeFD {
+			unix.Close(fd)
+		}
+	}()
+
+	if spec.DSCP != 0 {
+		if err := setDSCP(fd, addr.Is6(), spec.DSCP); err != nil {
+			return nil, nil, timestamp.Caps{}, fmt.Errorf("udp: set DSCP: %w", err)
+		}
+	}
+	if ttl != 0 {
+		if err := setTTL(fd, addr.Is6(), ttl); err != nil {
+			return nil, nil, timestamp.Caps{}, fmt.Errorf("udp: set TTL: %w", err)
+		}
+	}
+
+	caps := timestamp.EnableKernel(fd)
+
+	sa, err := sockaddrFor(addr, port)
+	if err != nil {
+		return nil, nil, caps, err
+	}
+	if err := unix.Connect(fd, sa); err != nil {
+		return nil, nil, caps, fmt.Errorf("udp: connect: %w", err)
+	}
+	if err := unix.SetNonblock(fd, true); err != nil {
+		return nil, nil, caps, fmt.Errorf("udp: set nonblocking: %w", err)
+	}
+
+	// Hand the socket to the runtime's poller rather than blocking an OS
+	// thread per query. Twenty queries an interval across a hundred resolvers
+	// is two thousand concurrent waits, and pinning a thread to each is a cost
+	// the measurement does not need to pay.
+	f := os.NewFile(uintptr(fd), "udp-probe")
+	conn, err := net.FileConn(f)
+	f.Close() // FileConn duplicated it
+	closeFD = false
+	if err != nil {
+		return nil, nil, caps, fmt.Errorf("udp: adopt socket: %w", err)
+	}
+	uc := conn.(*net.UDPConn)
+	rc, err := uc.SyscallConn()
+	if err != nil {
+		uc.Close()
+		return nil, nil, caps, err
+	}
+	return uc, rc, caps, nil
 }
 
 // readMsg performs one recvmsg through the poller, so a wait costs a goroutine

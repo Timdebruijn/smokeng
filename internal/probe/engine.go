@@ -272,7 +272,7 @@ func Measurable(res tree.Resolved) bool { return NotMeasured(res) == "" }
 // is only answerable once inheritance has been resolved, which is here.
 func validateSpec(spec TargetSpec) error {
 	switch spec.ProbeType {
-	case "", "icmp", "dns", "http", "https", "doh":
+	case "", "icmp", "dns", "http", "https", "doh", "stamp":
 		return nil
 	case "tcp":
 		if spec.ProbePort == 0 {
@@ -495,6 +495,15 @@ func (e *Engine) runTarget(ctx context.Context, spec TargetSpec) {
 					probeIRTT(ctx, col, addr, spec, finalizeAt)
 				})
 			}
+		} else if spec.ProbeType == "stamp" {
+			// One session per interval, like irtt, but paced by this schedule:
+			// it is handed the send times and sends at them itself, so
+			// probe_mode and burst_gap_ms apply. It returns at finalizeAt or
+			// when ctx is done, which finalize waits for below.
+			probeWG.Go(func() {
+				defer e.recoverProbe(spec, "stamp session")
+				probeStamp(ctx, col, addr, spec, times, finalizeAt)
+			})
 		} else {
 			// Said once per interval, not once per probe: a host without a route
 			// for the target's family fails every send of every interval, and

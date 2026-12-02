@@ -15,6 +15,7 @@ Every probe type produces a distribution of N round-trip times per interval. Pic
 | `irtt` | per packet, by the irtt client | reply for that packet | packet without a reply |
 | `ntp` | NTP client request written | a reply carrying our nonce arrives, less the server's hold time | no reply within `timeout_ms`, a Kiss-o'-Death, or a server that says it has no time |
 | `doh` | request started (new connection) | the complete DNS answer has been read | timeout, refused or reset, TLS rejected, an HTTP status other than 200, an answer that is not a DNS response, or a response code other than NOERROR |
+| `stamp` | STAMP packet written (one session per interval) | a reply for that packet arrives, less the reflector's hold time | no reply within `timeout_ms`, or a refusal from the socket |
 
 Path discovery (traceroute) is not a probe type; see [Path discovery](#path-discovery).
 
@@ -36,13 +37,14 @@ failure* with a reason. The loss rail shows it labelled as smokeng's side, not t
 | Out of file descriptors, ports or buffers on the prober (`tcp`, `http`, `doh`) | send failure |
 | Query or request that could not be built or written | send failure |
 | `ntp` Kiss-o'-Death (`RATE`, `DENY`, `RSTR` or another code), or a server that says it is unsynchronised | loss, with which as the probe error; see [NTP](#ntp) |
+| `stamp` socket refusal (an ICMP port unreachable) | loss for the packets sent so far with no reply, with `connection refused` as the probe error; later packets are still sent; see [STAMP](#stamp) |
 | `irtt` session that never opened | send failure for every probe of the interval |
 | A lookup that fails for any reason on a name that never resolved, or that gives no address of the target's family. A name that resolved earlier in this run of the prober keeps being probed at its last address while the resolvers fail, and is no data once the resolvers answer that the record is gone and none of them has it. After a restart nothing is remembered, so a name that does not resolve then is no data | **no data**, reason `no address to send to`; nothing is sent |
 | The prober's routing table has no route to the target's address, asked once per interval before any probe is sent | **no data**, reason `no route to the target` |
 | `irtt` session that paced fewer packets than asked | not counted at all; the interval is narrower |
 | Receive queue overflow on the ICMP socket | interval flagged `dropped replies`; some loss is ours |
 
-**The probe error** says why `tcp`, `http(s)`, `doh`, `dns` and `ntp` probes failed at the service. Each
+**The probe error** says why `tcp`, `http(s)`, `doh`, `dns`, `ntp` and `stamp` probes failed at the service. Each
 interval keeps the commonest one, like the ICMP error and the send reason. The graph shows it as
 a badge beside the plot with a count, the overview row names it under the host, and the target's
 page lists it above the figures. It is in the CSV download and the measurements API as
@@ -76,8 +78,9 @@ them, so the number is the network and not the prober.
 
 - **A router is a bad subject.** A router answers echo requests on its control plane, rate
   limits them and serves them at low priority. Loss or a wide band to a router's own address is
-  not forwarding loss. Measure a host behind it, or compare with a `tcp` or `irtt` target on
-  the same path.
+  not forwarding loss. Measure a host behind it, use a [`stamp`](#stamp) target if the router
+  runs a STAMP or TWAMP Light reflector (it takes the router's hold time out), or compare with a
+  `tcp` or `irtt` target on the same path.
 - A middlebox can answer for a dead host. An echo reply says an address answered, not that the
   service is up.
 - ICMP and TCP/UDP can be queued differently along a path. If they disagree, believe the one
@@ -344,6 +347,89 @@ Settings: `probe_port` (default 123), `dscp`, `timeout_ms`; `packet_size` does n
 a request is always 48 octets. An agent older than this release is not sent `ntp` targets;
 see [Remote agents](agents.md#versions).
 
+## STAMP
+
+**Read this first: interoperability with a real router has not been measured yet.** The packet
+formats in this probe are from RFC 8762 and were checked against its text and against another
+implementation's source, and the tests run against a reflector written for them. No router or
+other STAMP implementation has answered this probe so far, and none is claimed to work. Try it
+on one target and compare it with an `icmp` or `tcp` target on the same path before trusting it.
+
+**What it needs at the far end.** A STAMP Session-Reflector (RFC 8762), or a TWAMP Light
+reflector, which RFC 8762 section 4.6 says a STAMP sender can work against. The target's host
+is the reflector, and the default port is 862. smokeng is the Session-Sender only: it never
+reflects. It speaks the unauthenticated mode; there is no authentication (HMAC) and no setting
+for a key.
+
+**Why it exists.** A router answers an echo request on its control plane, rate-limited and at low
+priority, which is why [a router is a bad subject](#icmp) for `icmp`. A reflector stamps each
+packet when it arrives (T2) and when it leaves (T3), so the time it held the packet can be taken
+out.
+
+**Times** one session per interval: packet `i` goes out at the interval's `i`th send time, so
+`probe_mode` and `burst_gap_ms` mean what they do for `icmp`, and replies are read until the
+interval is closed.
+
+- **One session, one socket per interval.** All the packets of an interval go from one UDP
+  socket connected to the reflector: one 5-tuple, with a new source port the next interval. A
+  socket per packet would be one session per packet to a reflector that keeps state per
+  session, and a router keeps that state in a table with limits.
+- **What is sent.** 44 octets: a sequence number counting from 0 in each interval, the send time
+  in NTP format, an Error Estimate of `0x0001` (NTP format, multiplier 1; RFC 4656 says a receiver
+  should discard a packet whose multiplier is 0), and zeros. The IP TTL (IPv6 hop limit) is
+  255, as RFC 5357 says a sender sets it.
+- **A reply is ours** when it is at least 41 octets, answers a sequence number of this interval
+  that has no reply yet, and repeats the timestamp that packet carried. A TWAMP Light reflector
+  replies with 41 octets or more, a STAMP one with 44. Anything else is ignored, and a second
+  reply for the same packet too.
+- **The sample is the network part of the round trip.** It is `(T4 - T1) - (T3 - T2)`: the round
+  trip less the time the reflector held the packet. T3 and T2 are read in the format the reply
+  says it uses, NTP (32 bits of seconds, 32 of fraction) or PTPv2 truncated (32 bits of seconds,
+  32 of nanoseconds). Both stamps are on the reflector's one clock, so it need not be
+  synchronised with anything.
+- **All or nothing per interval,** as for [NTP](#ntp). The hold time is plausible for a probe when
+  it is not negative and not longer than its round trip, and a reply without usable stamps (zero)
+  is not. If it is plausible for every probe of an interval that gave a sample, every sample is
+  corrected and `server_processing` is recorded, in microseconds. If it is not for even one, no
+  sample of that interval is corrected, the series is absent, and the log says so once per
+  interval. An absent `server_processing` therefore always means that interval's round trips
+  include the reflector's hold time. A round trip longer than `timeout_ms` is lost, measured
+  before the correction. An interval whose probes were all lost has the series present and empty.
+- **Loss** is no accepted reply within `timeout_ms`: the interval is closed `timeout_ms` after
+  it ends, as for `icmp`. Beside that:
+  - **A refusal.** An ICMP port unreachable (or host or network unreachable) comes back as an
+    error from the socket, once, from the next read or the next write; it does not say which
+    packet drew it. Every packet sent so far that has no reply is recorded as lost with the
+    probe error `connection refused` (or `no route to host`), and the interval goes on: later packets are
+    still sent. A reply that does arrive for such a packet counts.
+  - **A write that returns the pending error.** On Linux the next write returns it and that
+    datagram is not sent. The error belongs to earlier packets, so they are recorded as above and
+    that packet is written again. It is a send failure, with reason `refused`, only if the error
+    comes back on every one of those writes.
+  - **Any other failed write** is a send failure for that packet with its reason, as for `dns`.
+  - **A socket that cannot be opened or connected** is a send failure for every packet of the
+    interval.
+- **What it records.** `server_processing` only. There is no clock offset: a router's clock is
+  often not synchronised to anything, and the plan is to show the path, not the clock. There is
+  no jitter per direction either, because the reflector stamps on its own wall clock, which is
+  why [irtt refuses wall-clock jitter](#irtt).
+- **Kernel timestamps** are used as for `dns` and `icmp`: receive stamps arrive with each reply and
+  transmit stamps come back from the socket, matched to the packet by a counter. After a write on
+  the socket has failed, the counter cannot be trusted, so the later packets of that interval
+  use the userspace stamp and the measurement is flagged `userspace TX`. Where the platform has no
+  kernel stamps the userspace clock is used and flagged.
+- **A reflector is not an amplifier here.** An unauthenticated reflector sends back packets the
+  size of those it receives, so this probe gains nothing by spoofing. Who may use a reflector is
+  still the operator's access list: allow the prober's address.
+
+**Left out.** Authentication (HMAC); packets larger than 44 octets, which need the Extra Padding
+TLV of RFC 8972; loss per direction; jitter per direction; and the forward hop count that the
+Session-Sender TTL in a reply carries.
+
+Settings: `probe_port` (default 862), `dscp`, `timeout_ms`; `packet_size` does not apply, since
+a packet is always 44 octets. A burst is fine: a reflector is made for it. An agent older than
+this release is not sent `stamp` targets; see [Remote agents](agents.md#versions).
+
 ## Path discovery
 
 Path discovery is not a probe type. It runs beside whatever the target's `probe_type` is, every
@@ -372,8 +458,8 @@ change when the smoke changed?
 | Setting | Applies to | Notes |
 | --- | --- | --- |
 | `packet_size` | `icmp`, `irtt` | Payload bytes for `icmp`, packet length for `irtt`; 12 to 9000 on write |
-| `dscp` | `icmp`, `dns`, `tcp`, `http`, `https`, `irtt`, `ntp`, `doh` | Not path discovery. **Admin only** to set |
-| `timeout_ms` | all | Per probe for `dns`, `tcp`, `http`, `https`, `doh`, `ntp`. For `icmp` and `irtt`, an interval is closed `timeout_ms` after it ends |
+| `dscp` | `icmp`, `dns`, `tcp`, `http`, `https`, `irtt`, `ntp`, `doh`, `stamp` | Not path discovery. **Admin only** to set |
+| `timeout_ms` | all | Per probe for `dns`, `tcp`, `http`, `https`, `doh`, `ntp`. For `icmp`, `irtt` and `stamp`, an interval is closed `timeout_ms` after it ends |
 
 `dscp` marks the prober's traffic on the network it runs on, so only a global admin can set it:
 a user with an edit grant on a subtree is refused (`internal/api/targets.go`). `retention_s` is
@@ -392,8 +478,8 @@ targets, with `dscp = 46` and `0`, shows whether the network treats them differe
   Without it, `icmp` falls back to a raw socket if the process may open one (root or
   `CAP_NET_RAW`), flagged `raw socket`. Path discovery has no fallback: without the sysctl no
   path is recorded.
-- `dns`, `ntp`, `tcp`, `http`, `https`, `doh` and `irtt` use ordinary UDP and TCP sockets and need no
-  privilege.
+- `dns`, `ntp`, `stamp`, `tcp`, `http`, `https`, `doh` and `irtt` use ordinary UDP and TCP sockets and need no
+  privilege. `stamp` sets the IP TTL of its packets to 255, which needs none either.
 
 ## Dual stack and what a name resolves to
 
@@ -504,13 +590,13 @@ page and the graph show it. There is no instance-wide switch.
 
 ## Timing accuracy
 
-`icmp`, `dns` and `ntp` are kernel-timestamped, so what they report is the network and not the
+`icmp`, `dns`, `ntp` and `stamp` are kernel-timestamped, so what they report is the network and not the
 network plus whatever delayed the prober. `tcp`, `http`, `https`, `doh` and `irtt` are timed around a
 userspace call and carry the `userspace TX/RX` flag on every measurement. A band widened by a
 busy prober must never be readable as a slow service.
 
 Under heavy load the userspace-timed `tcp` band widened about thirteenfold while the
-kernel-timed `icmp` and `dns` did not move (`ntp` is stamped the same way as `dns`); the numbers are in [DESIGN.md](../DESIGN.md). If this
+kernel-timed `icmp` and `dns` did not move (`ntp` and `stamp` are stamped the same way as `dns`); the numbers are in [DESIGN.md](../DESIGN.md). If this
 matters for your `tcp` and `http` targets, run the prober as its own process; see
 [Operations](operations.md).
 

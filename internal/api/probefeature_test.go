@@ -40,10 +40,10 @@ func storedFeatures(t *testing.T, st *store.SQLite, id int64) *string {
 // target of a later type (it would fail to validate its whole tree) and still
 // gets everything else; an agent that announced it is sent it.
 func TestAgentAssignmentWithholdsALaterProbeTypeFromAnAgentThatDidNotSayItCan(t *testing.T) {
-	withLaterProbeType(t, "stamp")
+	withLaterProbeType(t, "future")
 	h, st, agentID, key, mine, _ := ingestFixture(t)
 	later := tree.Target{ParentID: new(int64(1)), Name: "later", Enabled: true, Host: new("192.0.2.7"),
-		AddressFamily: new("v4"), Settings: tree.Settings{Agents: new("ams"), ProbeType: new("stamp")}}
+		AddressFamily: new("v4"), Settings: tree.Settings{Agents: new("ams"), ProbeType: new("future")}}
 	if err := st.UpsertTarget(t.Context(), &later); err != nil {
 		t.Fatal(err)
 	}
@@ -55,8 +55,8 @@ func TestAgentAssignmentWithholdsALaterProbeTypeFromAnAgentThatDidNotSayItCan(t 
 		{"no header", nil, false},
 		{"both only", []string{"both"}, false},
 		{"another type's word", []string{"both,probe-other"}, false},
-		{"the word, spaced", []string{"both , probe-stamp"}, true},
-		{"the word beside one this master cannot read", []string{"both,New_Thing,probe-stamp"}, true},
+		{"the word, spaced", []string{"both , probe-future"}, true},
+		{"the word beside one this master cannot read", []string{"both,New_Thing,probe-future"}, true},
 	} {
 		got := assignedFamilies(t, h, agentID, key, c.features...)
 		if _, ok := got[later.ID]; ok != c.sent {
@@ -77,13 +77,13 @@ func TestAgentFeaturesAreRecordedAndSanitised(t *testing.T) {
 		t.Errorf("features before any pull = %q, want nil", *got)
 	}
 	for _, c := range []struct{ header, want string }{
-		{"both,probe-stamp", "both,probe-stamp"},
-		{" both , probe-stamp ", "both,probe-stamp"},
+		{"both,probe-future", "both,probe-future"},
+		{" both , probe-future ", "both,probe-future"},
 		{"", ""},
 		{"Both", ""},
 		{"both;drop", ""},
 		{"<b>both</b>", ""},
-		{"both,New_Thing,probe-stamp", "both,probe-stamp"},
+		{"both,New_Thing,probe-future", "both,probe-future"},
 		{"both," + strings.Repeat("x", 33), "both"},
 		{strings.Repeat("a,", 200), strings.TrimSuffix(strings.Repeat("a,", 64), ",")},
 	} {
@@ -96,7 +96,7 @@ func TestAgentFeaturesAreRecordedAndSanitised(t *testing.T) {
 }
 
 func TestCannotMeasure(t *testing.T) {
-	withLaterProbeType(t, "stamp")
+	withLaterProbeType(t, "future")
 	str := func(s string) *string { return &s }
 	for _, c := range []struct {
 		name     string
@@ -104,11 +104,11 @@ func TestCannotMeasure(t *testing.T) {
 		probe    string
 		want     bool
 	}{
-		{"never said", nil, "stamp", false},
-		{"said nothing", str(""), "stamp", true},
-		{"has the word", str("both,probe-stamp"), "stamp", false},
-		{"lacks the word", str("both,probe-other"), "stamp", true},
-		{"a word that merely contains it", str("probe-stamps"), "stamp", true},
+		{"never said", nil, "future", false},
+		{"said nothing", str(""), "future", true},
+		{"has the word", str("both,probe-future"), "future", false},
+		{"lacks the word", str("both,probe-other"), "future", true},
+		{"a word that merely contains it", str("probe-futures"), "future", true},
 		{"core type, said nothing", str(""), "icmp", false},
 		{"unknown type", str(""), "nonsense", false},
 	} {
@@ -122,7 +122,7 @@ func TestCannotMeasure(t *testing.T) {
 // is assigned and did not announce, sorted and once, only for an agent that has
 // said what it can do, never for the local prober, and absent when empty.
 func TestAgentsListNamesTheProbeTypesAnAgentCannotMeasure(t *testing.T) {
-	withLaterProbeType(t, "stamp")
+	withLaterProbeType(t, "future")
 	withLaterProbeType(t, "bravo")
 	h, st := newTestServer(t)
 	ctx := t.Context()
@@ -144,14 +144,14 @@ func TestAgentsListNamesTheProbeTypesAnAgentCannotMeasure(t *testing.T) {
 	}
 	str := func(s string) *string { return &s }
 	add("old", str("both"))
-	add("new", str("both,probe-stamp,probe-bravo"))
+	add("new", str("both,probe-future,probe-bravo"))
 	add("unknown", nil)
 	if err := st.SetAgentFeatures(ctx, store.LocalAgentID, ""); err != nil {
 		t.Fatal(err)
 	}
 	for i, n := range []tree.Target{
-		{Name: "s1", Settings: tree.Settings{ProbeType: new("stamp"), Agents: new("old new unknown local")}},
-		{Name: "s2", Settings: tree.Settings{ProbeType: new("stamp"), Agents: new("old")}},
+		{Name: "s1", Settings: tree.Settings{ProbeType: new("future"), Agents: new("old new unknown local")}},
+		{Name: "s2", Settings: tree.Settings{ProbeType: new("future"), Agents: new("old")}},
 		{Name: "b1", Settings: tree.Settings{ProbeType: new("bravo"), Agents: new("old")}},
 		{Name: "i1", Settings: tree.Settings{ProbeType: new("icmp"), Agents: new("old new unknown local")}},
 	} {
@@ -174,8 +174,8 @@ func TestAgentsListNamesTheProbeTypesAnAgentCannotMeasure(t *testing.T) {
 			for _, v := range got.([]any) {
 				types = append(types, v.(string))
 			}
-			if !slices.Equal(types, []string{"bravo", "stamp"}) {
-				t.Errorf("old: cannot_measure = %v, want [bravo stamp]", types)
+			if !slices.Equal(types, []string{"bravo", "future"}) {
+				t.Errorf("old: cannot_measure = %v, want [bravo future]", types)
 			}
 		} else if present {
 			t.Errorf("%s: cannot_measure = %v, want the field absent", name, got)

@@ -335,8 +335,8 @@ test('countedFlags leaves out the userspace pair only where the probe type alway
     assert.equal(countedFlags(0b11 | (1 << 3), type), 1 << 3, type)
     assert.equal(countedFlags(1 << 5, type), 1 << 5, type)
   }
-  // icmp, dns and ntp are stamped by the kernel, so there the pair means that failed.
-  for (const type of ['icmp', 'dns', 'ntp', '', undefined, null]) {
+  // icmp, dns, ntp and stamp are stamped by the kernel, so there the pair means that failed.
+  for (const type of ['icmp', 'dns', 'ntp', 'stamp', '', undefined, null]) {
     assert.equal(countedFlags(0b11, type), 0b11, String(type))
     assert.equal(countedFlags(0b10, type), 0b10, String(type))
   }

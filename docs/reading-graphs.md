@@ -306,6 +306,15 @@ with a second vantage point. An interval where the server's timestamps did not f
 round trip has neither plot and reads as "not measured", as does one from an agent older than
 the master.
 
+## Hold time plot for stamp
+
+A `stamp` target gets one extra plot under its round-trip smoke: the time the reflector held each
+packet (`server_processing`). The round trip itself has the hold time taken out, so it is the
+network and not the router's reflector. There is no clock offset plot, because the reflector's
+clock is not compared with the prober's, and no jitter per direction. An interval where a
+reply's stamps were missing or did not fit inside the round trip has no plot and reads as "not
+measured", as does one from an agent older than the master.
+
 ## Compare
 
 The **compare** button overlays the pooled medians of the shown targets on one axis, which
@@ -364,13 +373,13 @@ at all, as with no address or no route, there are no probes to count among, and 
 
 | Badge | Meaning | What to do |
 | --- | --- | --- |
-| `userspace TX` / `userspace RX` | Timestamps were taken in userspace, not by the kernel. Scheduler jitter is included in the measurement, so the smoke is wider than the network really is. On Linux, `tcp`, `http(s)`, `doh` and `irtt` targets always carry both badges, because those probes are timed in userspace. On `icmp`, `dns` and `ntp` targets on Linux it means kernel timestamping was unavailable. Expected for everything on macOS. | Expect it on tcp, http(s) and irtt. On icmp or dns, check the host for scheduler load before blaming the path. |
+| `userspace TX` / `userspace RX` | Timestamps were taken in userspace, not by the kernel. Scheduler jitter is included in the measurement, so the smoke is wider than the network really is. On Linux, `tcp`, `http(s)`, `doh` and `irtt` targets always carry both badges, because those probes are timed in userspace. On `icmp`, `dns`, `ntp` and `stamp` targets on Linux it means kernel timestamping was unavailable. Expected for everything on macOS. | Expect it on tcp, http(s) and irtt. On icmp or dns, check the host for scheduler load before blaming the path. |
 | `raw socket` | Unprivileged datagram ICMP was unavailable, so smokeng fell back to a raw socket. Accuracy is unaffected; it means the sysctl is not set. See [Getting started](getting-started.md). | Set the sysctl; see Getting started. |
 | `dropped replies` | The kernel receive queue overflowed and discarded replies. **Some of the loss shown is smokeng's, not the network's.** | Do not quote the loss as network loss. Raise the receive buffer or cut the ping rate, then measure again. |
 | `clock step` | The wall clock jumped during these intervals. The affected round-trip times cannot be trusted. | Ignore those intervals' latency. Check NTP on the prober. |
 | `cut short` | The interval ended early, after a restart or a settings change. Its loss figure is not comparable with a whole interval. | Leave it out of any loss figure you quote. |
 | `not sent`, with a reason | The probes never went out: a refused write, an irtt session that never opened. They still draw as loss, so an unreachable target is not an empty graph. The reason says whether the cause was local or the far end. On an interval without data (reasons `no address to send to` and `no route to the target`) nothing was asked of the target: the interval is a gap in the smoke, the median line and the loss rail, and is in no loss figure or median. The hover says `no data`. | Read the reason first. A local cause is yours to fix; a refusal from the far end is evidence. With no data, the problem is the prober's DNS or routing, not the target. |
-| A probe error: `connection refused`, `timed out`, `TLS or certificate rejected`, `HTTP 503`, `DNS SERVFAIL`, … | Why `tcp`, `http(s)`, `dns`, `doh` and `ntp` probes failed at the service, with how many intervals had it as their commonest. These probes are the loss on the plot; the badge says what kind. It is about the target, not about how well it was measured, so it does not turn the dot yellow. A pooled view names them without counts. | A refusal or a 5xx is the service; a timeout is the service or the path; a TLS rejection is the certificate (see [Internal certificates](probes.md#internal-certificates)); NXDOMAIN is usually `dns_query`. |
+| A probe error: `connection refused`, `timed out`, `TLS or certificate rejected`, `HTTP 503`, `DNS SERVFAIL`, … | Why `tcp`, `http(s)`, `dns`, `doh`, `ntp` and `stamp` probes failed at the service, with how many intervals had it as their commonest. These probes are the loss on the plot; the badge says what kind. It is about the target, not about how well it was measured, so it does not turn the dot yellow. A pooled view names them without counts. | A refusal or a 5xx is the service; a timeout is the service or the path; a TLS rejection is the certificate (see [Internal certificates](probes.md#internal-certificates)); NXDOMAIN is usually `dns_query`. |
 | ICMP error | The target or a router answered with an ICMP error rather than an echo reply. The specific error (host unreachable, admin prohibited, TTL exceeded) appears in the hover readout. | Quote the exact error. It names who refused the traffic. |
 | `positional loss` | The loss in these intervals sits at fixed places in the send order, which loss that falls where it happens to does not do. Hover for the positions and the number of intervals it rests on. It is consistent with rate limiting by the target, a router or a CPE, and does not show that. The loss itself is drawn and counted as before. | Run `smokeng diag loss-pattern` to see the evidence ([Troubleshooting](troubleshooting.md#loss-on-a-graph-that-might-be-rate-limiting), which also says what the flag cannot see). If it is rate limiting, `probe_mode = "spread"` usually stays under the limit: [Probes](probes.md#rate-limiting-and-burst-or-spread). |
 

@@ -182,7 +182,7 @@ type ping struct {
 	phase   [numPhases]time.Duration
 	phaseOK [numPhases]bool
 	// How long the far end held this probe between receiving it and replying,
-	// when the probe type learns that (ntp). finalize subtracts it from the
+	// when the probe type learns that (ntp, stamp). finalize subtracts it from the
 	// round trip, but only when it is plausible for every probe of the interval
 	// that gave a sample; see hold in finalize. A negative value is implausible
 	// by construction, which is how a probe says its figure cannot be trusted.
@@ -343,6 +343,18 @@ func (c *collector) onNTP(idx int, t2, t3 uint64) {
 	p.srvRecv, p.srvXmit = ntpTime(t2), ntpTime(t3)
 }
 
+// onHold records how long the far end held this probe, for a probe type that
+// learns it but takes no stamp of the far end's clock (stamp). A negative hold
+// says the figure cannot be trusted, as in onNTP.
+func (c *collector) onHold(idx int, hold time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.done {
+		return
+	}
+	c.pings[idx].hold, c.pings[idx].hasHold = hold, true
+}
+
 func (c *collector) onTXKernel(idx int, t time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -495,12 +507,13 @@ func (c *collector) finalize(spec TargetSpec, bucket int64, cond conditions) sto
 			h := heldProbe{at: len(m.Samples), rtt: rtt, hold: p.hold}
 			// ((T2 - T1) + (T3 - T4)) / 2, in µs; one that does not fit an
 			// int32 is left out, not clamped, for the reason irttMicros gives.
-			if o := (p.srvRecv.Sub(tx) + p.srvXmit.Sub(p.rx)).Microseconds() / 2; o >= math.MinInt32 && o <= math.MaxInt32 {
+			// A probe that took no clock stamps (stamp) has no offset.
+			if o := (p.srvRecv.Sub(tx) + p.srvXmit.Sub(p.rx)).Microseconds() / 2; !p.srvRecv.IsZero() && o >= math.MinInt32 && o <= math.MaxInt32 {
 				h.offset, h.offsetOK = int32(o), true
 			}
 			held = append(held, h)
-		} else if spec.ProbeType == "ntp" {
-			// An ntp sample without the server's stamps cannot be corrected,
+		} else if spec.ProbeType == "ntp" || spec.ProbeType == "stamp" {
+			// A sample without the far end's stamps cannot be corrected,
 			// and all or nothing means the others are then not corrected either.
 			held = append(held, heldProbe{at: len(m.Samples), rtt: rtt, hold: -1})
 		}
@@ -529,7 +542,7 @@ func (c *collector) finalize(spec TargetSpec, bucket int64, cond conditions) sto
 			m.Samples[h.at] = uint32((h.rtt - h.hold).Microseconds())
 		}
 	} else {
-		log.Printf("probe: %s (%s): the server's timestamps did not fit inside the round trip; "+
+		log.Printf("probe: %s (%s): the far end's timestamps did not fit inside the round trip; "+
 			"this interval's samples include its hold time and the series that come from them are not recorded",
 			spec.label(), spec.Host)
 	}
@@ -572,7 +585,7 @@ func (c *collector) finalize(spec TargetSpec, bucket int64, cond conditions) sto
 			m.Series[name] = append([]int32{}, phases[k]...)
 		}
 	}
-	if spec.ProbeType == "ntp" && holdOK {
+	if (spec.ProbeType == "ntp" || spec.ProbeType == "stamp") && holdOK {
 		// Present even when empty, as for the http phases: a lost interval has
 		// nothing to record, which is not "not measured".
 		hold, offset := []int32{}, []int32{}
@@ -582,14 +595,19 @@ func (c *collector) finalize(spec TargetSpec, bucket int64, cond conditions) sto
 				offset = append(offset, h.offset)
 			}
 		}
-		if left := len(held) - len(offset); left > 0 {
+		if left := len(held) - len(offset); left > 0 && spec.ProbeType == "ntp" {
 			log.Printf("probe: %s (%s): left out the clock offset of %d probe(s): the server's clock is "+
 				"more than 35 minutes from this prober's, which does not fit the stored value",
 				spec.label(), spec.Host, left)
 		}
 		slices.Sort(hold)
-		slices.Sort(offset)
-		m.Series = map[string][]int32{series.ServerProcessing: hold, series.ClockOffset: offset}
+		m.Series = map[string][]int32{series.ServerProcessing: hold}
+		// stamp records the hold time only: a router's clock is often not
+		// synchronised to anything, and the reflector's wall clock is not ours.
+		if spec.ProbeType == "ntp" {
+			slices.Sort(offset)
+			m.Series[series.ClockOffset] = offset
+		}
 	}
 	m.LossMask = lossMask(spec, m, lost)
 	return m
@@ -605,7 +623,7 @@ func (c *collector) finalize(spec TargetSpec, bucket int64, cond conditions) sto
 // which flags and which counts rule a mask out, is store.LossMaskRecordable.
 func lossMask(spec TargetSpec, m store.Measurement, lost []bool) []byte {
 	switch spec.ProbeType {
-	case "", "icmp", "dns", "tcp", "http", "https", "ntp", "doh":
+	case "", "icmp", "dns", "tcp", "http", "https", "ntp", "doh", "stamp":
 	default:
 		return nil
 	}
