@@ -737,3 +737,45 @@ func TestStampASocketThatCannotBeOpenedFailsEveryPacket(t *testing.T) {
 		t.Errorf("sent %d received %d flags %d sendErr %v, want three send failures", m.Sent, m.Received, m.Flags, m.SendErr)
 	}
 }
+
+// One session per interval through the engine's own loop, which the session
+// tests above do not run. A loop that starts the session and does not wait for
+// the interval's first send time comes round again for the same bucket, and
+// again, until that time has passed: a reflector then sees hundreds of sessions
+// an interval and the store a row for each.
+func TestRunTargetStampIsOneSessionPerInterval(t *testing.T) {
+	var packets atomic.Int32
+	port := fakeStamp(t, func(_ int, req []byte, _ time.Time) [][]byte {
+		packets.Add(1)
+		return [][]byte{goodReply(req)}
+	})
+	spec := burstSpec()
+	spec.IntervalS, spec.Pings, spec.TimeoutMS = 1, 2, 300
+	spec.ProbeType, spec.Host, spec.Family, spec.ProbePort = "stamp", "127.0.0.1", "v4", port
+	e := engineFor(t, loopback, false)
+	e.results = make(chan store.Measurement, 64)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go e.runTarget(ctx, spec)
+
+	seen := map[int64]bool{}
+	timeout := time.After(6 * time.Second)
+	for len(seen) < 2 {
+		select {
+		case m := <-e.results:
+			if seen[m.TS] {
+				t.Fatalf("a second row for the interval at %d: the loop started it twice", m.TS)
+			}
+			seen[m.TS] = true
+			if m.Sent != 2 || m.Received != 2 {
+				t.Errorf("row = sent %d received %d, want 2 of 2", m.Sent, m.Received)
+			}
+		case <-timeout:
+			t.Fatalf("%d rows in 6 s, want 2", len(seen))
+		}
+	}
+	// Two finalized intervals, and at most two more that had started by then.
+	if n := packets.Load(); n > 8 {
+		t.Errorf("the reflector saw %d packets, want 2 an interval", n)
+	}
+}

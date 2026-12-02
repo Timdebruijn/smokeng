@@ -399,8 +399,14 @@ interval is closed.
   or whose clock is too coarse to tell arrival from departure, gives no hold time either: there
   is nothing to take out, the series is absent, and the log says so. One such reply among
   others is a short hold and is kept. An absent `server_processing` therefore always means
-  that interval's round trips include the reflector's hold time. A round trip longer than `timeout_ms` is lost, measured
-  before the correction. An interval whose probes were all lost has the series present and empty.
+  that interval's round trips include the reflector's hold time. A round trip longer than
+  `timeout_ms` is lost, measured before the correction. An interval whose probes were all lost
+  has the series present and empty.
+- **The correction is as fine as the reflector's stamps.** What is taken out is what the
+  reflector says, in the steps its clock has. A reflector that stamps in milliseconds moves a
+  sample by up to a millisecond when a packet crosses a tick, and one that stamps in software
+  leaves the time between the wire and its stamp in the sample. The Error Estimate a reply
+  carries is not read.
 - **Loss** is no accepted reply within `timeout_ms`: the interval is closed `timeout_ms` after
   it ends, as for `icmp`. Beside that:
   - **A refusal.** An ICMP port unreachable (or host or network unreachable) comes back as an

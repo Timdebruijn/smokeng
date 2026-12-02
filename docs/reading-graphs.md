@@ -304,7 +304,8 @@ own clock is the reference, so a prober with a wrong clock moves the offset of e
 measures by the same amount: if all of them step together, suspect the prober, and compare
 with a second vantage point. An interval where the server's timestamps did not fit inside the
 round trip has neither plot and reads as "not measured", as does one from an agent older than
-the master.
+the master. A server that writes one reading as both of its stamps has measured no hold time:
+that plot reads as "not measured" and the offset plot is drawn.
 
 ## Hold time plot for stamp
 
@@ -312,8 +313,9 @@ A `stamp` target gets one extra plot under its round-trip smoke: the time the re
 packet (`server_processing`). The round trip itself has the hold time taken out, so it is the
 network and not the router's reflector. There is no clock offset plot, because the reflector's
 clock is not compared with the prober's, and no jitter per direction. An interval where a
-reply's stamps were missing or did not fit inside the round trip has no plot and reads as "not
-measured", as does one from an agent older than the master.
+reply's stamps were missing or did not fit inside the round trip, or where every reply carried
+one reading as both stamps, has no plot and reads as "not measured", as does one from an agent
+older than the master.
 
 ## Compare
 
