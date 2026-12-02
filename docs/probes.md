@@ -29,7 +29,7 @@ failure* with a reason. The loss rail shows it labelled as smokeng's side, not t
 | Timeout (any type) | loss |
 | `http`/`https` status 400 or higher | loss, with the status as the probe error |
 | `doh` HTTP status other than 200 (a redirect included) | loss, with the status as the probe error |
-| `doh` answer that is not a DNS response to this query (wrong content type, shorter than a DNS header, not a response, another ID) | loss, with the probe error "other" |
+| `doh` answer that is not a DNS response to this query (wrong content type, shorter than a DNS header, not a response, another ID) | loss, with the probe error `answered, but not what was asked` |
 | `tcp`, `http(s)` or `doh` connection refused, reset, timed out, rejected in TLS, closed without a response, or without a route | loss, with which of those as the probe error |
 | ICMP error for an echo (unreachable, prohibited) | loss, with the error named on the graph |
 | `dns` or `doh` reply whose response code is not NOERROR (SERVFAIL, REFUSED, NXDOMAIN, …) | loss, with the response code as the probe error; see [DNS](#dns) |
@@ -137,7 +137,8 @@ body is read: here the answer is the body, and it is one small message.
   rejection, with which of those as the probe error; an HTTP status other than 200, a redirect
   included, with the status; a 200 that is not a DNS answer to this query (the content type is
   not `application/dns-message`, the body is shorter than a DNS header or longer than 65535
-  octets, it is not a response, or its ID is not the one sent), with the probe error "other"; and
+  octets, it is not a response, or its ID is not the one sent), with a probe error that says the
+  far end answered, but not what was asked (a captive portal or a wrong path does this); and
   a response code other than NOERROR, with the code, exactly as for [`dns`](#dns). Only a
   NOERROR answer is a sample.
 - **The request** is `POST https://<host>:<port><path>` with `Content-Type` and `Accept` set to

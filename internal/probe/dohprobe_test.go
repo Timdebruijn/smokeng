@@ -229,7 +229,7 @@ func TestProbeDoHRefusesAnythingThatIsNotAnAnswer(t *testing.T) {
 		if got.sent != 1 || got.received != 0 {
 			t.Errorf("%s: got %+v, want one sent and nothing received", name, got)
 		}
-		wantProbeErr(t, got.probeErr, store.ProbeError(store.ProbeErrConn, store.ProbeConnOther))
+		wantProbeErr(t, got.probeErr, store.ProbeError(store.ProbeErrConn, store.ProbeConnNotAnAnswer))
 	}
 }
 

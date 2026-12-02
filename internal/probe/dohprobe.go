@@ -127,11 +127,11 @@ func probeDoH(ctx context.Context, col *collector, idx int, addr netip.Addr, spe
 
 	// A 200 that is not an answer to this query: a captive portal or a
 	// misrouted path serves one, and timing it would draw a healthy resolver.
-	// Loss, as the unclassified connection failure.
+	// Loss, with a reason of its own: the far end did answer.
 	mt, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 	if mt != dohMediaType || len(body) < 12 || len(body) > maxDNSMessage ||
 		body[2]&0x80 == 0 || body[0] != 0 || body[1] != 0 {
-		col.onProbeError(idx, store.ProbeError(store.ProbeErrConn, store.ProbeConnOther))
+		col.onProbeError(idx, store.ProbeError(store.ProbeErrConn, store.ProbeConnNotAnAnswer))
 		if idx == 0 {
 			log.Printf("probe: %s (%s): %s answered 200 but not with a DNS response; counted as loss",
 				spec.label(), spec.Host, url)

@@ -690,6 +690,7 @@ const PROBE_CONN: Record<number, string> = {
   5: 'connection failed',
   6: 'closed without a response',
   7: 'no route to host',
+  8: 'answered, but not what was asked',
 }
 
 /** store.ProbeNTP*: why an NTP server's reply is not a time. */

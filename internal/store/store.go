@@ -128,6 +128,11 @@ const (
 	ProbeConnOther       uint16 = 5 // any other dial or request error
 	ProbeConnClosed      uint16 = 6 // the far end closed the connection without a response
 	ProbeConnUnreachable uint16 = 7 // no route to the host, reported to the dial
+	// ProbeConnNotAnAnswer is the far end answering, but not with what the probe
+	// asked for: a doh target that returns 200 with a web page. It is not a
+	// connection that failed, and calling it one sends an operator to the
+	// network for a fault in what is being served.
+	ProbeConnNotAnAnswer uint16 = 8
 )
 
 // ProbeError packs a kind and its detail into the stored code.

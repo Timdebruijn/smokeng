@@ -578,6 +578,8 @@ test('agentCannotMeasureNote names the agent, its version when known, and the ty
 test('probeErrorName reads every kind, and an unknown code as its parts', () => {
   assert.equal(probeErrorName(0x1001), 'connection refused')
   assert.equal(probeErrorName(0x1004), 'TLS or certificate rejected')
+  // An answer that is not what was asked is not a connection that failed.
+  assert.equal(probeErrorName(0x1008), 'answered, but not what was asked')
   assert.equal(probeErrorName(0x2000 | 503), 'HTTP 503')
   assert.equal(probeErrorName(0x3002), 'DNS SERVFAIL')
   assert.equal(probeErrorName(0x3003), 'DNS NXDOMAIN')
