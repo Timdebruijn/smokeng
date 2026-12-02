@@ -174,10 +174,20 @@ function irttEndpoint(host: string, port: number): string {
   return host.includes(':') && !host.startsWith('[') ? `[${host}]:${port}` : `${host}:${port}`
 }
 
-export default function Admin({ isAdmin = false }: { isAdmin?: boolean }) {
+export default function Admin({
+  isAdmin = false,
+  initialId = null,
+  onOpenDetail,
+}: {
+  isAdmin?: boolean
+  // The node to open on instead of the root: set when the detail screen sends
+  // the user here to edit that target. Read once, on the first render.
+  initialId?: number | null
+  onOpenDetail: (id: number) => void
+}) {
   const [targets, setTargets] = useState<Target[]>([])
   const [agents, setAgents] = useState<AgentInfo[]>([])
-  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [selectedId, setSelectedId] = useState<number | null>(initialId)
   const [toml, setToml] = useState<'export' | 'import' | null>(null)
   const load = useCallback(async () => {
     const [list, enrolled] = await Promise.all([fetchTargets(), fetchAgents()])
@@ -201,6 +211,13 @@ export default function Admin({ isAdmin = false }: { isAdmin?: boolean }) {
   }, [busy])
 
   const ordered = orderedTargets(targets)
+  // A stable callback runs when the row first appears, not on every render, so
+  // later selections by hand do not pull the page back to this row.
+  // A block body: what scrollIntoView returns (a promise in current Chrome)
+  // must not become the ref callback's return value, which React keeps as a cleanup.
+  const scrollToInitial = useCallback((el: HTMLElement | null) => {
+    el?.scrollIntoView({ block: 'nearest' })
+  }, [])
 
   const selected = targets.find((t) => t.id === selectedId) ?? null
 
@@ -233,6 +250,7 @@ export default function Admin({ isAdmin = false }: { isAdmin?: boolean }) {
         {ordered.map(({ target, depth }) => (
           <li key={target.id}>
           <button
+            ref={target.id === initialId ? scrollToInitial : undefined}
             className={`tree-row${target.id === selectedId ? ' selected' : ''}`}
             aria-current={target.id === selectedId ? 'true' : undefined}
             style={{ paddingLeft: 8 + depth * 14 }}
@@ -267,6 +285,7 @@ export default function Admin({ isAdmin = false }: { isAdmin?: boolean }) {
             // controls only saves a refused request.
             busy={busy || !mayChange(selected, isAdmin)}
             isAdmin={isAdmin}
+            onOpenDetail={onOpenDetail}
             onPatch={(body, done) => run(() => updateTarget(selected.id, body), done)}
             onDelete={(recursive) =>
               run(() => deleteTarget(selected.id, recursive), `Target ${selected.path} deleted`).then((ok) => {
@@ -330,12 +349,13 @@ interface DetailProps {
   agents: AgentInfo[]
   busy: boolean
   isAdmin: boolean
+  onOpenDetail: (id: number) => void
   onPatch: (body: Parameters<typeof updateTarget>[1], done: string) => Promise<boolean>
   onDelete: (recursive: boolean) => Promise<boolean>
   onAddChild: (body: TargetPatch) => Promise<string | null>
 }
 
-function TargetDetail({ target, agents, busy, isAdmin, onPatch, onDelete, onAddChild }: DetailProps) {
+function TargetDetail({ target, agents, busy, isAdmin, onOpenDetail, onPatch, onDelete, onAddChild }: DetailProps) {
   const isRoot = target.parent_id === null
   const [adding, setAdding] = useState<'target' | 'group' | null>(null)
   // The form replaces the button that opened it; give focus back when it closes.
@@ -349,10 +369,18 @@ function TargetDetail({ target, agents, busy, isAdmin, onPatch, onDelete, onAddC
 
   return (
     <>
-      <h2>
-        <code>{target.path}</code>
-        <span className="dim">{target.is_group ? 'group' : `${target.host} · ${target.address_family}`}</span>
-      </h2>
+      <div className="pane-head">
+        <h2>
+          <code>{target.path}</code>
+          <span className="dim">{target.is_group ? 'group' : `${target.host} · ${target.address_family}`}</span>
+        </h2>
+        {/* A group has no graphs; a disabled or hidden target still has a detail screen. */}
+        {target.host && (
+          <button className="pill" aria-label={`Graphs of ${target.path}`} onClick={() => onOpenDetail(target.id)}>
+            Graphs
+          </button>
+        )}
+      </div>
       {!target.writable && <p className="hint">You may read this part of the tree but not change it.</p>}
 
       <div className="fields">
@@ -418,6 +446,42 @@ function TargetDetail({ target, agents, busy, isAdmin, onPatch, onDelete, onAddC
         </label>
       </div>
 
+      {/* Above the settings, below what the node is: on the root, the first thing
+          anyone does here is add a child, and below twelve rows of settings that
+          sat off the screen. */}
+      <h3>Structure</h3>
+      <div className="actions">
+        {adding ? (
+          <AddChildForm
+            kind={adding}
+            inheritedType={String(target.settings.probe_type.effective || 'icmp')}
+            busy={busy}
+            onCancel={() => setAdding(null)}
+            onSubmit={async (body) => {
+              const err = await onAddChild(body)
+              if (!err) setAdding(null)
+              return err
+            }}
+          />
+        ) : (
+          <>
+            <button ref={addTarget} onClick={() => setAdding('target')} disabled={busy}>
+              Add target…
+            </button>
+            <button ref={addGroup} onClick={() => setAdding('group')} disabled={busy}>
+              Add group…
+            </button>
+          </>
+        )}
+        {!isRoot && (
+          <>
+            <ConfirmButton className="" busy={busy} label="Delete" subject={target.name} onConfirm={() => onDelete(false)} />
+            <ConfirmButton className="" busy={busy} label="Delete with descendants" subject={target.name} onConfirm={() => onDelete(true)} />
+          </>
+        )}
+      </div>
+      <p className="hint">Deleting a target never deletes its measurements.</p>
+
       <h3>Settings</h3>
       <p className="hint">
         Settings come from the group above unless you change them here. A change applies to
@@ -477,38 +541,6 @@ function TargetDetail({ target, agents, busy, isAdmin, onPatch, onDelete, onAddC
         />
       )}
 
-      <h3>Structure</h3>
-      <div className="actions">
-        {adding ? (
-          <AddChildForm
-            kind={adding}
-            inheritedType={String(target.settings.probe_type.effective || 'icmp')}
-            busy={busy}
-            onCancel={() => setAdding(null)}
-            onSubmit={async (body) => {
-              const err = await onAddChild(body)
-              if (!err) setAdding(null)
-              return err
-            }}
-          />
-        ) : (
-          <>
-            <button ref={addTarget} onClick={() => setAdding('target')} disabled={busy}>
-              Add target…
-            </button>
-            <button ref={addGroup} onClick={() => setAdding('group')} disabled={busy}>
-              Add group…
-            </button>
-          </>
-        )}
-        {!isRoot && (
-          <>
-            <ConfirmButton className="" busy={busy} label="Delete" subject={target.name} onConfirm={() => onDelete(false)} />
-            <ConfirmButton className="" busy={busy} label="Delete with descendants" subject={target.name} onConfirm={() => onDelete(true)} />
-          </>
-        )}
-      </div>
-      <p className="hint">Deleting a target never deletes its measurements.</p>
     </>
   )
 }
@@ -805,8 +837,16 @@ function AddChildForm({
   const effective = type || inheritedType
   const hasPort = PORT_TYPES.includes(effective)
   const typeChoices = SETTINGS.find((s) => s.key === 'probe_type')!.choices!
+  // The autofocus brings the Name field into view, not the Create button under it.
+  // A block body, on purpose: scrollIntoView returns a promise in current
+  // Chrome (measured: Chrome 156 gives "[object Promise]"), and an effect that returns it has React call it as its cleanup.
+  const formRef = useRef<HTMLFormElement>(null)
+  useEffect(() => {
+    formRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [])
   return (
     <form
+      ref={formRef}
       className="add-child"
       onChange={onChange}
       onSubmit={async (e) => {

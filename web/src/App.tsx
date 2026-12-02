@@ -61,6 +61,9 @@ export default function App() {
   const [me, setMe] = useState<Me | null>(null)
   // The loaded target's name, reported by DetailRoute: App only has its id.
   const [detailName, setDetailName] = useState<string | null>(null)
+  // The target "Edit in Targets" was pressed for. Targets opens on it once; the
+  // tab bar and the palette open Targets on the root as before.
+  const [editId, setEditId] = useState<number | null>(null)
   const show = (next: Route, push: boolean) => {
     if (next.view === route.view && next.detailId === route.detailId) return
     if (push) history.pushState(null, '', location.pathname + nextSearch(location.search, route, next, graphsMemory))
@@ -98,6 +101,9 @@ export default function App() {
   // viewer must not even see the tab exists, and a link to it shows the overview.
   const view: View = route.view === 'access' && !isAdmin ? 'overview' : route.view
   const views: View[] = TABS.filter((t) => isAdmin || t !== 'access')
+  useEffect(() => {
+    if (view !== 'targets') setEditId(null)
+  }, [view])
 
   // ⌘K / Ctrl-K, the shortcut every tool of this shape has.
   useEffect(() => {
@@ -180,19 +186,27 @@ export default function App() {
       {/* Keyed by what is shown, so after a failure the next screen starts clean. */}
       <ErrorBoundary key={view === 'detail' ? `detail-${detailId}` : view} what={view === 'detail' ? 'this target' : `the ${view} screen`}>
       {view === 'overview' ? (
-        <Overview family={family} onOpenDetail={openDetail} />
+        <Overview
+          family={family}
+          onOpenDetail={openDetail}
+          canEdit={isAdmin}
+          onOpenTargets={() => setView('targets')}
+        />
       ) : view === 'detail' && detailId !== null ? (
         <DetailRoute
           targetId={detailId}
           family={family}
           onBack={() => setView('graphs')}
-          onEdit={() => setView('targets')}
+          onEdit={() => {
+            setEditId(detailId)
+            setView('targets')
+          }}
           onName={setDetailName}
         />
       ) : view === 'graphs' ? (
         <Graphs family={family} onOpenDetail={openDetail} />
       ) : view === 'targets' ? (
-        <Admin isAdmin={isAdmin} />
+        <Admin isAdmin={isAdmin} initialId={editId} onOpenDetail={openDetail} />
       ) : view === 'alerts' ? (
         <Alerts isAdmin={isAdmin} onOpenDetail={openDetail} />
       ) : view === 'agents' ? (
@@ -686,8 +700,8 @@ function Graphs({ family, onOpenDetail }: { family: FamilyChoice; onOpenDetail: 
         {error && <ErrorText>{error}</ErrorText>}
         {!error && leaves.length === 0 && (
           <p className="hint">
-            No targets yet — add them under <strong>Targets</strong>, or import a SmokePing config
-            with <code>smokeng config import-smokeping</code>.
+            No targets yet — add them under <strong>Targets</strong>, or import a TOML file there.
+            A SmokePing config imports with <code>smokeng config import-smokeping</code>.
           </p>
         )}
         {!error && leaves.length > 0 && shown.length === 0 && (
