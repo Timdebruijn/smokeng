@@ -483,12 +483,31 @@ main:focus {
   color: var(--dim);
 }
 
+/* A node's heading on Targets with the way to its graphs beside it. Not
+   .detail-head: that is the head of a target's detail screen. */
+.pane-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  margin: 0 0 0.75rem;
+}
+
 .detail h2 {
   display: flex;
   align-items: baseline;
   gap: 0.6rem;
   font-size: 1rem;
   margin: 0 0 0.75rem;
+}
+
+/* The head carries the margin; a long path wraps instead of pushing the page
+   sideways. After .detail h2, which it has to override. */
+.pane-head h2 {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .detail h3 {
