@@ -59,7 +59,7 @@ func TestQUICPacket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, vb, _, _, _ := quicPacket()
+	b, _, _, _, _ := quicPacket()
 	if len(a) != 1200 || a[0] != 0xc0 || a[5] != 8 || a[14] != 8 {
 		t.Fatalf("packet len %d, first %#x, ID lengths %d and %d", len(a), a[0], a[5], a[14])
 	}
@@ -74,8 +74,10 @@ func TestQUICPacket(t *testing.T) {
 	if binary.BigEndian.Uint32(va[:]) == 0 {
 		t.Error("version is 0")
 	}
-	if bytes.Equal(a, b) || va == vb {
-		t.Error("two packets are alike: IDs and version must be fresh for each")
+	// The IDs are 128 random bits. The version has 16, so two versions alike
+	// is one run in 65536 and not a fault: it is not compared.
+	if bytes.Equal(a[6:23], b[6:23]) {
+		t.Error("two packets carry the same connection IDs: they must be fresh for each")
 	}
 	if !bytes.Equal(a[23:], make([]byte, 1200-23)) {
 		t.Error("padding is not zeros")
@@ -180,5 +182,41 @@ func TestQUICLossMaskRecordsPositions(t *testing.T) {
 	m := maskCollector(8, 1, 5).finalize(spec, 100, conditions{})
 	if _, at := lostPositions(t, m); !slices.Equal(at, []int{1, 5}) {
 		t.Errorf("lost = %v, want [1 5]", at)
+	}
+}
+
+// The accept function's own bounds, without a socket: each case is a reply to
+// one packet, and only the first two are Version Negotiation for it.
+func TestQUICVersionNegotiationBounds(t *testing.T) {
+	req, version, dcid, scid, err := quicPacket()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ours := binary.BigEndian.Uint32(version[:])
+	good := vn(req, 1)
+	with := func(f func(r []byte) []byte) []byte { return f(slices.Clone(good)) }
+	for name, c := range map[string]struct {
+		reply []byte
+		want  bool
+	}{
+		"well formed":                  {good, true},
+		"unused first-octet bits set":  {with(func(r []byte) []byte { r[0] = 0xff; return r }), true},
+		"only the form bit":            {with(func(r []byte) []byte { r[0] = 0x80; return r }), true},
+		"second ID wrong":              {with(func(r []byte) []byte { r[15] ^= 0xff; return r }), false},
+		"first ID length 0":            {slices.Concat([]byte{0x80, 0, 0, 0, 0, 0, 8}, dcid, []byte{0, 0, 0, 1}), false},
+		"first ID length 7":            {with(func(r []byte) []byte { r[5] = 7; return r }), false},
+		"first ID length 9":            {with(func(r []byte) []byte { r[5] = 9; return r }), false},
+		"second ID length 9":           {with(func(r []byte) []byte { r[14] = 9; return r }), false},
+		"cut inside the first ID":      {good[:10], false},
+		"cut inside the second ID":     {good[:20], false},
+		"cut before the version list":  {good[:23], false},
+		"our version alone":            {vn(req, ours), false},
+		"our version first of several": {vn(req, ours, 1, 2), false},
+		"our version in the middle":    {vn(req, 1, ours, 2), false},
+		"empty":                        {nil, false},
+	} {
+		if got := quicIsVersionNegotiation(c.reply, version, dcid, scid); got != c.want {
+			t.Errorf("%s: accepted = %v, want %v", name, got, c.want)
+		}
 	}
 }

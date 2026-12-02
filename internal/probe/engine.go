@@ -762,10 +762,10 @@ func (e *Engine) traceOnce(ctx context.Context, spec TargetSpec) {
 
 // runUserspaceProbe dispatches the probe types that do not share the icmp
 // socket. Most of them are timed around a userspace call and finalize flags
-// their measurements accordingly; dns, ntp and quic are the exceptions, running on a
-// socket of their own so the kernel can stamp them (dnssocket.go). Either way the flags say
-// which happened, because a band widened by a busy prober must not read as a
-// slow service.
+// their measurements accordingly; dns, ntp and quic are the exceptions,
+// running on a socket of their own so the kernel can stamp them
+// (dnssocket.go). Either way the flags say which happened, because a band
+// widened by a busy prober must not read as a slow service.
 func runUserspaceProbe(ctx context.Context, col *collector, idx int, addr netip.Addr, spec TargetSpec) {
 	switch spec.ProbeType {
 	case "dns":

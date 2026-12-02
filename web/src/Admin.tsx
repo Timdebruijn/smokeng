@@ -60,7 +60,7 @@ const SETTINGS: SettingDef[] = [
       { value: 'ntp', label: 'ntp — time request to a server you run; needs probes at least 2 s apart' },
       { value: 'doh', label: 'doh — DNS over HTTPS; every probe is a cold connection with two handshakes' },
       { value: 'stamp', label: 'stamp — STAMP session (RFC 8762); needs a STAMP or TWAMP Light reflector at the far end' },
-      { value: 'quic', label: 'quic — one QUIC Version Negotiation round trip on UDP; any QUIC server answers, no handshake is made' },
+      { value: 'quic', label: 'quic — one QUIC Version Negotiation round trip on UDP; no handshake is made, and a server that does not answer one reads as loss' },
     ],
   },
   { key: 'interval_s', label: 'Interval', unit: DURATION_FORMAT, kind: 'duration', min: 1 },

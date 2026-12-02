@@ -226,7 +226,7 @@ Ten types, all built:
 | `ntp` | An NTP client request to a time server you run, less the server's hold time | Says how far a time server's clock is out, and whether it still has a time; kernel-timestamped |
 | `doh` | A DNS query over HTTPS (RFC 8484), on a fresh connection, to the answer read | Resolvers are moving to encrypted transport, and a resolver can be fast on UDP port 53 while its DoH front end is slow or serves an expired certificate |
 | `stamp` | A STAMP session (RFC 8762, unauthenticated) against a reflector, less the reflector's hold time | A router answers ICMP on its control plane; a reflector stamps arrival and departure, so the time it held the packet can be taken out. Kernel-timestamped |
-| `quic` | One QUIC Version Negotiation round trip (RFC 9000 section 6) to any QUIC server | A `tcp` target on 443 cannot tell whether UDP 443 is queued, limited or filtered differently; kernel-timestamped. It shows that a QUIC stack answers, not that a handshake, the certificate or HTTP/3 works |
+| `quic` | One QUIC Version Negotiation round trip (RFC 9000 section 6) to a QUIC server that answers one | A `tcp` target on 443 cannot tell whether UDP 443 is queued, limited or filtered differently; kernel-timestamped. It shows that a QUIC stack answers, not that a handshake, the certificate or HTTP/3 works |
 
 **ntp times the exchange and keeps four decisions out of the way of the number.** The request
 carries a random nonce as its Transmit Timestamp, not our clock: the server echoes it as the
@@ -268,9 +268,10 @@ and its response code is judged as `dns` judges it. It is the second type in
 `tree.LaterProbeTypes`, and userspace-timed on both sides.
 
 **quic is one Version Negotiation round trip, not a handshake.** The probe is a 1200-octet
-long-header packet (RFC 9000 section 14.1: a server may ignore a smaller first datagram) of a
-version of the reserved pattern `0x?a?a?a?a` (section 15), with fresh random connection IDs. Any
-QUIC server answers with Version Negotiation (section 6), which costs it no cryptography, and a
+long-header packet (RFC 9000 section 5.2.2: a server drops a smaller one of an unsupported
+version) of a version of the reserved pattern `0x?a?a?a?a` (section 15), with fresh random
+connection IDs. A QUIC server should answer with Version Negotiation (section 5.2.2: SHOULD, and
+it MAY limit them, so a server that does not reads as loss), which costs it no cryptography, and a
 reply is ours when its version is 0, its IDs are ours swapped (RFC 8999 section 6) and it lists
 versions without the one we sent (section 6.2). It is `udpRoundTrip` with a different `accept`,
 kernel-stamped as dns and ntp are, with no hold time and no extra series. What it cannot say is

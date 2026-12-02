@@ -226,7 +226,9 @@ against a resolver that already offers DoH.
 - `stamp` needs a STAMP Session-Reflector or a TWAMP Light reflector, default port 862, with
   the prober's address allowed ([STAMP](probes.md#stamp)). smokeng is the sender only, in the
   unauthenticated mode.
-- `quic` needs any QUIC server, default port 443, and nothing else ([QUIC](probes.md#quic)).
+- `quic` needs a QUIC server that answers Version Negotiation, default port 443, and nothing
+  else. A server should answer and may limit how often; one that does not reads as loss
+  ([QUIC](probes.md#quic)).
 - `ntp` is meant for time servers you operate ([NTP](probes.md#ntp)). The public pool is not a
   measurement target.
 

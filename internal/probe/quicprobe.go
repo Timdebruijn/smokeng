@@ -17,9 +17,9 @@ const (
 	// defaultQUICPort is where a QUIC server listens unless the target says
 	// otherwise.
 	defaultQUICPort = 443
-	// quicPacketLen is the size of the probe. RFC 9000 section 14.1 lets a
-	// server ignore a first datagram smaller than this, and a server need not
-	// send Version Negotiation for one.
+	// quicPacketLen is the size of the probe. RFC 9000 section 5.2.2: a server
+	// must drop a smaller packet of a version it does not support, so a smaller
+	// probe is never answered.
 	quicPacketLen = 1200
 	// quicCIDLen is the length of both connection IDs we send.
 	quicCIDLen = 8
@@ -28,8 +28,10 @@ const (
 // quicPacket builds one probe: a long-header packet (RFC 8999 section 5.1)
 // of a version nobody speaks, padded to 1200 octets. The version has the
 // reserved pattern 0x?a?a?a?a (RFC 9000 section 15), so no real version can
-// match it and a server must answer with Version Negotiation. The IDs and the
-// version are fresh for every probe.
+// match it. A server should then answer with Version Negotiation (section
+// 5.2.2: SHOULD, and it MAY limit how many it sends), so one that does not, or
+// that limits them, reads as loss here. The IDs and the version are fresh for
+// every probe.
 func quicPacket() (pkt []byte, version [4]byte, dcid, scid []byte, err error) {
 	var rnd [4 + 2*quicCIDLen]byte
 	if _, err = rand.Read(rnd[:]); err != nil {
@@ -84,7 +86,7 @@ func quicIsVersionNegotiation(reply []byte, version [4]byte, dcid, scid []byte) 
 
 // probeQUIC times one QUIC Version Negotiation round trip (RFC 9000 section 6)
 // against the target: a 1200-octet long-header packet of a version no one
-// speaks, answered by any QUIC server without a handshake or any cryptography.
+// speaks, which a QUIC server should answer without a handshake or any cryptography.
 // The sample is that round trip, kernel-stamped on a socket of its own as for
 // dns and ntp.
 //

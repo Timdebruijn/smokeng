@@ -175,7 +175,7 @@ deletes whole intervals; it never coarsens them.
 | `ntp` | NTP request to a time server you run, less the server's hold time | kernel, both directions |
 | `doh` | DNS query over HTTPS (RFC 8484), fresh connection, both handshakes included | userspace, flagged |
 | `stamp` | STAMP session (RFC 8762) against a reflector you run, less the reflector's hold time | kernel, both directions |
-| `quic` | QUIC Version Negotiation round trip to any QUIC server; no handshake, certificate or HTTP/3 | kernel, both directions |
+| `quic` | QUIC Version Negotiation round trip to a QUIC server; no handshake, certificate or HTTP/3 | kernel, both directions |
 
 `probe_mode` sends the N probes of an interval as a **burst** or **spreads** them across it.
 

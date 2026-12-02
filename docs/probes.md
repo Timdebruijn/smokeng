@@ -491,13 +491,17 @@ and how long the path takes. It does not show that a handshake, the certificate 
 and a server that answers Version Negotiation and then refuses every handshake reads as healthy.
 Use [`https`](#http-and-https) for the service and `quic` for the path to its UDP port.
 
-**What it needs at the far end.** Any QUIC server, on the port it listens on (UDP 443 for
-HTTP/3). Nothing is installed or enabled for it: answering a version it does not know is part of
-QUIC (RFC 9000 section 6) and costs the server no cryptography.
+**What it needs at the far end.** A QUIC server that answers Version Negotiation, on the port it
+listens on (UDP 443 for HTTP/3). Nothing is installed or enabled for it, and the answer costs
+the server no cryptography. RFC 9000 section 5.2.2 says a server SHOULD answer a version it does
+not know this way and MAY limit how many such answers it sends. **A server, or something in
+front of it, that does not answer or that limits them reads here as loss on a healthy service.**
+Three stacks were measured (below); try it on one target beside `tcp` or `https` before trusting
+it on another.
 
 **Times** one round trip, on a UDP socket of its own so the kernel can stamp it, as for `dns`
-and `ntp`. The packet is exactly 1200 octets, because RFC 9000 section 14.1 lets a server
-ignore a smaller first datagram and not answer it: a long header (first octet `0xc0`) with a
+and `ntp`. The packet is exactly 1200 octets, because RFC 9000 section 5.2.2 has a server drop
+a smaller packet of a version it does not support: a long header (first octet `0xc0`) with a
 version of the reserved pattern `0x?a?a?a?a` (RFC 9000 section 15, so never a real version), a
 random 8-octet Destination Connection ID, a random 8-octet Source Connection ID, then zeros. The
 IDs and the version are new for every probe, from the system's random source.
@@ -509,9 +513,11 @@ IDs and the version are new for every probe, from the system's random source.
   we sent (RFC 9000 section 6.2: a client discards one that does). Anything else is ignored and
   the probe goes on waiting until its timeout; a connected socket limits who may write to us,
   not what they write.
-- **The sample is the round trip.** Nothing is taken out of it: a Version Negotiation reply
-  needs no cryptography, so the server holds the packet for as long as it takes to read it and
-  answer. There is no hold time and no extra series.
+- **The sample is the round trip, with the server's own handling in it.** Nothing is taken
+  out: a Version Negotiation reply needs no cryptography, but a QUIC server runs in userspace,
+  and the time it takes to be scheduled, read the packet and answer is part of the sample and
+  cannot be told apart from the path. Against one server on a quiet machine that was 0.03 ms
+  (below); a loaded server will show more. There is no hold time and no extra series.
 - **Loss** is no accepted reply within `timeout_ms`. An ICMP port unreachable (nothing
   listening on the port) is loss with the probe error `connection refused`, not a send failure;
   a failed write is a send failure with its reason, as for `ntp`.
@@ -525,10 +531,10 @@ about 96 ms; a Version Negotiation round trip beside it read 8.27 ms and a TCP c
 It depended on whether the ClientHello fitted one datagram or went in two, and under 10% loss a
 retransmitted Initial read as a 1020 ms sample instead of as loss. The Version Negotiation round
 trip read 8.42 ms to cloudflare.com and 8.27 ms to www.google.com beside TCP connects of 9.1 and
-9.2 ms; 40 of 40 probes were answered, by a `golang.org/x/net/quic` server, Cloudflare and
-Google, with replies of 27, 27 and 35 octets.
+9.2 ms; in that prototype run 40 of 40 were answered, by a `golang.org/x/net/quic` server,
+Cloudflare and Google, with replies of 27, 27 and 35 octets.
 
-**Measured** on Linux, behind a router with `netem` delay, against a `golang.org/x/net/quic`
+**Measured** with the finished probe on Linux, behind a router with `netem` delay, against a `golang.org/x/net/quic`
 server, with `icmp` to the same address as the reference: `quic` read 20.08 ms and 40.06 ms
 beside `icmp` at 20.05 ms and 40.04 ms, with the same spread within an interval (0.06 ms beside
 0.05 ms), and a `tcp` target to the same host 20.23 ms and 40.15 ms. With 10% loss one way it
@@ -537,7 +543,23 @@ lost 11 of 100 where `icmp` lost 9. A burst of twenty packets 10 ms apart was an
 beside `tcp` targets at 6.6 to 7.8 ms. Every interval carried kernel stamps in both directions.
 
 **Load.** 1200 octets out and a few tens back per probe. The reply is smaller than the request,
-so the probe amplifies nothing. A default burst is twenty packets of 1200 octets.
+so the probe amplifies nothing. A default burst is twenty packets of 1200 octets, 10 ms apart,
+each from a new source port. **For a server you do not run, use `probe_mode = "spread"`:** a
+server may limit Version Negotiation (above), and a burst is where a limit bites. Unlike `ntp`
+the prober does not refuse a short step, because no limit has been measured to set it by.
+
+**What the far end may make of this packet.** None of this has been measured:
+
+- To a firewall or an intrusion detection system it is unsolicited QUIC of an unknown version
+  to port 443, from a new source port each time. A firewall that inspects QUIC, or a DDoS
+  mitigation service, may drop it or count it as a flood.
+- Each probe is a new UDP flow, so a burst is twenty new entries in every stateful firewall
+  and NAT on the path, as for `dns` and `ntp`.
+- A load balancer that routes by connection ID sees a random one it cannot decode, and may
+  send the packet to any backend or drop it.
+
+Each of these reads as loss. The reason to run `quic` beside `tcp` is to see UDP 443 treated
+differently; the probe's own packet can be what is treated differently.
 
 **Not measured.** QUIC stacks other than the three named above; whether a server limits Version
 Negotiation under a burst, which would read as loss on the path; IPv6.
