@@ -380,10 +380,11 @@ import`) is seen when it starts:
 - the rule was disabled.
 
 No resolve is sent, since nothing recovered; Alertmanager expires the alert when it stops being
-repeated, and the history shows the alert firing with no line for it clearing. An interval of a
-family the target is not measured over is stored but not evaluated; one from an agent the target
-is not assigned to is not accepted at all. Put back, the series starts again as a new one does: the rule fires after its own
-count of bad intervals, not at once.
+repeated, and the history shows the alert firing with no line for it clearing. A late interval of
+a series that is no longer measured (the master's own last one, of a family or a target it just
+lost) is stored but not evaluated; what an agent submits for a target it is not assigned to is
+not accepted at all. Put back, the series starts again as a new one does: the rule fires after
+its own count of bad intervals, not at once.
 
 This does not cover a series that stops for another reason: an agent that is offline or disabled
 is still expected back, and what was firing from it stays firing until it reports again.
