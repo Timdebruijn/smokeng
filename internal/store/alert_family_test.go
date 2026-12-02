@@ -329,3 +329,45 @@ func TestAlertFamilyRoundTrip(t *testing.T) {
 		t.Errorf("baseline family: %+v, %v", bs, err)
 	}
 }
+
+// The target filter is part of the query: the limit counts that target's
+// events, not the newest ones of all targets.
+func TestListAlertEventsForLimitsAfterFiltering(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "events.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	ctx := t.Context()
+	if err := s.RecordAlertEvents(ctx, []alert.Event{
+		{TS: 10, TargetID: 7, RuleName: "a1", Describes: "d"},
+		{TS: 20, TargetID: 7, RuleName: "a2", Describes: "d"},
+		{TS: 30, TargetID: 8, RuleName: "b1", Describes: "d"},
+		{TS: 40, TargetID: 8, RuleName: "b2", Describes: "d"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	names := func(target int64, limit int) []string {
+		evs, err := s.ListAlertEventsFor(ctx, target, limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, e := range evs {
+			out = append(out, e.RuleName)
+		}
+		return out
+	}
+	if got := names(7, 10); !slices.Equal(got, []string{"a2", "a1"}) {
+		t.Errorf("target 7 = %v", got)
+	}
+	if got := names(7, 1); !slices.Equal(got, []string{"a2"}) {
+		t.Errorf("target 7 limit 1 = %v, want its newest even though target 8 has newer", got)
+	}
+	if got := names(9, 10); len(got) != 0 {
+		t.Errorf("target 9 = %v, want none", got)
+	}
+	if got := names(0, 10); !slices.Equal(got, []string{"b2", "b1", "a2", "a1"}) {
+		t.Errorf("all targets = %v", got)
+	}
+}

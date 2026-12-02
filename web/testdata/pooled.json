@@ -98,6 +98,47 @@
    ],
    []
   ],
+  "phase_connect": [
+   [
+    -7,
+    0,
+    9
+   ],
+   [],
+   null,
+   [
+    -7,
+    0,
+    9
+   ],
+   []
+  ],
+  "phase_tls": [
+   [],
+   null,
+   [
+    -7,
+    0,
+    9
+   ],
+   [],
+   null
+  ],
+  "phase_wait": [
+   null,
+   [
+    -7,
+    0,
+    9
+   ],
+   [],
+   null,
+   [
+    -7,
+    0,
+    9
+   ]
+  ],
   "server_processing": [
    null,
    [

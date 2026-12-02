@@ -3,6 +3,7 @@ import TomlDialog from './TomlDialog'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import {
   SERIES_LABELS,
+  SERIES_NAMES,
   seriesFor,
   createTarget,
   deleteTarget,
@@ -133,7 +134,7 @@ const SETTINGS: SettingDef[] = [
     label: 'Extra graphs',
     kind: 'series',
     types: SERIES_PROBE_TYPES,
-    hint: 'Which of the per-packet distributions measured beside the round trip are drawn. This changes what is shown, never what is kept — everything measured is stored regardless, so switching one on later shows its history rather than starting it from today. Only irtt targets measure any of these, and only where the far end returns timestamps.',
+    hint: 'Which of the per-packet distributions measured beside the round trip are drawn. This changes what is shown, never what is kept — everything measured is stored regardless, so switching one on later shows its history rather than starting it from today. irtt targets measure jitter per direction and the time the far end held a packet, where the far end returns timestamps; http and https targets measure where the time of a request went.',
   },
   {
     key: 'positional_loss',
@@ -443,6 +444,42 @@ function TargetDetail({ target, agents, busy, isAdmin, onOpenDetail, onPatch, on
         </label>
       </div>
 
+      {/* Above the settings, below what the node is: on the root, the first thing
+          anyone does here is add a child, and below twelve rows of settings that
+          sat off the screen. */}
+      <h3>Structure</h3>
+      <div className="actions">
+        {adding ? (
+          <AddChildForm
+            kind={adding}
+            inheritedType={String(target.settings.probe_type.effective || 'icmp')}
+            busy={busy}
+            onCancel={() => setAdding(null)}
+            onSubmit={async (body) => {
+              const err = await onAddChild(body)
+              if (!err) setAdding(null)
+              return err
+            }}
+          />
+        ) : (
+          <>
+            <button ref={addTarget} onClick={() => setAdding('target')} disabled={busy}>
+              Add target…
+            </button>
+            <button ref={addGroup} onClick={() => setAdding('group')} disabled={busy}>
+              Add group…
+            </button>
+          </>
+        )}
+        {!isRoot && (
+          <>
+            <ConfirmButton className="" busy={busy} label="Delete" subject={target.name} onConfirm={() => onDelete(false)} />
+            <ConfirmButton className="" busy={busy} label="Delete with descendants" subject={target.name} onConfirm={() => onDelete(true)} />
+          </>
+        )}
+      </div>
+      <p className="hint">Deleting a target never deletes its measurements.</p>
+
       <h3>Settings</h3>
       <p className="hint">
         Settings come from the group above unless you change them here. A change applies to
@@ -505,38 +542,6 @@ function TargetDetail({ target, agents, busy, isAdmin, onOpenDetail, onPatch, on
         />
       )}
 
-      <h3>Structure</h3>
-      <div className="actions">
-        {adding ? (
-          <AddChildForm
-            kind={adding}
-            inheritedType={String(target.settings.probe_type.effective || 'icmp')}
-            busy={busy}
-            onCancel={() => setAdding(null)}
-            onSubmit={async (body) => {
-              const err = await onAddChild(body)
-              if (!err) setAdding(null)
-              return err
-            }}
-          />
-        ) : (
-          <>
-            <button ref={addTarget} onClick={() => setAdding('target')} disabled={busy}>
-              Add target…
-            </button>
-            <button ref={addGroup} onClick={() => setAdding('group')} disabled={busy}>
-              Add group…
-            </button>
-          </>
-        )}
-        {!isRoot && (
-          <>
-            <ConfirmButton className="" busy={busy} label="Delete" subject={target.name} onConfirm={() => onDelete(false)} />
-            <ConfirmButton className="" busy={busy} label="Delete with descendants" subject={target.name} onConfirm={() => onDelete(true)} />
-          </>
-        )}
-      </div>
-      <p className="hint">Deleting a target never deletes its measurements.</p>
     </>
   )
 }
@@ -833,8 +838,16 @@ function AddChildForm({
   const effective = type || inheritedType
   const hasPort = PORT_TYPES.includes(effective)
   const typeChoices = SETTINGS.find((s) => s.key === 'probe_type')!.choices!
+  // The autofocus brings the Name field into view, not the Create button under it.
+  // A block body, on purpose: scrollIntoView returns a promise in current
+  // Chrome (measured: Chrome 156 gives "[object Promise]"), and an effect that returns it has React call it as its cleanup.
+  const formRef = useRef<HTMLFormElement>(null)
+  useEffect(() => {
+    formRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [])
   return (
     <form
+      ref={formRef}
       className="add-child"
       onChange={onChange}
       onSubmit={async (e) => {
@@ -955,7 +968,10 @@ function SeriesPicker({
     const next = new Set(chosen)
     if (on) next.add(name)
     else next.delete(name)
-    onChange(offered.filter((n) => next.has(n)).join(' '))
+    // Written from every known name, not only the ones offered here: a group
+    // can hold names for a child of another probe type, and a toggle on this
+    // node must not drop them.
+    onChange(SERIES_NAMES.filter((n) => next.has(n)).join(' '))
   }
   return (
     <div className="series-picker" role="group" aria-labelledby={labelledBy}>

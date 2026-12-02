@@ -30,10 +30,9 @@ const defaultIRTTPort = 2112
 // middlebox on the target's behalf. The cost is that it only works where you
 // control both ends — the far side has to be running `irtt server`.
 //
-// IRTT also measures one-way delay in each direction, which is genuinely more
-// than smokeng stores. Only the round trip is kept: the schema holds one
-// distribution per interval, and splitting it would be a change to what a
-// measurement *is* rather than an addition to it.
+// IRTT also measures each direction on its own. The delay variation per
+// direction and the time the far end held each packet are kept as extra series
+// (recordIRTTSeries); absolute one-way delay is not, for the reason given there.
 func probeIRTT(ctx context.Context, col *collector, addr netip.Addr, spec TargetSpec, deadline time.Time) {
 	port := spec.ProbePort
 	if port == 0 {
