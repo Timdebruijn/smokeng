@@ -23,10 +23,14 @@ const (
 	// stampPacketLen is the length of a test packet in unauthenticated mode,
 	// and of a reply from a STAMP reflector.
 	stampPacketLen = 44
-	// stampMinReply is the shortest reply taken: a TWAMP Light reflector
-	// (RFC 5357 appendix I, RFC 8762 section 4.6) sends 41 octets, which end
-	// with the Session-Sender TTL.
-	stampMinReply = 41
+	// stampMinReply is the shortest reply taken: the 36 octets that end with
+	// the Session-Sender Timestamp, the last field read here. A TWAMP Light
+	// reflector (RFC 5357 appendix I, RFC 8762 section 4.6) sends 41, which end
+	// with the Session-Sender TTL, and a STAMP one 44. Nokia's twampy, written
+	// to validate router reflectors, sends 38 unless told to pad: it leaves out
+	// the Session-Sender TTL, which is not read here, and its own sender takes
+	// 36. Asking for 41 made every one of its replies loss without a reason.
+	stampMinReply = 36
 	// stampTTL is the IP TTL, or hop limit, of the packets sent. RFC 5357
 	// sections 4.2 and 4.2.1 speak of the 255 a Session-Sender sets; the
 	// reflector copies what arrives into its reply, which is how a sender can
@@ -153,7 +157,7 @@ type stampSlot struct {
 // counter, which counts the writes that succeeded on this socket, so it is the
 // position of the packet among those.
 //
-// A reply is ours when it is at least 41 octets, answers a sequence number sent
+// A reply is ours when it is at least 36 octets, answers a sequence number sent
 // in this interval that has no reply yet, and repeats the timestamp that packet
 // carried. Anything else is ignored. A connected socket bounds who may write
 // to us, not what they write.

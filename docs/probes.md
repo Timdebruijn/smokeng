@@ -352,11 +352,14 @@ see [Remote agents](agents.md#versions).
 
 ## STAMP
 
-**Read this first: interoperability with a real router has not been measured yet.** The packet
-formats in this probe are from RFC 8762 and were checked against its text, and the tests and
-the measurements ran against reflectors written for them, by the same hand as the probe. No router or
-other STAMP implementation has answered this probe so far, and none is claimed to work. Try it
-on one target and compare it with an `icmp` or `tcp` target on the same path before trusting it.
+**Read this first: this probe has not been measured against a router.** The packet formats are
+from RFC 8762. Beside reflectors written for it, it has been measured against one
+implementation written elsewhere: Nokia's twampy 1.3.2 as a TWAMP Light responder, where it
+read 20.13 ms and 40.30 ms beside `icmp` at 20.04 ms and 40.05 ms, and the same loss. twampy
+writes one reading as both of its stamps, so it gives no hold time (see below) and the tenth of
+a millisecond it spends on a packet stays in the sample. No router has answered this probe so
+far, and none is claimed to work. Try it on one target and compare it with an `icmp` or `tcp`
+target on the same path before trusting it.
 
 **What it needs at the far end.** A STAMP Session-Reflector (RFC 8762), or a TWAMP Light
 reflector, which RFC 8762 section 4.6 says a STAMP sender can work against. The target's host
@@ -381,10 +384,11 @@ interval is closed.
   in NTP format, an Error Estimate of `0x0001` (NTP format, multiplier 1; RFC 4656 says a receiver
   should discard a packet whose multiplier is 0), and zeros. The IP TTL (IPv6 hop limit) is
   255, as RFC 5357 says a sender sets it.
-- **A reply is ours** when it is at least 41 octets, answers a sequence number of this interval
-  that has no reply yet, and repeats the timestamp that packet carried. A TWAMP Light reflector
-  replies with 41 octets or more, a STAMP one with 44. Anything else is ignored, and a second
-  reply for the same packet too.
+- **A reply is ours** when it is at least 36 octets, answers a sequence number of this interval
+  that has no reply yet, and repeats the timestamp that packet carried. A STAMP reflector
+  replies with 44 octets and a TWAMP Light one with 41 or more; 36 is where the last field
+  read here ends, and twampy replies with 38 unless told to pad. Anything else is ignored, and
+  a second reply for the same packet too.
 - **The sample is the network part of the round trip.** It is `(T4 - T1) - (T3 - T2)`: the round
   trip less the time the reflector held the packet. T3 and T2 are read in the format the reply
   says it uses, NTP (32 bits of seconds, 32 of fraction) or PTPv2 truncated (32 bits of seconds,

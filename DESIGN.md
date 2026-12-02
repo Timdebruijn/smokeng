@@ -298,7 +298,8 @@ the time it held it can be taken out.
   returned it is repeated. Not authenticated, no larger packets (RFC 8972 Extra Padding), no
   per direction figures.
 
-Interoperability with a real router has not been measured: the packet formats are from the RFC.
+It has been measured against twampy 1.3.2 as a TWAMP Light responder and not against a router:
+the packet formats are from the RFC.
 It is the third type in `tree.LaterProbeTypes`.
 
 **IRTT's absolute one-way delays are not stored; what holds without synchronised clocks is.**

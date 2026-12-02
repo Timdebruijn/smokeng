@@ -198,8 +198,15 @@ func TestStampReplyDecoding(t *testing.T) {
 	if got, ok := parseStampReply(full[:41]); !ok || got != want {
 		t.Errorf("41 octets: got %+v ok=%v, want %+v", got, ok, want)
 	}
-	if _, ok := parseStampReply(full[:40]); ok {
-		t.Error("40 octets were taken for a reply")
+	// 38 octets is what twampy sends: everything up to the Session-Sender
+	// Error Estimate, without the MBZ and the Session-Sender TTL after it.
+	for _, n := range []int{38, 36} {
+		if got, ok := parseStampReply(full[:n]); !ok || got != want {
+			t.Errorf("%d octets: got %+v ok=%v, want %+v", n, got, ok, want)
+		}
+	}
+	if _, ok := parseStampReply(full[:35]); ok {
+		t.Error("35 octets were taken for a reply: the Session-Sender Timestamp is not whole")
 	}
 	full[12] = 0x00
 	if got, _ := parseStampReply(full); got.ptp {
@@ -383,7 +390,7 @@ func TestStampIgnoresRepliesThatAreNotOurs(t *testing.T) {
 			r[35] ^= 0x01
 			return [][]byte{r}
 		},
-		"40 octets": func(req []byte) [][]byte { return [][]byte{goodReply(req)[:40]} },
+		"35 octets": func(req []byte) [][]byte { return [][]byte{goodReply(req)[:35]} },
 		"someone else's packet echoed": func(req []byte) [][]byte {
 			return [][]byte{req}
 		},
