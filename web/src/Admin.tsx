@@ -17,7 +17,7 @@ import {
   type Target,
   type TargetPatch,
 } from './api'
-import { ConfirmButton, useAction, useFormError, ErrorText, announce } from './shared'
+import { ConfirmButton, useAction, useFormError, ErrorText, announce, NavLink } from './shared'
 import { fmtDuration, readDuration } from './format'
 import { SERIES_PROBE_TYPES } from './series'
 import { mayChange, moveTargets, orderedTargets } from './util'
@@ -405,9 +405,14 @@ function TargetDetail({ target, targets, agents, busy, isAdmin, onOpenDetail, on
         </h2>
         {/* A group has no graphs; a disabled or hidden target still has a detail screen. */}
         {target.host && (
-          <button className="pill" aria-label={`Graphs of ${target.path}`} onClick={() => onOpenDetail(target.id)}>
+          <NavLink
+            className="pill"
+            route={{ view: 'detail', detailId: target.id }}
+            onGo={() => onOpenDetail(target.id)}
+            aria-label={`Graphs of ${target.path}`}
+          >
             Graphs
-          </button>
+          </NavLink>
         )}
       </div>
       {!target.writable && <p className="hint">You may read this part of the tree but not change it.</p>}

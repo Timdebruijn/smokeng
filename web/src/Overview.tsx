@@ -285,9 +285,9 @@ export default function Overview({
                     A SmokePing config imports with <code>smokeng config import-smokeping</code>.
                   </p>
                   {canEdit && (
-                    <button className="pill accent" onClick={onOpenTargets}>
+                    <NavLink className="pill accent" route={{ view: 'targets', detailId: null }} onGo={onOpenTargets}>
                       Open Targets
-                    </button>
+                    </NavLink>
                   )}
                 </>
               )}

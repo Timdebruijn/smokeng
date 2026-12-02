@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { announce, StatusDot, notify } from './shared'
+import { announce, StatusDot, notify, NavLink } from './shared'
 import { afterName, alertKey, alertName, countUnacked, firingAnnouncement, openTargetName, seriesLabel } from './util'
 import { acknowledgeAlert, fetchFiringAlerts, type FiringAlert } from './api'
 import { keepInView } from './shared'
@@ -119,17 +119,18 @@ export default function Bell({
                   <li key={alertKey(a)} className={muted ? 'bell-item acked' : 'bell-item'}>
                     {/* The name starts with what the row does and then carries the
                         visible text whole, with the state the dot only shows. */}
-                    <button
+                    <NavLink
                       className="bell-row"
+                      route={{ view: 'detail', detailId: a.target_id }}
                       aria-label={`${openTargetName(a.target)}: ${muted ? 'acknowledged or silenced' : 'firing'}, ${what}, ${where}`}
-                      onClick={() => onOpenDetail(a.target_id)}
+                      onGo={() => onOpenDetail(a.target_id)}
                     >
                       <span className="bell-rule">
                         <StatusDot className={muted ? 'dot' : 'dot firing'} label={muted ? 'acknowledged or silenced' : 'firing'} />
                         {what}
                       </span>
                       <span className="hint small mono">{where}</span>
-                    </button>
+                    </NavLink>
                     {/* A silence is managed on the Alerts page, so the bell only
                         offers the per-episode acknowledge. */}
                     {!a.silenced && (
@@ -147,9 +148,9 @@ export default function Bell({
               })}
             </ul>
           )}
-          <button className="popover-item" onClick={onOpenAlerts}>
+          <NavLink className="popover-item" route={{ view: 'alerts', detailId: null }} onGo={onOpenAlerts}>
             Open the Alerts page
-          </button>
+          </NavLink>
         </div>
       )}
     </div>
