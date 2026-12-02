@@ -453,8 +453,7 @@ function AlertsPanel({ target, refreshKey }: { target: Target; refreshKey: numbe
   // The tree and the rules change rarely: they are loaded until that has
   // succeeded once, then left alone. What is firing is read on every refresh;
   // the events only when this target's firing state changes, which is when a
-  // new one can exist (the store has no index on target, so each read can walk
-  // the whole table).
+  // new one can exist.
   const [defs, setDefs] = useState<{ nodes: Target[]; rules: AlertRule[] } | null>(null)
   const [firing, setFiring] = useState<FiringAlert[] | null>(null)
   const [events, setEvents] = useState<AlertEvent[] | null>(null)
