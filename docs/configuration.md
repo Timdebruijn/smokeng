@@ -155,6 +155,13 @@ All of these are inheritable, and all are valid in `[defaults]` and in any `[tar
 table. "Types" says which probe types read the setting; a setting that does not apply to a
 type is stored and ignored. What each type measures: [Probes](probes.md).
 
+TOML, the API and the CLI take the `_s` settings in plain seconds. The web UI also accepts a
+whole number with a unit for `interval_s`, `trace_interval_s` and `retention_s`: `s`, `m`, `h`,
+`d` or `w`, in either case, with an optional space (`90`, `5m`, `12h`, `30 d`). A bare number is
+seconds, and combinations such as `1h30m` and fractions are refused. The UI shows a stored value
+in the largest unit that divides it exactly (`2592000` as `30d`), and still sends and stores
+seconds, so the limits above apply to the value in seconds.
+
 | Key | Types | Type | Root default | Constraint | Meaning |
 | --- | --- | --- | --- | --- | --- |
 | `probe_type` | all | string | `"icmp"` | `icmp`, `dns`, `tcp`, `http`, `https`, `irtt`, `ntp` | What the probes of an interval are |
