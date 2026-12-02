@@ -25,7 +25,7 @@ import {
   type Target,
 } from './api'
 import { fmtLoss, fmtUs, fmtDuration } from './format'
-import { Stat, StatusDot, ErrorText, NavLink, LivePill, ResetZoom, downloadCSV, useTimeWindow, PlotHelp } from './shared'
+import { Stat, StatusDot, ErrorText, NavLink, LivePill, ResetZoom, downloadCSV, useTimeWindow, PlotHelp, LogPill, SpanLabel, useCustomRange } from './shared'
 import {
   RANGES,
   agentCannotMeasureNote,
@@ -135,7 +135,9 @@ export default function Detail({
   onBack: () => void
   onEdit: () => void
 }) {
-  const { rangeS, from, to, refreshKey, live, zoom, setZoom, pickRange, toggleLive } = useTimeWindow()
+  const { rangeS, from, to, refreshKey, live, zoom, setZoom, pickRange, onZoomOut, toggleLive } = useTimeWindow()
+  const [logScale, setLogScale] = useState(true)
+  const { toggle: customToggle, form: customForm } = useCustomRange(from, to, setZoom)
   // Per family, under the key familyKey gives: a both target has two sets of figures.
   // With what the one pooled column says beyond the figures: the window's
   // commonest probe error, ICMP error and send reason, and how many intervals
@@ -297,11 +299,23 @@ export default function Detail({
               </button>
             ))}
           </div>
+          <LogPill logScale={logScale} onToggle={setLogScale} />
           <LivePill live={live} onToggle={toggleLive} />
+          {customToggle}
+          <button className="pill" onClick={onZoomOut} title="Show twice as much time">
+            zoom out
+          </button>
           <PlotHelp version={version}>
-            15m to 30d choose the window. live follows the present. To zoom in, drag on the plot, or press Enter on it when it has the keyboard focus.
+            15m to 30d choose the window. live follows the present. custom: choose the start and the end of the window yourself. zoom out: show twice as much time. To zoom in, drag on the plot, or press Enter on it when it has the keyboard focus.
           </PlotHelp>
-          {zoom && <ResetZoom onReset={() => setZoom(null)} />}
+          <SpanLabel from={from} to={to} />
+          {zoom ? (
+            <ResetZoom onReset={() => setZoom(null)} />
+          ) : (
+            // Only where there is a plot to drag on.
+            agentId !== null && <span className="hint small">drag on a plot to zoom</span>
+          )}
+          {customForm}
         </div>
         {agentId === null ? (
           <p className="hint">
@@ -325,7 +339,7 @@ export default function Detail({
                 from={from}
                 to={to}
                 refreshKey={refreshKey}
-                logScale
+                logScale={logScale}
                 onZoom={(zf, zt) => setZoom({ from: zf, to: zt })}
               />
               {selectedSeries(target).map((name) => (
