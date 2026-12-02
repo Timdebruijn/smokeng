@@ -533,6 +533,13 @@ ALTER TABLE targets RENAME COLUMN address_family_v30 TO address_family;`,
 	// not the same as an empty string: that is an agent that pulled and announced
 	// nothing. The master reads it to say why an agent is not measuring a target.
 	`ALTER TABLE agents ADD COLUMN features TEXT`,
+	// v34: the history of one target, newest first, for the alerts panel on its
+	// detail screen. alert_events_ts serves only the unfiltered list; for one
+	// target the query walked the whole table, which is never pruned. Column
+	// order is the filter, then the query's ORDER BY, so the rows of one target
+	// come out already sorted and the limit stops the read early. Building it is
+	// one pass over the table inside the start-up transaction.
+	`CREATE INDEX alert_events_target ON alert_events (target_id, ts DESC, id DESC)`,
 }
 
 func (s *SQLite) migrate() error {

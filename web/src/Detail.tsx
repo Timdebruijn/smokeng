@@ -43,6 +43,8 @@ import {
   worstStatus,
   afterName,
   alertKey,
+  logSearch,
+  parseLog,
   rulesCovering,
   seriesLabel,
   shownFamilies,
@@ -136,7 +138,12 @@ export default function Detail({
   onEdit: () => void
 }) {
   const { rangeS, from, to, refreshKey, live, zoom, setZoom, pickRange, onZoomOut, toggleLive } = useTimeWindow()
-  const [logScale, setLogScale] = useState(true)
+  const [logScale, setLogScale] = useState(() => parseLog(location.search))
+  // After the window's own write (the hook's effect is declared first), as on Graphs.
+  useEffect(() => {
+    const next = logSearch(location.search, logScale)
+    if (next !== location.search) history.replaceState(history.state, '', location.pathname + next + location.hash)
+  }, [logScale, rangeS, zoom])
   const { toggle: customToggle, form: customForm } = useCustomRange(from, to, setZoom)
   // Per family, under the key familyKey gives: a both target has two sets of figures.
   // With what the one pooled column says beyond the figures: the window's
@@ -453,8 +460,7 @@ function AlertsPanel({ target, refreshKey }: { target: Target; refreshKey: numbe
   // The tree and the rules change rarely: they are loaded until that has
   // succeeded once, then left alone. What is firing is read on every refresh;
   // the events only when this target's firing state changes, which is when a
-  // new one can exist (the store has no index on target, so each read can walk
-  // the whole table).
+  // new one can exist.
   const [defs, setDefs] = useState<{ nodes: Target[]; rules: AlertRule[] } | null>(null)
   const [firing, setFiring] = useState<FiringAlert[] | null>(null)
   const [events, setEvents] = useState<AlertEvent[] | null>(null)
