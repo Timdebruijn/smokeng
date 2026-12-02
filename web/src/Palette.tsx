@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { fetchTargets, type Target } from './api'
 import { announce, Modal } from './shared'
+import { targetHint, targetMatches } from './util'
 
 export interface PaletteAction {
   id: string
@@ -40,18 +41,16 @@ export default function Palette({
   }, [])
 
   const q = query.trim().toLowerCase()
+  const hit = (a: PaletteAction) => a.label.toLowerCase().includes(q) || a.hint.toLowerCase().includes(q)
   const targetItems: PaletteAction[] = targets
-    .filter((t) => t.host !== null)
+    .filter((t) => t.host !== null && targetMatches(t, q))
     .map((t) => ({
       id: `target-${t.id}`,
       label: t.title ?? t.path,
-      hint: t.host ?? '',
+      hint: targetHint(t),
       run: () => onOpenDetail(t.id),
     }))
-  const all = [...actions, ...targetItems]
-  const items = (
-    q === '' ? all : all.filter((a) => a.label.toLowerCase().includes(q) || a.hint.toLowerCase().includes(q))
-  ).slice(0, 12)
+  const items = [...actions.filter(hit), ...targetItems].slice(0, 12)
 
   useEffect(() => setCursor(0), [query])
 

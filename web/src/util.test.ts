@@ -5,15 +5,22 @@ import { availabilityURL, fetchSeries, icmpErrorName, pathsURL, probeErrorName, 
 import { axisLabel } from './layout.ts'
 import {
   graphGroups,
+  targetHint,
+  targetMatches,
   afterName,
   deliveryWarning,
   agentQuietNote,
   agentCannotMeasureNote,
   alertKey,
   alertName,
+  openTargetName,
   RANGES,
+  rulesCovering,
   relativeTime,
   rangeWords,
+  noDataNote,
+  overviewState,
+  guideURL,
   countedFlags,
   countUnacked,
   csvCell,
@@ -34,11 +41,19 @@ import {
   rowStatus,
   worstStatus,
   mayChange,
+  moveTargets,
   parseFamilyChoice,
   resolveSeries,
   TABS,
   parseRoute,
   routeSearch,
+  isPlainClick,
+  DEFAULT_RANGE_S,
+  graphsChoicesSearch,
+  nextSearch,
+  parseGraphsChoices,
+  parseWindow,
+  windowSearch,
   screenTitle,
   seriesKey,
   seriesLabel,
@@ -170,6 +185,7 @@ test('an alert is named with its series, and without a trailing comma when it ha
   const a = { rule: 'loss', target: '/Production/web', agent: 'local', family: 'v6' }
   assert.equal(alertName(a), 'loss on /Production/web, local · v6')
   assert.equal(alertName({ rule: 'loss', target: '/Production/web' }), 'loss on /Production/web')
+  assert.equal(openTargetName('/Production/web'), 'Open /Production/web')
 })
 
 // Protects the summary figures from an interval that sent nothing (no data,
@@ -318,8 +334,8 @@ test('countedFlags leaves out the userspace pair only where the probe type alway
     assert.equal(countedFlags(0b11 | (1 << 3), type), 1 << 3, type)
     assert.equal(countedFlags(1 << 5, type), 1 << 5, type)
   }
-  // icmp and dns are stamped by the kernel, so there the pair means that failed.
-  for (const type of ['icmp', 'dns', '', undefined, null]) {
+  // icmp, dns and ntp are stamped by the kernel, so there the pair means that failed.
+  for (const type of ['icmp', 'dns', 'ntp', '', undefined, null]) {
     assert.equal(countedFlags(0b11, type), 0b11, String(type))
     assert.equal(countedFlags(0b10, type), 0b10, String(type))
   }
@@ -355,6 +371,14 @@ test('screenTitle names every screen, detail after its target', () => {
   assert.equal(screenTitle('detail', null), 'Target - smokeng')
 })
 
+test('only a plain primary click on a link is handled by the page', () => {
+  const click = { button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false }
+  assert.equal(isPlainClick(click), true)
+  for (const mod of ['metaKey', 'ctrlKey', 'shiftKey', 'altKey']) assert.equal(isPlainClick({ ...click, [mod]: true }), false, mod)
+  assert.equal(isPlainClick({ ...click, button: 1 }), false)
+  assert.equal(isPlainClick({ ...click, button: 2 }), false)
+})
+
 test('a route survives the trip through the URL, and junk lands on the overview', () => {
   // Spelled out, not taken from TABS: a tab dropped from that list must fail here.
   const tabs = ['overview', 'graphs', 'targets', 'alerts', 'agents', 'access'] as const
@@ -368,6 +392,26 @@ test('a route survives the trip through the URL, and junk lands on the overview'
   assert.deepEqual(parseRoute('?view=graphs&target=3'), { view: 'detail', detailId: 3 })
   for (const junk of ['?view=signin', '?view=detail', '?target=abc', '?target=0', '?target=-3', '?target=1.5', '?target=1e21', '?target=1abc', '?target=', '?x=1'])
     assert.deepEqual(parseRoute(junk), { view: 'overview', detailId: null }, junk)
+})
+
+test('noDataNote says why a new target is blank, and how long it takes', () => {
+  assert.equal(
+    noDataNote(60),
+    'no measurements in the last hour; a target that was just added reports after its first interval (1 minute)',
+  )
+  assert.equal(noDataNote(0), 'no measurements in the last hour; a target that was just added reports after its first interval')
+})
+
+test('overviewState tells nothing measured from nothing shown and nothing read', () => {
+  const ok = { sent: 10, failed: false }
+  const quiet = { sent: 0, failed: false }
+  const failed = { sent: 0, failed: true }
+  assert.equal(overviewState(0, []), 'unmeasured')
+  assert.equal(overviewState(3, []), 'hidden')
+  assert.equal(overviewState(2, [failed, failed]), 'unread')
+  assert.equal(overviewState(2, [quiet, quiet]), 'unmeasured')
+  assert.equal(overviewState(2, [quiet, failed]), 'unmeasured')
+  assert.equal(overviewState(2, [ok, quiet]), 'measured')
 })
 
 test('rangeWords speaks a range button', () => {
@@ -391,6 +435,41 @@ test('mayChange follows the node, and keeps admin-only settings with an admin', 
   assert.equal(mayChange(editable, true, true), true)
   // The server's word wins over the role either way.
   assert.equal(mayChange(readOnly, true), false)
+})
+
+// root(1) > A(2) > B(3) > C(4); root > D(5); root > E(6) not writable.
+const tree = (writable: (id: number) => boolean = () => true): Target[] =>
+  (
+    [
+      [1, null, ''],
+      [2, 1, 'A'],
+      [3, 2, 'B'],
+      [4, 3, 'C'],
+      [5, 1, 'D'],
+      [6, 1, 'E'],
+    ] as const
+  ).map(([id, parent_id, name]) => ({ id, parent_id, name, sort_order: 0, writable: writable(id) }) as unknown as Target)
+const moveIds = (all: Target[], id: number) =>
+  moveTargets(all, all.find((t) => t.id === id)!).map((t) => t.id)
+
+test('a node can move anywhere except under itself or its own descendants', () => {
+  const all = tree()
+  assert.deepEqual(moveIds(all, 2), [1, 5, 6]) // A: not A, B, C
+  assert.deepEqual(moveIds(all, 3), [1, 2, 5, 6]) // B: not B, C
+  assert.deepEqual(moveIds(all, 4), [1, 2, 3, 5, 6])
+  assert.deepEqual(moveIds(all, 5), [1, 2, 3, 4, 6])
+})
+
+test('a destination the caller may not write is not offered, but the current parent stays', () => {
+  const all = tree((id) => id !== 6 && id !== 2)
+  // D sits under the root; E and A are read-only to this caller.
+  assert.deepEqual(moveIds(all, 5), [1, 3, 4])
+  // B sits under the read-only A: A stays so the select shows where B is.
+  assert.deepEqual(moveIds(all, 3), [1, 2, 5])
+})
+
+test('the order of the list does not matter to what counts as a descendant', () => {
+  assert.deepEqual(moveIds([...tree()].reverse(), 2), [1, 5, 6])
 })
 
 test('the settings the Targets screen keeps with an admin are the ones the server refuses', () => {
@@ -565,6 +644,12 @@ test('probeErrorName reads every kind, and an unknown code as its parts', () => 
   assert.equal(probeErrorName(0x3002), 'DNS SERVFAIL')
   assert.equal(probeErrorName(0x3003), 'DNS NXDOMAIN')
   assert.equal(probeErrorName(0x3000 | 23), 'DNS rcode 23')
+  assert.equal(probeErrorName(0x4001), 'NTP rate limited (RATE)')
+  assert.equal(probeErrorName(0x4002), 'NTP access denied (DENY)')
+  assert.equal(probeErrorName(0x4003), 'NTP access restricted (RSTR)')
+  assert.equal(probeErrorName(0x4004), "NTP kiss-o'-death")
+  assert.equal(probeErrorName(0x4005), 'NTP unsynchronised')
+  assert.equal(probeErrorName(0x4000 | 99), 'NTP reason 99')
   assert.equal(probeErrorName(0x1000 | 99), 'connection error 99')
   assert.equal(probeErrorName(0x7001), 'probe error 28673')
 })
@@ -692,4 +777,116 @@ test('namedFlags drops a bare flag only where its code is named', () => {
   assert.deepEqual(namedFlags(flags, true, false).map((f) => f.label), ['not sent', 'cut short'])
   assert.deepEqual(namedFlags(flags, false, true).map((f) => f.label), ['cut short', 'ICMP errors'])
   assert.deepEqual(namedFlags(flags, false, false), flags)
+})
+
+test('the window round-trips through the search string, and defaults are left out', () => {
+  assert.equal(windowSearch('', { rangeS: DEFAULT_RANGE_S, zoom: null }), '')
+  assert.equal(windowSearch('', { rangeS: 900, zoom: null }), '?range=900')
+  const fixed = { rangeS: 900, zoom: { from: 1000, to: 2000 } }
+  assert.equal(windowSearch('', fixed), '?range=900&from=1000&to=2000')
+  assert.deepEqual(parseWindow(windowSearch('', fixed)), fixed)
+  assert.deepEqual(parseWindow(''), { rangeS: DEFAULT_RANGE_S, zoom: null })
+  // Back to a trailing window removes from and to again.
+  assert.equal(windowSearch('?range=900&from=1000&to=2000', { rangeS: 900, zoom: null }), '?range=900')
+})
+
+test('parseWindow ignores what is not a window', () => {
+  const none = { rangeS: DEFAULT_RANGE_S, zoom: null }
+  for (const junk of ['?from=1000', '?to=2000', '?from=2000&to=1000', '?from=1000&to=1000', '?from=a&to=5', '?from=-5&to=10', '?from=1.5&to=9', '?range=0', '?range=-3', '?range=x'])
+    assert.deepEqual(parseWindow(junk), none, junk)
+  assert.deepEqual(parseWindow('?range=x&from=1000&to=2000'), { rangeS: DEFAULT_RANGE_S, zoom: { from: 1000, to: 2000 } })
+})
+
+test('writing the window and the Graphs choices keeps the other parameters', () => {
+  assert.equal(windowSearch('?view=graphs&foo=bar', { rangeS: 900, zoom: null }), '?view=graphs&foo=bar&range=900')
+  assert.equal(windowSearch('?target=4&foo=bar&range=900', { rangeS: DEFAULT_RANGE_S, zoom: null }), '?target=4&foo=bar')
+  const c = { log: false, compare: true, hidden: [3, 7] }
+  assert.equal(graphsChoicesSearch('?view=graphs&range=900', c), '?view=graphs&range=900&log=0&compare=1&hide=3,7')
+  assert.deepEqual(parseGraphsChoices(graphsChoicesSearch('', c)), c)
+  assert.equal(graphsChoicesSearch('?view=graphs&log=0&compare=1&hide=3', { log: true, compare: false, hidden: [] }), '?view=graphs')
+})
+
+test('parseGraphsChoices defaults to log on, no compare, nothing hidden, and drops bad ids', () => {
+  assert.deepEqual(parseGraphsChoices(''), { log: true, compare: false, hidden: [] })
+  assert.deepEqual(parseGraphsChoices('?log=1&compare=0&hide=3,x,-2,,7'), { log: true, compare: false, hidden: [3, 7] })
+})
+
+test('nextSearch carries the window to a detail screen only from graphs or detail', () => {
+  const graphs = { view: 'graphs', detailId: null } as const
+  const detail = (id: number) => ({ view: 'detail', detailId: id }) as const
+  const overview = { view: 'overview', detailId: null } as const
+  const zoomed = '?view=graphs&range=900&from=1000&to=2000&log=0&hide=3'
+  assert.equal(nextSearch(zoomed, graphs, detail(4), null), '?target=4&range=900&from=1000&to=2000')
+  assert.equal(nextSearch('?target=4&from=1000&to=2000', detail(4), detail(5), null), '?target=5&from=1000&to=2000')
+  assert.equal(nextSearch('?view=graphs', graphs, detail(4), null), '?target=4')
+  assert.equal(nextSearch(zoomed, overview, detail(4), null), '?target=4')
+  assert.equal(nextSearch('', overview, detail(4), '?view=graphs&range=900'), '?target=4')
+})
+
+test('nextSearch brings Graphs back as it was left, and sends other screens to the bare route', () => {
+  const graphs = { view: 'graphs', detailId: null } as const
+  const alerts = { view: 'alerts', detailId: null } as const
+  const overview = { view: 'overview', detailId: null } as const
+  assert.equal(nextSearch('', overview, graphs, null), '?view=graphs')
+  assert.equal(nextSearch('', overview, graphs, '?view=graphs&range=900'), '?view=graphs&range=900')
+  // graphs -> detail -> graphs: the memory wins over the detail's own window.
+  assert.equal(nextSearch('?target=4&range=60', { view: 'detail', detailId: 4 }, graphs, '?view=graphs&log=0'), '?view=graphs&log=0')
+  assert.equal(nextSearch('?view=graphs&range=900', graphs, alerts, '?view=graphs&range=900'), '?view=alerts')
+  assert.equal(nextSearch('?view=graphs&range=900', graphs, overview, '?view=graphs&range=900'), '')
+})
+
+// From alert/manager_test.go TestChildRulesReplaceInherited: a node's own
+// rules replace the ancestor's. The disabled case is not in that test; it
+// follows alert.Resolve (step.go), which asks NearestRuleNode (manager.go)
+// for the nearest node with len(byNode[id]) > 0, enabled or not.
+test('rulesCovering: the nearest node with any rule replaces the inherited ones', () => {
+  const nodes = [
+    { id: 1, parent_id: null },
+    { id: 2, parent_id: 1 },
+    { id: 3, parent_id: 2 },
+  ]
+  const group = { id: 10, target_id: 1, enabled: true }
+  const leaf = { id: 11, target_id: 3, enabled: true }
+  assert.deepEqual(rulesCovering(3, nodes, [group, leaf]), { from: 3, rules: [leaf] })
+  assert.deepEqual(rulesCovering(3, nodes, [group]), { from: 1, rules: [group] })
+  assert.deepEqual(rulesCovering(2, nodes, [group, leaf]), { from: 1, rules: [group] })
+  const off = { id: 12, target_id: 3, enabled: false }
+  assert.deepEqual(rulesCovering(3, nodes, [group, off]), { from: 3, rules: [off] })
+  assert.deepEqual(rulesCovering(3, nodes, []), { from: null, rules: [] })
+})
+
+// The API's shape for a scoped caller: the top of their view has parent_id
+// null, and the node above it is not in the list.
+test('rulesCovering: a scoped view ends at its top node', () => {
+  const nodes = [
+    { id: 2, parent_id: null },
+    { id: 3, parent_id: 2 },
+  ]
+  assert.deepEqual(rulesCovering(3, nodes, []), { from: null, rules: [] })
+  const top = { id: 10, target_id: 2 }
+  assert.deepEqual(rulesCovering(3, nodes, [top]), { from: 2, rules: [top] })
+})
+
+test('guideURL points a release at its own tag and anything else at main', () => {
+  const at = (ref: string) => `https://github.com/Timdebruijn/smokeng/blob/${ref}/docs/reading-graphs.md`
+  assert.equal(guideURL('v0.35.0'), at('v0.35.0'))
+  assert.equal(guideURL('0.35.0'), at('v0.35.0'))
+  for (const v of ['dev', 'unknown', '', undefined, 'v0.35.0-3-gabc1234', 'abc1234-dirty', 'v0.35.0-rc1', 'v0.35']) {
+    assert.equal(guideURL(v), at('main'), String(v))
+  }
+})
+
+test('targetMatches finds a target by title, path or host, in any case', () => {
+  const t = { ...target(null), title: 'Example.org website', path: '/Internet/example-https', host: 'Example.ORG' }
+  for (const q of ['website', 'internet', 'example-https', 'example.org', '']) assert.ok(targetMatches(t, q), q)
+  assert.ok(!targetMatches(t, 'nope'))
+  assert.ok(targetMatches({ ...t, title: null }, 'internet'))
+  assert.ok(!targetMatches({ ...t, title: null }, 'website'))
+  assert.ok(!targetMatches({ ...t, host: null }, 'null'))
+})
+
+test('targetHint adds the path only where a title took its place as the label', () => {
+  const t = { ...target(null), title: 'Site', path: '/a/b', host: 'h.example' }
+  assert.equal(targetHint(t), '/a/b · h.example')
+  assert.equal(targetHint({ ...t, title: null }), 'h.example')
 })

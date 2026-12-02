@@ -66,6 +66,23 @@
   outline-width: 3px;
 }
 
+/* The system's own request for more contrast gets what the setting gives. The
+   two blocks are held together by a test (layout.test.ts). */
+@media (prefers-contrast: more) {
+  :root {
+    --fg: light-dark(#0a1118, #ffffff);
+    --dim: light-dark(#2e3b47, #c9d4de);
+    --border: light-dark(#5a6b7c, #a3b3c2);
+    --control-border: var(--border);
+    --shadow: none;
+    --shadow-pop: 0 10px 30px light-dark(rgba(20, 35, 50, 0.3), rgba(0, 0, 0, 0.8));
+  }
+
+  :focus-visible {
+    outline-width: 3px;
+  }
+}
+
 /* Scales the whole page, graphs included — the canvas is laid out in CSS
    pixels, so it grows with everything else rather than staying a small island
    of unreadable text. */
@@ -95,6 +112,35 @@
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
+}
+
+/* The on-screen confirmation of an action (notify in shared.tsx). Inverted
+   against the page so it reads in either theme and the contrast setting;
+   fixed, never in the way of a click, no fixed height so long texts wrap and
+   text spacing and zoom just make it taller. Centred with auto margins, not
+   left: 50%: that leaves it half the viewport to lay out in, so a path
+   wrapped at 195 px on a phone. The border only shows in forced colours,
+   where the background is taken away. */
+.toast {
+  position: fixed;
+  z-index: 200;
+  bottom: 8px;
+  left: 0;
+  right: 0;
+  width: fit-content;
+  max-width: min(90vw, 480px);
+  margin-inline: auto;
+  box-sizing: border-box;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--fg);
+  color: var(--card);
+  box-shadow: var(--shadow-pop);
+  font-size: 14px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: none;
 }
 
 /* Accessibility menu and the firing bell, both in the header. */
@@ -310,6 +356,26 @@ main:focus {
   padding: 12px;
   font-size: 13px;
   overflow-wrap: anywhere;
+  /* Taller than the screen scrolls inside itself; the browser centres it. */
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+}
+
+.hint-pop p,
+.hint-pop ul {
+  margin: 0 0 8px;
+}
+
+.hint-pop > :last-child {
+  margin-bottom: 0;
+}
+
+.hint-list {
+  padding-left: 1.2em;
+}
+
+.hint-pop a {
+  color: var(--accent-text);
 }
 
 .quality {
@@ -437,12 +503,31 @@ main:focus {
   color: var(--dim);
 }
 
+/* A node's heading on Targets with the way to its graphs beside it. Not
+   .detail-head: that is the head of a target's detail screen. */
+.pane-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  margin: 0 0 0.75rem;
+}
+
 .detail h2 {
   display: flex;
   align-items: baseline;
   gap: 0.6rem;
   font-size: 1rem;
   margin: 0 0 0.75rem;
+}
+
+/* The head carries the margin; a long path wraps instead of pushing the page
+   sideways. After .detail h2, which it has to override. */
+.pane-head h2 {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .detail h3 {
@@ -462,6 +547,22 @@ main:focus {
   align-items: center;
   gap: 0.5rem;
   font-size: 0.85rem;
+}
+
+.field select {
+  /* A long path would otherwise widen the column and the pane with it. */
+  min-width: 0;
+  max-width: 100%;
+}
+
+.field .move {
+  display: flex;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.field .move select {
+  flex: 1 1 auto;
 }
 
 .field.checkbox {
@@ -635,6 +736,11 @@ main:focus {
   max-width: 40rem;
   margin-top: 0.75rem;
   padding: 0.9rem 1rem;
+}
+
+.rule-form .form-title {
+  margin: 0;
+  font-weight: 600;
 }
 
 /* size= does nothing on type=number; this is about what size 3-5 gave, plus the spinner. */
@@ -1472,6 +1578,12 @@ html {
   font-weight: 600;
 }
 
+.panel h3 {
+  font-size: 13px;
+  margin: 14px 0 4px;
+  font-weight: 600;
+}
+
 .setting-line,
 .rule-line {
   display: flex;
@@ -1479,6 +1591,17 @@ html {
   gap: 10px;
   padding: 5px 0;
   font-size: 13px;
+}
+
+.rule-line {
+  flex-wrap: wrap;
+}
+
+/* One state of a rule on its own line, under the rule's name. */
+.alert-state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .setting-line {
@@ -1510,6 +1633,56 @@ html {
 
 .link-title:hover {
   color: var(--accent-text);
+}
+
+/* The tabs, brand, pills, titles and overview rows were written for buttons and
+   are links now. A link has no underline here, and is inline unless told
+   otherwise, which would drop the padding of the ones that are not flex or grid
+   items; a button's box is border-box, centres its text and is inline-block.
+   :where() keeps these at the specificity of the class rules above, so a rule
+   in the phone block or in a container still overrides them. The colour is
+   not repeated: each of those classes already sets it, :visited included. */
+:where(a).tab,
+:where(a).brand,
+:where(a).pill,
+:where(a).link-title,
+:where(a).health-row {
+  text-decoration: none;
+  /* All five: the brand's 44px minimum on a phone counted its padding as a
+     button and not as a link, which made the header 12px taller. */
+  box-sizing: border-box;
+}
+
+:where(a).tab,
+:where(a).pill,
+:where(a).link-title {
+  display: inline-block;
+  text-align: center;
+}
+
+/* A target's path where it is the way to that target: in the firing list, the
+   history and the overview's panels. The text around it stays as it was, so it
+   takes the font and colour of where it stands; the underline is what says it
+   can be followed, since nothing else would. A path has no spaces to break at,
+   and a button does not wrap otherwise. */
+.target-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  max-width: 100%;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--dim);
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+.target-link:hover {
+  color: var(--accent-text);
+  text-decoration-color: currentColor;
 }
 
 /* ── Overview ──────────────────────────────────────────────────────────── */
@@ -1920,6 +2093,12 @@ dialog.modal-host::backdrop {
   font-size: 13.5px;
 }
 
+/* A path beside a host can be longer than a phone is wide: both parts may wrap. */
+.palette-item span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .palette-item.active {
   background: var(--accent-soft);
   color: var(--accent-text);
@@ -2019,14 +2198,13 @@ dialog.modal-host::backdrop {
 }
 
 .series-help {
-  color: var(--muted);
+  color: var(--dim);
   font-size: 0.78rem;
   flex: 1 1 20rem;
 }
 
 .series-readout {
   font-variant-numeric: tabular-nums;
-  color: var(--muted);
   font-size: 0.78rem;
   white-space: nowrap;
 }
@@ -2050,8 +2228,10 @@ dialog.modal-host::backdrop {
   margin: 0;
   padding: 0 2rem;
   text-align: center;
-  color: var(--muted);
+  color: var(--dim);
   font-size: 0.8rem;
+  /* Text over the plot, not a layer on it: a drag or a hover goes to the plot. */
+  pointer-events: none;
 }
 
 .series-picker {
@@ -2062,7 +2242,7 @@ dialog.modal-host::backdrop {
 }
 
 .series-picker label.muted {
-  color: var(--muted);
+  color: var(--dim);
 }
 
 /* ── Phones ────────────────────────────────────────────────────────────── */
@@ -2110,6 +2290,9 @@ dialog.modal-host::backdrop {
 
   .tab {
     flex: none;
+    /* A button centres its label in its height by itself; a link does not. */
+    display: flex;
+    align-items: center;
     min-height: 44px;
     padding: 0 10px;
     /* A tab scrolled into view on focus stops clear of the faded edge. */

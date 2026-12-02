@@ -64,7 +64,7 @@ The class says who may call a route:
 | `DELETE /api/v1/alert-rules/{id}` | write | Delete a rule. |
 | `GET /api/v1/alerts` | read | What is firing now. |
 | `POST /api/v1/alerts/ack` | write | Acknowledge a firing alert, or clear the acknowledgement. |
-| `GET /api/v1/alert-events` | read | Transition history (`?limit=N`). |
+| `GET /api/v1/alert-events` | read | Transition history (`?limit=N`, `?target_id=N`). |
 | `GET /api/v1/alert-baselines` | read | Captured golden references. |
 | `POST /api/v1/alert-rules/{id}/baseline` | write | Capture a golden reference. |
 | `DELETE /api/v1/alert-rules/{id}/baseline` | write | Remove it. |
@@ -133,10 +133,10 @@ An Arrow IPC stream (`application/vnd.apache.arrow.stream`), not JSON.
 | `samples` | list of uint32 | Round-trip times in microseconds, sorted ascending. |
 | `icmp_error` | uint16, nullable | ICMP type and code (`type<<8 \| code`) behind the failures. |
 | `send_error` | uint8, nullable | Why the local side could not send. |
-| `probe_error` | uint16, nullable | Why the interval's failed `tcp`, `http(s)` or `dns` probes got no successful answer, the commonest: kind in the top four bits, detail in the low twelve. Kind 1 is the connection (1 refused, 2 reset, 3 timed out, 4 TLS or certificate rejected, 5 other, 6 closed without a response, 7 no route), kind 2 an HTTP status, kind 3 a DNS response code. Absent from a master before schema 32; a reader should treat absent as null. |
+| `probe_error` | uint16, nullable | Why the interval's failed `tcp`, `http(s)`, `dns` or `ntp` probes got no successful answer, the commonest: kind in the top four bits, detail in the low twelve. Kind 1 is the connection (1 refused, 2 reset, 3 timed out, 4 TLS or certificate rejected, 5 other, 6 closed without a response, 7 no route), kind 2 an HTTP status, kind 3 a DNS response code, kind 4 an NTP reply that carries no time (1 `RATE`, 2 `DENY`, 3 `RSTR`, 4 another kiss code, 5 unsynchronised). Absent from a master before schema 32; a reader should treat absent as null. |
 | `loss_positions` | list of uint16, nullable | Set when the master found the series to lose its probes at fixed places in the send order. The send positions, counted from 1, that lost clearly more than their share; an empty list when the loss leans to one end without a single position standing out. Null when the interval is not flagged. |
 | `loss_window` | uint8, nullable | With `loss_positions`: how many intervals the finding rests on, at most 60. |
-| `ipdv_send`, `ipdv_receive`, `server_processing` | list of int32, nullable | irtt series. Null means not measured, not zero. |
+| `ipdv_send`, `ipdv_receive`, `server_processing`, `phase_connect`, `phase_tls`, `phase_wait`, `clock_offset` | list of int32, nullable | The extra series: irtt's three, the http and https phases, and the ntp clock offset (signed), in microseconds. `server_processing` is also ntp's hold time. Null means not measured, not zero. |
 
 ```bash
 curl -m30 -sf "http://localhost:8080/api/v1/measurements?target_id=7&from=1793000000&to=1793003600" \
@@ -162,7 +162,7 @@ none is absent, not an empty row. Tell the two shapes apart by the fields: only 
 | `flagged` | uint32 | How many intervals carried one. |
 | `positional` | uint32 | How many intervals were flagged as losing probes at fixed send positions (`loss_positions` in a raw read). Not a quality bit, so not counted in `flagged`. |
 | `quantiles` | list of uint32 | The pooled round-trip times in microseconds, sorted ascending: all of them when there are at most 256, otherwise 256 order statistics at evenly spaced ranks, each standing for an equal share of the replies. Every value is a measured sample. |
-| `ipdv_send`, `ipdv_receive`, `server_processing` | list of int32, nullable | The irtt series, pooled the same way. Null where no interval in the column measured the series; empty where intervals measured it with nothing to give. |
+| `ipdv_send`, `ipdv_receive`, `server_processing`, `phase_connect`, `phase_tls`, `phase_wait`, `clock_offset` | list of int32, nullable | The extra series, pooled the same way. Null where no interval in the column measured the series; empty where intervals measured it with nothing to give. |
 | `probe_error` | uint16, nullable | The `probe_error` most of the column's intervals that had one carried, a tie going to the lower code. Null when none had one. |
 | `icmp_error` | uint16, nullable | The same for `icmp_error`, in the raw read's encoding. |
 | `send_error` | uint8, nullable | The same for `send_error`. |
@@ -197,6 +197,11 @@ ask for a shorter window, or more columns.
 `agents`, `retention_s` and more) as `local`, `effective` and `source`. `source` is `"local"`,
 the ancestor that provides the value, or `"outside"` when that ancestor is above the caller's
 scope. A group has `is_group: true` and a null `host`.
+
+`not_measured` is present on a target with a host when the prober refuses it as configured, and
+holds the reason (the same text the log gives: a `tcp` target with no `probe_port`, an `irtt`
+target with no positive send interval, an `ntp` target whose probes are under 2 s apart). It is
+absent when the target is measured, and never on a group.
 
 `writable` says whether the caller may change that node: true where they hold editor through a
 grant on it or an ancestor, and everywhere for a global admin or without authentication. The `role`
@@ -267,17 +272,22 @@ defaults to the target's current family. Any other value is a 400.
 
 ### Alert events
 
-`GET /api/v1/alert-events?limit=50`:
+`GET /api/v1/alert-events?limit=50`, newest first. `target_id=N` returns the newest `limit` events of
+that target alone: the filter is applied before the limit. An id that is not a positive integer is a
+400; a target the caller cannot see gives an empty list. Events are never pruned (retention only
+thins measurements).
 
 ```json
 {
   "events": [
     {"id": 311, "ts": 1793040000, "firing": true, "rule": "loss",
      "describes": "loss > 20% for 3 intervals", "value": 35,
-     "target": "/Home/gateway", "agent_id": 0, "family": "v4"}
+     "target": "/Home/gateway", "target_id": 7, "agent_id": 0, "family": "v4"}
   ]
 }
 ```
+
+`target_id` is absent when the target has since been deleted.
 
 ### Alert rules and silences
 

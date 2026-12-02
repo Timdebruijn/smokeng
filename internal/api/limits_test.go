@@ -222,6 +222,72 @@ func TestTwoMovesThatWouldMakeACycleCannotBothSucceed(t *testing.T) {
 	}
 }
 
+// The UI offers only parents that can hold a node, but the API is the API: a
+// move that would make a cycle, collide with a sibling, go too deep or touch
+// the root is refused here, and a legal move changes the parent and nothing else
+// (the id, which everything else is keyed on, stays).
+func TestAMoveIsHeldToTheShapeOfTheTree(t *testing.T) {
+	f := tenants(t)
+	ctx := context.Background()
+	admin := New(f.st, Options{Alerts: alert.NewManager(f.st, nil)}, fstest.MapFS{})
+	move := func(node, under int64, extra map[string]any) (int, string) {
+		body := map[string]any{"parent_id": under}
+		for k, v := range extra {
+			body[k] = v
+		}
+		return call(t, admin, "PATCH", "/api/v1/targets/"+num(node), body)
+	}
+
+	// A chain of groups down to MaxDepth, so that GemeenteA (two levels of its own
+	// below Klanten: itself and gw) cannot be put under its end.
+	end := f.klanten
+	for d := 3; d <= tree.MaxDepth; d++ {
+		n := tree.Target{ParentID: &end, Name: "deep" + num(int64(d)), Enabled: true}
+		if err := f.st.UpsertTarget(ctx, &n); err != nil {
+			t.Fatal(err)
+		}
+		end = n.ID
+	}
+
+	for _, c := range []struct {
+		name        string
+		node, under int64
+		want        string
+	}{
+		{"under itself", f.groupA, f.groupA, "cycle"},
+		{"under its own descendant", f.groupA, f.hostA, "cycle"},
+		{"onto a sibling's name", f.hostA, f.groupB, "duplicate sibling"},
+		{"the root", 1, f.klanten, "root"},
+		{"too deep", f.groupA, end, "levels deep"},
+		{"under a node that does not exist", f.hostA, 9999, "missing parent"},
+	} {
+		code, body := move(c.node, c.under, nil)
+		if code != http.StatusBadRequest || !strings.Contains(body, c.want) {
+			t.Errorf("%s: %d %.200s, want 400 naming %q", c.name, code, body, c.want)
+		}
+	}
+
+	before, err := f.st.ListTargets(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, body := move(f.hostA, f.groupB, map[string]any{"name": "gw-a"}); code != http.StatusOK {
+		t.Fatalf("a legal move = %d %.200s", code, body)
+	}
+	after, err := f.st.ListTargets(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after) != len(before) {
+		t.Errorf("a move changed the number of targets: %d to %d", len(before), len(after))
+	}
+	for _, n := range after {
+		if n.ID == f.hostA && (n.ParentID == nil || *n.ParentID != f.groupB || n.Name != "gw-a") {
+			t.Errorf("hostA after the move: parent %v name %q", n.ParentID, n.Name)
+		}
+	}
+}
+
 // Rules are defined on a node and go with it. A recursive delete of a subtree
 // holding a rule used to fail part-way: children gone, the node refused by the
 // foreign key, the handler answering 500, and nothing to say what was left.

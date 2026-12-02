@@ -247,3 +247,41 @@ func TestSeriesRoutesRefuseBadQuery(t *testing.T) {
 		}
 	}
 }
+
+// A target the prober refuses says why, through the real route, so the UI can
+// show it instead of an empty graph; a group, which is never probed, does not.
+func TestTargetsSayWhenTheyAreNotMeasured(t *testing.T) {
+	h, _ := newTestServer(t)
+	mk := func(name string, host any, settings map[string]any) map[string]any {
+		t.Helper()
+		code, body := do(t, h, "POST", "/api/v1/targets", map[string]any{
+			"parent_id": 1, "name": name, "host": host, "address_family": "v4", "settings": settings,
+		})
+		if code != http.StatusCreated {
+			t.Fatalf("create %s: %d %v", name, code, body)
+		}
+		return body
+	}
+	ntpBurst := mk("ntp-burst", "192.0.2.1", map[string]any{"probe_type": "ntp"})
+	if why, _ := ntpBurst["not_measured"].(string); !strings.Contains(why, "2 s") {
+		t.Errorf("ntp with default burst settings: not_measured = %v, want it to name 2 s", ntpBurst["not_measured"])
+	}
+	ntpSpread := mk("ntp-spread", "192.0.2.2", map[string]any{
+		"probe_type": "ntp", "probe_mode": "spread", "interval_s": 30, "pings_per_interval": 10})
+	if v, ok := ntpSpread["not_measured"]; ok {
+		t.Errorf("ntp spread, 10 probes in 30 s: not_measured = %v, want none", v)
+	}
+	tcp := mk("tcp-noport", "192.0.2.3", map[string]any{"probe_type": "tcp"})
+	if why, _ := tcp["not_measured"].(string); !strings.Contains(why, "probe_port") {
+		t.Errorf("tcp without a port: not_measured = %v", tcp["not_measured"])
+	}
+	_, list := do(t, h, "GET", "/api/v1/targets", nil)
+	for _, n := range list["targets"].([]any) {
+		n := n.(map[string]any)
+		if n["is_group"] == true {
+			if v, ok := n["not_measured"]; ok {
+				t.Errorf("group %v: not_measured = %v, want none", n["name"], v)
+			}
+		}
+	}
+}

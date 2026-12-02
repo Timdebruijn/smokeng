@@ -76,6 +76,9 @@ func TestAnAgentMeasuresATargetExactlyAsTheMasterWould(t *testing.T) {
 		leaf("tcp", "192.0.2.2", tree.Settings{ProbeType: new("tcp"), ProbePort: new(8443)}),
 		leaf("dns", "192.0.2.3", tree.Settings{ProbeType: new("dns"), DNSQuery: new("example.org"), DNSRRType: new("AAAA")}),
 		leaf("https", "192.0.2.4", tree.Settings{ProbeType: new("https"), HTTPPath: new("/health"), TLSSkipVerify: new(true)}),
+		// Spread 3 s apart: ntp is only measured with probes at least 2 s apart.
+		leaf("ntp", "192.0.2.5", tree.Settings{ProbeType: new("ntp"), ProbePort: new(1123),
+			ProbeMode: new("spread"), PingsPerInterval: new(10)}),
 	}
 
 	srv := httptest.NewServer(api.New(master, api.Options{}, fstest.MapFS{}))

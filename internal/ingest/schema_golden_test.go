@@ -26,6 +26,10 @@ func TestBatchSchemaIsPinned(t *testing.T) {
 		`ipdv_send list<item: int32, nullable> true`,
 		`ipdv_receive list<item: int32, nullable> true`,
 		`server_processing list<item: int32, nullable> true`,
+		`phase_connect list<item: int32, nullable> true`,
+		`phase_tls list<item: int32, nullable> true`,
+		`phase_wait list<item: int32, nullable> true`,
+		`clock_offset list<item: int32, nullable> true`,
 		`probe_error uint16 true`,
 	}
 	var got []string

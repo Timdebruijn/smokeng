@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"bytes"
+	"slices"
 	"testing"
 
 	"github.com/apache/arrow-go/v18/arrow"
@@ -9,6 +10,7 @@ import (
 	"github.com/apache/arrow-go/v18/arrow/ipc"
 	"github.com/apache/arrow-go/v18/arrow/memory"
 
+	"github.com/timdebruijn/smokeng/internal/series"
 	"github.com/timdebruijn/smokeng/internal/store"
 )
 
@@ -338,5 +340,73 @@ func TestDecodeBatchReadsAProbeErrorWithoutAKindAsNone(t *testing.T) {
 	}
 	if out[2].ProbeErr == nil || *out[2].ProbeErr != future {
 		t.Errorf("an unknown kind was dropped: %v", out[2].ProbeErr)
+	}
+}
+
+// The phase series of an http probe survive the wire, and keep apart a series
+// that was measured and empty from one that was never measured.
+func TestBatchCarriesPhaseSeries(t *testing.T) {
+	in := []store.Measurement{
+		{TargetID: 1, TS: 100, Sent: 2, Received: 2, Samples: []uint32{30, 40},
+			Series: map[string][]int32{
+				series.PhaseConnect: {100, 200},
+				series.PhaseTLS:     {500, 600},
+				series.PhaseWait:    {900, 1000},
+			}},
+		// An http target that lost everything: measured, nothing to record.
+		{TargetID: 2, TS: 100, Sent: 1, Received: 0,
+			Series: map[string][]int32{series.PhaseConnect: {}, series.PhaseWait: {}}},
+	}
+	blob, err := EncodeBatch(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := DecodeBatch(blob, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := out[0].Series[series.PhaseTLS]; !slices.Equal(got, []int32{500, 600}) {
+		t.Errorf("phase_tls = %v, want [500 600]", got)
+	}
+	if got := out[0].Series[series.PhaseWait]; !slices.Equal(got, []int32{900, 1000}) {
+		t.Errorf("phase_wait = %v, want [900 1000]", got)
+	}
+	for _, name := range []string{series.PhaseConnect, series.PhaseWait} {
+		if v, ok := out[1].Series[name]; !ok || len(v) != 0 {
+			t.Errorf("%s = %v (present %v), want present and empty", name, v, ok)
+		}
+	}
+	if _, ok := out[1].Series[series.PhaseTLS]; ok {
+		t.Error("phase_tls was never measured and arrived present")
+	}
+}
+
+// A batch carries clock_offset with its sign, and keeps an empty one apart from
+// an absent one.
+func TestBatchCarriesClockOffset(t *testing.T) {
+	blob, err := EncodeBatch([]store.Measurement{
+		{TargetID: 1, TS: 100, Sent: 3, Received: 3, Samples: []uint32{10, 20, 30},
+			Series: map[string][]int32{store.SeriesClockOffset: {-250_000, -1, 250_000}}},
+		{TargetID: 2, TS: 100, Sent: 1, Series: map[string][]int32{store.SeriesClockOffset: {}}},
+		{TargetID: 3, TS: 100, Sent: 1, Received: 1, Samples: []uint32{50}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := DecodeBatch(blob, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out) != 3 {
+		t.Fatalf("got %d measurements, want 3", len(out))
+	}
+	if v := out[0].Series[series.ClockOffset]; !slices.Equal(v, []int32{-250_000, -1, 250_000}) {
+		t.Errorf("clock_offset = %v, want [-250000 -1 250000]", v)
+	}
+	if v, ok := out[1].Series[series.ClockOffset]; !ok || len(v) != 0 {
+		t.Errorf("an empty clock_offset arrived as %v, present %v", v, ok)
+	}
+	if _, ok := out[2].Series[series.ClockOffset]; ok {
+		t.Error("an absent clock_offset arrived present")
 	}
 }

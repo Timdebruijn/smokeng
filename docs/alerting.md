@@ -32,7 +32,26 @@ threshold = 150
 severity = "info"
 ```
 
-Or in the web UI under **Alerts**, as an admin.
+Or in the web UI under **Alerts**, as an admin. A rule there can be edited as well as
+disabled and deleted: Edit opens the form with the rule's values. The node, the metric and, for
+a shape rule, what it is compared against are fixed in the form, because a captured golden
+reference and a firing alert belong to them; to change one of those, delete the rule and add a
+new one. Everything else (name, comparison, threshold, mode, the two interval counts, severity)
+can be changed, and the rule keeps its id, so silences scoped to it keep working.
+
+What an edit does is applied at the next rule reload, within 30 seconds. A firing alert keeps
+firing and keeps its acknowledgement; it clears, and is reported as resolved, only once the
+new condition has failed for as many intervals in a row as the rule's clearing count says, and
+an interval count already part-way is carried over and compared with the new numbers. A golden
+reference is not touched by an edit: it stays captured and is compared against the new
+threshold. Renaming is allowed (a name is unique per node); past events keep the name they were
+recorded under.
+
+A rename or another severity does reach whoever receives the webhook: the rule's name and its
+severity are labels of every alert that is posted. For an alert that is firing at that moment
+the next post carries the new labels, and a receiver such as Alertmanager takes that for a new
+alert: it may notify again, and the alert under the old labels gets no resolve of its own and
+expires there. Change those two on a rule that is quiet, or expect one extra notification.
 
 ## The metrics
 
@@ -222,7 +241,10 @@ it, and its ancestors' rules are ignored.
 This is a deliberate choice. Accumulation makes the effective rule set of a node something
 you reconstruct by reading every ancestor, and makes "this one host is allowed to be
 slower" impossible to express without disabling rules from a distance. With replacement,
-what applies to a node is visible in one place.
+what applies to a node is visible in one place. A target's detail screen shows it: the rules
+that cover the target and where they come from, whether each is firing for it now, and its
+last ten transitions. A disabled rule on a node counts as one of its own rules (it is shown as
+disabled and replaces the inherited ones, but never fires).
 
 The practical consequence: if you want a node to keep the inherited loss rule *and* add a
 latency rule, restate both on that node.
@@ -386,13 +408,16 @@ never posted anywhere. `GET /api/v1/alerts` reports `enabled` (rules are being
 evaluated) and `delivering` (transitions are being posted) as separate facts, so the UI
 never has to guess which one is true.
 
-Currently firing alerts are also visible in the UI under **Alerts**, and the count is
-exported to Prometheus as `smokeng_alerts_firing`. The value in that list is the figure of the
-last interval the rule was evaluated on, so a firing alert can sit beside a figure that no longer
-breaks its rule, until `clear_intervals` such intervals have followed one another. The row then
-adds `back within the rule; clears after N intervals like this in a row`. It says so for loss,
-median, p95 and spread, where the figure is compared with the threshold as it is; for shape and
-bimodality rules, which judge it against a baseline, it says nothing extra. If you would rather alert from
+Currently firing alerts are also visible in the UI under **Alerts**, and in the bell in the
+header. The target's path in each of them, on the Overview and in the history opens that
+target's detail screen; in the history only while the target still exists. The bell has a
+last item that opens Alerts. The count is exported to Prometheus as `smokeng_alerts_firing`.
+The value in the list on Alerts is the figure of the last interval the rule was evaluated on,
+so a firing alert can sit beside a figure that no longer breaks its rule, until
+`clear_intervals` such intervals have followed one another. The row then adds `back within
+the rule; clears after N intervals like this in a row`. It says so for loss, median, p95 and
+spread, where the figure is compared with the threshold as it is; for shape and bimodality
+rules, which judge it against a baseline, it says nothing extra. If you would rather alert from
 Prometheus, scrape [`/metrics`](operations.md) and skip the webhook entirely.
 
 Webhook delivery is the only notifier implemented. Email and chat integrations are

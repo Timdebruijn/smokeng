@@ -37,12 +37,19 @@ func (s *SQLite) RecordAlertEvents(ctx context.Context, events []alert.Event) er
 
 // ListAlertEvents returns the most recent transitions, newest first.
 func (s *SQLite) ListAlertEvents(ctx context.Context, limit int) ([]alert.Event, error) {
+	return s.ListAlertEventsFor(ctx, 0, limit)
+}
+
+// ListAlertEventsFor is ListAlertEvents for one target; 0 means every target.
+// The filter is part of the query, ahead of the limit, so that limit counts
+// that target's events and not the newest ones of all targets.
+func (s *SQLite) ListAlertEventsFor(ctx context.Context, targetID int64, limit int) ([]alert.Event, error) {
 	if limit <= 0 || limit > 1000 {
 		limit = 200
 	}
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, ts, rule_id, target_id, agent_id, family, firing, rule_name, describes, value
-		FROM alert_events ORDER BY ts DESC, id DESC LIMIT ?`, limit)
+		FROM alert_events WHERE ? = 0 OR target_id = ? ORDER BY ts DESC, id DESC LIMIT ?`, targetID, targetID, limit)
 	if err != nil {
 		return nil, err
 	}

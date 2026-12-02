@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { keepInView } from './shared'
+import { keepInView, useLookTick } from './shared'
 
 /**
  * Presentation settings that belong to the person reading the graphs rather
@@ -56,9 +56,11 @@ export function useA11y(): [A11yState, (k: keyof A11yState) => void] {
 
   useEffect(() => {
     const el = document.documentElement
+    // Only a write that changes something: setting an attribute to the value
+    // it has still counts as a mutation, and every plot draws again on one.
     const set = (attr: string, on: boolean, value: string) => {
-      if (on) el.setAttribute(attr, value)
-      else el.removeAttribute(attr)
+      if (on && el.getAttribute(attr) !== value) el.setAttribute(attr, value)
+      else if (!on && el.hasAttribute(attr)) el.removeAttribute(attr)
     }
     set('data-contrast', state.contrast, 'high')
     set('data-textsize', state.largeText, 'large')
@@ -80,7 +82,7 @@ const ROWS: { key: keyof A11yState; label: string; hint: string }[] = [
   {
     key: 'contrast',
     label: 'Higher contrast',
-    hint: 'Darker text and stronger borders, and no shadows to soften them.',
+    hint: 'Darker text and stronger borders, no shadows to soften them, and plots in plainer strokes.',
   },
   {
     key: 'largeText',
@@ -105,6 +107,9 @@ export default function A11yMenu({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  // Renders again when the system's own contrast setting changes, which the
+  // first row reports.
+  useLookTick()
   return (
     <div className="a11y">
       <button
@@ -119,15 +124,29 @@ export default function A11yMenu({
       {open && (
         <div id="a11y-popover" className="popover a11y-popover" ref={keepInView}>
           <p className="popover-title">Accessibility</p>
-          {ROWS.map((r) => (
-            <label key={r.key} className="a11y-row">
-              <input type="checkbox" checked={state[r.key]} onChange={() => onToggle(r.key)} />
-              <span>
-                <span className="a11y-label">{r.label}</span>
-                <span className="hint small">{r.hint}</span>
-              </span>
-            </label>
-          ))}
+          {ROWS.map((r) => {
+            // The stylesheet and the plots follow the system's own request for
+            // more contrast, so this box cannot turn it off: say so and show
+            // it as on.
+            const bySystem = r.key === 'contrast' && matchMedia('(prefers-contrast: more)').matches
+            return (
+              <label key={r.key} className="a11y-row">
+                <input
+                  type="checkbox"
+                  checked={state[r.key] || bySystem}
+                  disabled={bySystem}
+                  onChange={() => onToggle(r.key)}
+                />
+                <span>
+                  <span className="a11y-label">{r.label}</span>
+                  <span className="hint small">
+                    {r.hint}
+                    {bySystem && ' On because your system asks for more contrast.'}
+                  </span>
+                </span>
+              </label>
+            )
+          })}
           <p className="hint small a11y-note">Saved on this device.</p>
         </div>
       )}

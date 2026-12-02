@@ -42,6 +42,19 @@ export function csvCell(v: string | number): string {
 // on Overview as on Graphs.
 export const REFRESH_MS = 10_000
 
+const REPO_URL = 'https://github.com/Timdebruijn/smokeng'
+
+/**
+ * Where the guide to reading a plot lives. A release links to the guide as it
+ * was at that tag, so the page matches the screen; a build that is not a
+ * release (dev, a commit hash, v0.35.0-3-gabc) has no tag to point at, so it
+ * links to main.
+ */
+export function guideURL(version?: string): string {
+  const tag = /^v?(\d+\.\d+\.\d+)$/.exec(version ?? '')
+  return `${REPO_URL}/blob/${tag ? `v${tag[1]}` : 'main'}/docs/reading-graphs.md`
+}
+
 export const RANGES: { label: string; seconds: number }[] = [
   { label: '15m', seconds: 900 },
   { label: '1h', seconds: 3600 },
@@ -50,6 +63,33 @@ export const RANGES: { label: string; seconds: number }[] = [
   { label: '7d', seconds: 7 * 86400 },
   { label: '30d', seconds: 30 * 86400 },
 ]
+
+/**
+ * What the overview can honestly say about its figures. "Nothing measured"
+ * (no targets, or every series read fine and sent nothing) is not "nothing
+ * shown" (the family filter emptied the list) and not "nothing learned" (every
+ * read failed); each needs its own words, and none may read as a clean result.
+ */
+export function overviewState(
+  targets: number,
+  shown: { sent: number; failed: boolean }[],
+): 'unmeasured' | 'hidden' | 'unread' | 'measured' {
+  if (targets === 0) return 'unmeasured'
+  if (shown.length === 0) return 'hidden'
+  if (shown.every((r) => r.failed)) return 'unread'
+  return shown.some((r) => r.sent > 0) ? 'measured' : 'unmeasured'
+}
+
+/**
+ * What a row says when its window holds no interval at all: a target added a
+ * moment ago reports after its first interval, and a blank row says nothing. The
+ * frontend does not know a target's age (Target has no creation time), so the
+ * sentence has to be true of an old target whose agent died as well.
+ */
+export function noDataNote(intervalS: number): string {
+  const every = intervalS > 0 ? ` (${rangeWords(intervalS)})` : ''
+  return `no measurements in the last hour; a target that was just added reports after its first interval${every}`
+}
 
 /**
  * 21600 -> "6 hours": the spoken form of a window's length, exact to the
@@ -280,6 +320,90 @@ export function routeSearch(r: Route): string {
   return r.view === 'overview' ? '' : `?view=${r.view}`
 }
 
+/** Whether a click on a link is for the page to handle. With a modifier key, or
+ *  from a button other than the primary one, the browser's own behaviour is
+ *  what was asked for: a new tab or window, a download. */
+export function isPlainClick(e: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }): boolean {
+  return e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey
+}
+
+/** The trailing window a screen starts with, and the one the URL leaves out. */
+export const DEFAULT_RANGE_S = 3600
+
+export type Zoom = { from: number; to: number }
+
+/** Sets or removes parameters and keeps every other one as it is. Commas stay
+ *  readable, so a hide list reads ?hide=3,7. */
+function setParams(search: string, changes: Record<string, string | null>): string {
+  const p = new URLSearchParams(search)
+  for (const [k, v] of Object.entries(changes)) {
+    if (v === null) p.delete(k)
+    else p.set(k, v)
+  }
+  const s = p.toString().replaceAll('%2C', ',')
+  return s ? `?${s}` : ''
+}
+
+function positiveInt(v: string | null): number | null {
+  if (v === null || !/^\d+$/.test(v)) return null
+  const n = Number(v)
+  return Number.isSafeInteger(n) && n > 0 ? n : null
+}
+
+/** The time window a query string names: ?range=900 is a trailing window of
+ *  that many seconds, ?from=…&to=… (epoch seconds) a fixed one. Anything
+ *  invalid is ignored, as in parseRoute, and the default window is shown. */
+export function parseWindow(search: string): { rangeS: number; zoom: Zoom | null } {
+  const p = new URLSearchParams(search)
+  const rangeS = positiveInt(p.get('range')) ?? DEFAULT_RANGE_S
+  const from = positiveInt(p.get('from'))
+  const to = positiveInt(p.get('to'))
+  return { rangeS, zoom: from !== null && to !== null && from < to ? { from, to } : null }
+}
+
+/** The inverse of parseWindow, applied to the current search: defaults are
+ *  left out and other parameters stay. range is kept beside from and to, so
+ *  that resetting the zoom goes back to it. A trailing window never writes
+ *  from and to: they move on every refresh. */
+export function windowSearch(search: string, w: { rangeS: number; zoom: Zoom | null }): string {
+  return setParams(search, {
+    range: w.rangeS === DEFAULT_RANGE_S ? null : String(w.rangeS),
+    from: w.zoom ? String(w.zoom.from) : null,
+    to: w.zoom ? String(w.zoom.to) : null,
+  })
+}
+
+/** What the Graphs screen shows besides the window: the log scale (on unless
+ *  ?log=0), compare (?compare=1) and the targets unticked in the list (?hide=3,7). */
+export function parseGraphsChoices(search: string): { log: boolean; compare: boolean; hidden: number[] } {
+  const p = new URLSearchParams(search)
+  const hidden = (p.get('hide') ?? '').split(',').map(positiveInt).filter((n) => n !== null)
+  return { log: p.get('log') !== '0', compare: p.get('compare') === '1', hidden }
+}
+
+/** The inverse of parseGraphsChoices, with the same rules as windowSearch. */
+export function graphsChoicesSearch(search: string, c: { log: boolean; compare: boolean; hidden: number[] }): string {
+  return setParams(search, {
+    log: c.log ? null : '0',
+    compare: c.compare ? '1' : null,
+    hide: c.hidden.length ? c.hidden.join(',') : null,
+  })
+}
+
+/**
+ * The search string for a change of screen. A detail screen opened from a plot
+ * shows the window that plot showed. Graphs comes back as it was left, from
+ * `graphsMemory`, when there is one. Every other screen is the bare route.
+ */
+export function nextSearch(current: string, from: Route, to: Route, graphsMemory: string | null): string {
+  if (to.detailId !== null) {
+    const carries = from.view === 'graphs' || from.view === 'detail'
+    return carries ? windowSearch(routeSearch(to), parseWindow(current)) : routeSearch(to)
+  }
+  if (to.view === 'graphs' && graphsMemory !== null) return graphsMemory
+  return routeSearch(to)
+}
+
 /**
  * Pooled over the whole window, from the samples themselves. With no replies
  * every quantile would otherwise read as 0 — not "unknown", but a specific,
@@ -346,6 +470,9 @@ export function afterName(label: string | undefined): string {
   return label ? ` · ${label}` : ''
 }
 
+/** What a control that opens a target's detail screen is called: its visible path, plus what it does. */
+export const openTargetName = (path: string) => `Open ${path}`
+
 /** "loss on /Production/web, local · v4": one alert, named for a control that acts on it. */
 export function alertName(a: { rule: string; target: string; agent?: string; family?: string }): string {
   const series = seriesLabel(a.agent, a.family)
@@ -361,7 +488,7 @@ const USERSPACE_FLAGS = 0b11
  * with a reply.
  * tcp, http(s) and irtt are timed around a userspace call or handed a duration,
  * so the pair is how they work, and a dot that can never be green says
- * nothing. icmp and dns are stamped by the kernel: there the pair means that
+ * nothing. icmp, dns and ntp are stamped by the kernel: there the pair means that
  * failed, and it counts.
  */
 export function countedFlags(flags: number, probeType: unknown): number {
@@ -422,6 +549,24 @@ export function measurementLabel(s: { sent?: number; loss?: number; flagged?: nu
 // viewer for an editor of one subtree.
 export function mayChange(target: Pick<Target, 'writable'>, isAdmin: boolean, adminOnly = false): boolean {
   return target.writable && (isAdmin || !adminOnly)
+}
+
+/**
+ * Where a node can be moved to, in tree order: every node except itself and
+ * everything beneath it (a node under its own descendant is a cycle), and
+ * except where the caller may not write, because the server holds a move to a
+ * write on both ends. The current parent stays in the list even when it is not
+ * writable, so the select can show where the node is. Depth is left to the
+ * server, which knows the limit and counts the whole subtree.
+ */
+export function moveTargets(targets: Target[], node: Target): Target[] {
+  const below = new Set<number>([node.id])
+  // orderedTargets lists a parent before its children, so one pass finds them all.
+  const ordered = orderedTargets(targets)
+  for (const { target } of ordered) if (target.parent_id !== null && below.has(target.parent_id)) below.add(target.id)
+  return ordered
+    .map((o) => o.target)
+    .filter((t) => !below.has(t.id) && (t.writable || t.id === node.parent_id))
 }
 
 /** The group a target is listed under: its path minus the last segment, '' for the top level. */
@@ -755,4 +900,45 @@ export function seriesNotes(
     ...probeErrorCounts(s).map((e) => note(probeErrorName(e.code), e, probes)),
     ...(positional.count > 0 ? [note('positional loss', positional)] : []),
   ]
+}
+
+/**
+ * The rules that cover a target, the way alert.Resolve decides: the nearest
+ * node on the way up, the target itself included, that defines any rule at all
+ * defines the whole set, and the ancestors' rules are ignored. "Any" includes a
+ * disabled rule: it is not skipped, it just never fires, so it silences what
+ * would have been inherited. `from` is that node, null when no rule applies.
+ */
+export function rulesCovering<R extends { target_id: number }>(
+  targetId: number,
+  nodes: { id: number; parent_id: number | null }[],
+  rules: R[],
+): { from: number | null; rules: R[] } {
+  const byId = new Map(nodes.map((n) => [n.id, n]))
+  let cur = byId.get(targetId)
+  while (cur) {
+    const id = cur.id
+    const own = rules.filter((r) => r.target_id === id)
+    if (own.length > 0) return { from: id, rules: own }
+    // A scoped caller's top node has parent_id null whatever is above it, so
+    // the walk ends there without saying that anything lies further up.
+    const up = cur.parent_id === null ? undefined : byId.get(cur.parent_id)
+    if (!up) break
+    cur = up
+  }
+  return { from: null, rules: [] }
+}
+
+/**
+ * Whether a target answers to the typed text (already trimmed and lower-cased):
+ * by its title, its path or its host. Graphs, Alerts and the bell show the
+ * path, so a target with a title must still be found by it.
+ */
+export function targetMatches(t: Target, q: string): boolean {
+  return [t.title, t.path, t.host].some((v) => (v ?? '').toLowerCase().includes(q))
+}
+
+/** The palette row's second line: the path as well when a title replaced it as the label. */
+export function targetHint(t: Target): string {
+  return t.title != null ? `${t.path} · ${t.host ?? ''}` : (t.host ?? '')
 }
