@@ -146,9 +146,9 @@ The address holds the window and the choices on the graphs view. `range` is the 
 window in seconds (left out at 1h), `from` and `to` a fixed window in epoch seconds, `log=0`
 linear latency, `compare=1` compare, and `hide=3,7` the targets unticked in the list. A
 detail view takes `range`, `from`, `to` and `log=0` too, and opening a detail view from the
-graphs view or from another detail view carries them along. Copying the address shares exactly that
-view, and it survives a reload and a trip to another tab; choosing a window adds no
-history entries. A trailing window is not frozen in the address, only its length.
+graphs view or from another detail view carries them along. Copying the address shares
+exactly that view, and it survives a reload and a trip to another tab; choosing a window
+adds no history entries. A trailing window is not frozen in the address, only its length.
 
 The graphs view and the detail view have the same controls for the window: the range buttons,
 `log`, `live`, `custom`, `zoom out`, a label that says which window is on screen, and
