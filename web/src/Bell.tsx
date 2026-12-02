@@ -3,6 +3,7 @@ import { announce, StatusDot, notify, NavLink } from './shared'
 import { afterName, alertKey, alertName, countUnacked, firingAnnouncement, openTargetName, seriesLabel } from './util'
 import { acknowledgeAlert, fetchFiringAlerts, type FiringAlert } from './api'
 import { keepInView } from './shared'
+import { fmtTime } from './format'
 
 /**
  * What is firing, reachable from every page.
@@ -113,7 +114,7 @@ export default function Bell({
                 const where =
                   a.target +
                   afterName(seriesLabel(a.agent, a.family)) +
-                  (a.since ? ` · since ${new Date(a.since * 1000).toLocaleTimeString()}` : '') +
+                  (a.since ? ` · since ${fmtTime(a.since)}` : '') +
                   (a.silenced ? ' · silenced' : a.acked && a.acked_by ? ` · ack ${a.acked_by}` : '')
                 return (
                   <li key={alertKey(a)} className={muted ? 'bell-item acked' : 'bell-item'}>

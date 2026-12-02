@@ -24,7 +24,7 @@ import {
   type SettingValue,
   type Target,
 } from './api'
-import { fmtLoss, fmtUs, fmtDuration } from './format'
+import { fmtDateTime, fmtLoss, fmtUs, fmtDuration } from './format'
 import { Stat, StatusDot, ErrorText, NavLink, LivePill, ResetZoom, downloadCSV, useTimeWindow, PlotHelp, LogPill, SpanLabel, useCustomRange } from './shared'
 import {
   RANGES,
@@ -443,8 +443,8 @@ function FiringLine({ a }: { a: FiringAlert }) {
         {a.silenced ? 'silenced' : a.acked ? 'acknowledged' : 'firing'}
         {afterName(seriesLabel(a.agent, a.family))}: {a.metric} is{' '}
         {a.metric === 'loss' ? fmtLoss(a.value) : `${a.value.toFixed(2)}${metricUnit(a.metric)}`}
-        {a.since ? `, since ${new Date(a.since * 1000).toLocaleString()}` : ''}
-        {a.silenced && a.silenced_until ? `, silenced until ${new Date(a.silenced_until * 1000).toLocaleString()}` : ''}
+        {a.since ? `, since ${fmtDateTime(a.since)}` : ''}
+        {a.silenced && a.silenced_until ? `, silenced until ${fmtDateTime(a.silenced_until)}` : ''}
       </span>
     </div>
   )
@@ -607,7 +607,7 @@ function AlertsPanel({ target, refreshKey }: { target: Target; refreshKey: numbe
                 <strong>{e.rule}</strong>
                 <span className="hint small">{afterName(e.family)}</span>
               </span>
-              <span className="mono">{new Date(e.ts * 1000).toLocaleString()}</span>
+              <span className="mono">{fmtDateTime(e.ts)}</span>
             </li>
           ))}
         </ul>
@@ -824,8 +824,8 @@ function AvailabilityPanel({ target, families }: { target: Target; families: (Fa
                         <tbody>
                           {r.downtime.map((e, i) => (
                             <tr key={i}>
-                              <td className="mono">{new Date(e.start_ts * 1000).toLocaleString()}</td>
-                              <td className="dim mono">→ {new Date(e.end_ts * 1000).toLocaleString()}</td>
+                              <td className="mono">{fmtDateTime(e.start_ts)}</td>
+                              <td className="dim mono">→ {fmtDateTime(e.end_ts)}</td>
                               <td>{fmtDur(e.duration_s)}</td>
                             </tr>
                           ))}

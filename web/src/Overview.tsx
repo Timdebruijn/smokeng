@@ -10,7 +10,7 @@ import {
   type FiringAlert,
   type Target,
 } from './api'
-import { fmtLoss, fmtUs } from './format'
+import { fmtLoss, fmtTime, fmtUs } from './format'
 import { Stat, StatusDot, ErrorText, LivePill, NavLink, useLiveRefresh, TargetLink } from './shared'
 import {
   afterName,
@@ -158,7 +158,7 @@ export default function Overview({
               const s = await fetchSeries(x.target.id, x.agentId, now - WINDOW_S, now, undefined, x.family)
               // Read without columns, so interval by interval: one row is one interval.
               const at = (ts: number) =>
-                new Date(ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+                fmtTime(ts, false)
               const notes = [
                 // An empty window is not a problem to flag, but a blank row says
                 // nothing; a target added a minute ago looks exactly like this.

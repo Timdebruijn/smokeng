@@ -11,6 +11,7 @@ import {
   type NewAgentToken,
 } from './api'
 import { ConfirmButton, StatusDot, useAction, useFormError, useCopy, useParkedFocus, ErrorText } from './shared'
+import { fmtDateTime } from './format'
 import { agentCannotMeasureNote, agentQuietNote, relativeTime } from './util'
 
 const TTL_OPTIONS: { seconds: number; label: string }[] = [
@@ -285,7 +286,7 @@ function TokenRow({
       <td className="dim">
         {state === 'unspent' && (
           <>
-            expires <span className="mono">{new Date(token.expires_at * 1000).toLocaleString()}</span>
+            expires <span className="mono">{fmtDateTime(token.expires_at)}</span>
           </>
         )}
         {state === 'spent' && (
@@ -294,14 +295,14 @@ function TokenRow({
             {token.used_at && (
               <>
                 {' · '}
-                <span className="mono">{new Date(token.used_at * 1000).toLocaleString()}</span>
+                <span className="mono">{fmtDateTime(token.used_at)}</span>
               </>
             )}
           </>
         )}
         {state === 'expired' && (
           <>
-            expired <span className="mono">{new Date(token.expires_at * 1000).toLocaleString()}</span>
+            expired <span className="mono">{fmtDateTime(token.expires_at)}</span>
           </>
         )}
       </td>

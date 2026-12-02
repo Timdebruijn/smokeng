@@ -60,7 +60,6 @@ The round that would cover most of this is written out in [Testing accessibility
 - **Turning the comparison on or off** changes the plots without a message. (WCAG 4.1.3)
 - **Wider text spacing on Targets.** With the text spacing of WCAG 1.4.12, the settings table makes the page scroll sideways at a window width of about 900 px. No text is lost.
 - **The count on the bell** is of the firing alerts that are neither acknowledged nor silenced, and its name calls that "alerts firing". The Firing tile on the Overview counts all of them, so after an acknowledgement or a silence the two differ.
-- **Times in two notations.** The line under the Graphs toolbar, and the times in the bell menu, on Alerts, on Agents and on a target's page, follow the language of the browser, which can mean a 12-hour clock. The flag notes on the Overview and the text summaries of the plots always use 24 hours.
 - **Two small checkboxes.** In the Add target form the boxes that choose the agents are 13 px in a label 18 px high, under the 24 px asked for. (WCAG 2.5.8)
 - **Text sizes set in pixels.** About two thirds of the text sizes do not follow the default font size set in the browser. Zooming the page does, and so does the larger text of the `Aa` menu.
 - **Wording.** A rule that fires after one interval reads "for 1 intervals", and the availability on a target's page counts "outage(s)" whatever the number. The explanation above the rules on Alerts is one paragraph of about a hundred words.
