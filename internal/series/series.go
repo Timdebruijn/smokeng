@@ -32,10 +32,21 @@ const (
 	// ServerProcessing is how long the far end held each packet between
 	// receiving it and replying. It separates a slow peer from a slow path.
 	ServerProcessing = "server_processing"
+	// PhaseConnect is how long the TCP handshake of an http or https probe
+	// took, from the connect starting to the kernel completing it: one round
+	// trip to the target and nothing of the service.
+	PhaseConnect = "phase_connect"
+	// PhaseTLS is the TLS handshake of an https probe, from its start to its
+	// end. It holds the handshake's round trips and the cryptography on both
+	// sides, the prober's own included.
+	PhaseTLS = "phase_tls"
+	// PhaseWait is the time from the request being written to the first byte of
+	// the response: one round trip plus however long the server took to answer.
+	PhaseWait = "phase_wait"
 )
 
 // All lists every series name, in the order a UI should offer them.
-var All = []string{IPDVSend, IPDVReceive, ServerProcessing}
+var All = []string{IPDVSend, IPDVReceive, ServerProcessing, PhaseConnect, PhaseTLS, PhaseWait}
 
 // Valid reports whether name is a series smokeng knows how to record. An
 // unknown name is refused at the door rather than stored and later rendered as

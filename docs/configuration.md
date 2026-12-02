@@ -155,6 +155,13 @@ All of these are inheritable, and all are valid in `[defaults]` and in any `[tar
 table. "Types" says which probe types read the setting; a setting that does not apply to a
 type is stored and ignored. What each type measures: [Probes](probes.md).
 
+TOML, the API and the CLI take the `_s` settings in plain seconds. The web UI also accepts a
+whole number with a unit for `interval_s`, `trace_interval_s` and `retention_s`: `s`, `m`, `h`,
+`d` or `w`, in either case, with an optional space (`90`, `5m`, `12h`, `30 d`). A bare number is
+seconds, and combinations such as `1h30m` and fractions are refused. The UI shows a stored value
+in the largest unit that divides it exactly (`2592000` as `30d`), and still sends and stores
+seconds, so the limits above apply to the value in seconds.
+
 | Key | Types | Type | Root default | Constraint | Meaning |
 | --- | --- | --- | --- | --- | --- |
 | `probe_type` | all | string | `"icmp"` | `icmp`, `dns`, `tcp`, `http`, `https`, `irtt` | What the probes of an interval are |
@@ -173,7 +180,7 @@ type is stored and ignored. What each type measures: [Probes](probes.md).
 | `agents` | all | array | `["local"]` | every name must be enrolled | Which vantage points measure this target |
 | `trace_interval_s` | path discovery | int | `300` | 0, or 30 – 604 800 | Seconds between traceroutes; `0` disables path discovery |
 | `retention_s` | all | int | `0` | 0, or 3600 – 315 360 000 | Seconds to keep raw measurements; `0` keeps them forever. Older intervals are deleted whole, never downsampled; see [Operations](operations.md). Admin-only to set |
-| `graph_series` | `irtt` | string | `all` | `all`, `""`, or names | Which extra per-packet distributions are drawn. Display only |
+| `graph_series` | `irtt`, `http`, `https` | string | `all` | `all`, `""`, or names | Which extra per-packet distributions are drawn. Display only |
 | `positional_loss` | all | string | `"exclude"` | `exclude` or `flag_only` | Whether alert rules on loss read intervals flagged `positional loss` (loss at fixed send positions, as a target's ICMP rate limiter produces) as having no loss. `flag_only` counts them like any other. See [Alerting](alerting.md#loss-at-fixed-send-positions) |
 
 `agents` is checked against the agents you have enrolled. A name that matches none is refused,
@@ -184,14 +191,18 @@ the tree is deliberately applied before the agents that will serve it. A space-s
 
 ### `graph_series`
 
-An `irtt` session measures more per packet than the round trip. smokeng stores all of it; this
-setting chooses what is drawn.
+Some probe types measure more than the round trip: an `irtt` session measures more per packet,
+and `http` and `https` record where the time of each request went. smokeng stores all of it;
+this setting chooses what is drawn.
 
 | Series | What it is |
 | --- | --- |
 | `ipdv_send` | How much later or earlier each packet reached the far end than the one before it |
 | `ipdv_receive` | The same on the way back |
 | `server_processing` | How long the far end held each packet before replying |
+| `phase_connect` | `http`, `https`: the TCP handshake |
+| `phase_tls` | `https`: the TLS handshake |
+| `phase_wait` | `http`, `https`: from the request written to the first byte of the response |
 
 ```toml
 graph_series = "all"                      # every series that has data (the default)

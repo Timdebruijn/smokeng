@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { announce, StatusDot } from './shared'
-import { afterName, alertKey, alertName, countUnacked, firingAnnouncement, seriesLabel } from './util'
+import { announce, StatusDot, notify } from './shared'
+import { afterName, alertKey, alertName, countUnacked, firingAnnouncement, openTargetName, seriesLabel } from './util'
 import { acknowledgeAlert, fetchFiringAlerts, type FiringAlert } from './api'
 import { keepInView } from './shared'
 
@@ -20,10 +20,12 @@ export default function Bell({
   open,
   onOpenChange,
   onOpenAlerts,
+  onOpenDetail,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   onOpenAlerts: () => void
+  onOpenDetail: (targetId: number) => void
 }) {
   const [alerts, setAlerts] = useState<FiringAlert[]>([])
   // Whether transitions are posted anywhere, not whether they are evaluated:
@@ -60,7 +62,7 @@ export default function Bell({
   const ack = async (a: FiringAlert) => {
     await acknowledgeAlert(a, !a.acked)
     await poll() // reflect the new state at once rather than waiting 30s
-    announce(`${a.acked ? 'Unacknowledged' : 'Acknowledged'} ${alertName(a)}`)
+    notify(`${a.acked ? 'Unacknowledged' : 'Acknowledged'} ${alertName(a)}`)
   }
 
   // The badge counts what still needs attention: alerts that are neither
@@ -107,19 +109,26 @@ export default function Bell({
             <ul className="plain-list" role="list">
               {alerts.map((a) => {
                 const muted = a.acked || a.silenced
+                const what = `${a.rule} — ${a.describes}`
+                const where =
+                  a.target +
+                  afterName(seriesLabel(a.agent, a.family)) +
+                  (a.since ? ` · since ${new Date(a.since * 1000).toLocaleTimeString()}` : '') +
+                  (a.silenced ? ' · silenced' : a.acked && a.acked_by ? ` · ack ${a.acked_by}` : '')
                 return (
                   <li key={alertKey(a)} className={muted ? 'bell-item acked' : 'bell-item'}>
-                    <button className="bell-row" onClick={onOpenAlerts}>
+                    {/* The name starts with what the row does and then carries the
+                        visible text whole, with the state the dot only shows. */}
+                    <button
+                      className="bell-row"
+                      aria-label={`${openTargetName(a.target)}: ${muted ? 'acknowledged or silenced' : 'firing'}, ${what}, ${where}`}
+                      onClick={() => onOpenDetail(a.target_id)}
+                    >
                       <span className="bell-rule">
                         <StatusDot className={muted ? 'dot' : 'dot firing'} label={muted ? 'acknowledged or silenced' : 'firing'} />
-                        {a.rule} — {a.describes}
+                        {what}
                       </span>
-                      <span className="hint small mono">
-                        {a.target}
-                        {afterName(seriesLabel(a.agent, a.family))}
-                        {a.since ? ` · since ${new Date(a.since * 1000).toLocaleTimeString()}` : ''}
-                        {a.silenced ? ' · silenced' : a.acked && a.acked_by ? ` · ack ${a.acked_by}` : ''}
-                      </span>
+                      <span className="hint small mono">{where}</span>
                     </button>
                     {/* A silence is managed on the Alerts page, so the bell only
                         offers the per-episode acknowledge. */}
@@ -138,6 +147,9 @@ export default function Bell({
               })}
             </ul>
           )}
+          <button className="popover-item" onClick={onOpenAlerts}>
+            Open the Alerts page
+          </button>
         </div>
       )}
     </div>

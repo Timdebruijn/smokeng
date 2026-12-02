@@ -224,16 +224,28 @@ Six types, all built:
 | `http` / `https` | Request to response headers | Service latency including TLS, for the thing users actually wait on |
 | `irtt` | A UDP session against `irtt server` | Ordinary UDP: not control-plane rate-limited like ICMP, and never answered by a middlebox |
 
-**IRTT's one-way delays are not stored.** The type was admitted partly because it can say
-*which* direction is slow, and that capability is deliberately left on the floor: a
-measurement here is one distribution per interval, and a second and third distribution per
-row would change what a measurement *is* rather than add to it. Storing it properly means
-revisiting §6, not widening a column.
+**IRTT's absolute one-way delays are not stored; what holds without synchronised clocks is.**
+The type was admitted partly because it can say *which* direction is slow. Beside the round
+trip smokeng keeps the inter-packet delay variation of each direction and the time the far end
+held each packet, as extra series in a table of their own (`measurement_series`), so a
+measurement's row is still one distribution. Absolute one-way delay is left out: it subtracts
+one host's wall clock from another's, and is wrong by however far the two have drifted.
 
 **IRTT is also the one type that is not N independent probes.** It is a session: the far
 end paces the train and reports every packet, so the engine calls it once per interval
 rather than once per probe. It still honours `probe_mode` — switching a target between
 `icmp` and `irtt` changes what the packets are, not when they leave.
+
+**http and https also record where a request's time went.** Three extra series in µs,
+`phase_connect`, `phase_tls` (https only) and `phase_wait`, are stamped by `httptrace` hooks
+around the same request; the sample is still the span from the start of the request to the
+headers and does not depend on them. The stamps live on the probe's ping and `finalize`
+builds the series from exactly the pings whose sample it kept, so a probe dropped as too slow
+or as a clock step takes its phases with it. A phase that did not fire or came out negative is
+left out of that probe, never stored as zero. For these types an interval that was probed
+always has the series, empty when every probe was lost; an interval stored as no data (nothing
+could be sent) has none, and neither has one from an agent that predates this, which reads as
+not measured. DNS is not traced: smokeng resolves the name itself.
 
 **An irtt server can require an HMAC key, and smokeng keeps it out of the tree.** An open
 irtt server is a UDP reflection/amplification vector; `--hmac` on the server closes it to
@@ -412,6 +424,15 @@ Per series at 1-min intervals: 525 600 rows/yr × ~55 B (blob + key + B-tree ove
 - 100 targets, one agent: ~3 GB/yr. Trivial.
 - 300 agents × 50 targets = 15 000 series: ~420 GB/yr and ~250 inserts/s. Writes are fine
   (batched inserts, §6), but a single SQLite file at that size is past its comfort zone.
+
+**The extra series come on top of that, and for some probe types they are most of it.** Each
+is a row of its own in `measurement_series`, keyed by its name. Measured on Linux with two
+databases written side by side for the same 70 intervals of an `http` and an `https` target,
+ten probes an interval, one build with the phase series and one without: 20 480 B more for
+350 series rows, about **58 B a row** (the page size makes that ±12 B). An `http` interval
+therefore stores about 117 B beside its measurement row and an `https` interval about 175 B,
+so such a target takes three to four times what the figure above says; an `irtt` target has
+three series rows as well. Count a series that carries them as three or four.
 
 Practical ceiling for the SQLite backend: **low thousands of series** (~30–60 GB/yr).
 Beyond that, the `Store` interface (§6) is the migration seam — a columnar backend
@@ -695,7 +716,7 @@ intervals comes back as above, untouched. One that holds more is pooled on the w
 the window is cut into N equal columns, every interval goes to the column its start falls
 in, and a column carries the sums of sent and received, the number of intervals in it,
 its flags, and the pooled samples — all of them up to 256, otherwise 256 order statistics
-at evenly spaced ranks. The irtt series are pooled into the same columns the same way, in
+at evenly spaced ranks. The extra series (irtt's, and the http phases) are pooled into the same columns the same way, in
 a second pass over their own table. That is what the renderer did with the raw rows anyway (§8.2),
 moved before the network: the quantiles are taken over the pooled samples, so the median
 is never a median of medians, and every value sent is a sample that was measured.

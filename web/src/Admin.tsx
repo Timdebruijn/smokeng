@@ -3,6 +3,7 @@ import TomlDialog from './TomlDialog'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import {
   SERIES_LABELS,
+  SERIES_NAMES,
   seriesFor,
   createTarget,
   deleteTarget,
@@ -17,6 +18,7 @@ import {
   type TargetPatch,
 } from './api'
 import { ConfirmButton, useAction, useFormError, ErrorText, announce } from './shared'
+import { fmtDuration, readDuration } from './format'
 import { SERIES_PROBE_TYPES } from './series'
 import { mayChange, orderedTargets } from './util'
 
@@ -24,7 +26,8 @@ interface SettingDef {
   key: SettingKey
   label: string
   unit?: string
-  kind: 'number' | 'text' | 'choice' | 'agents' | 'bool' | 'series'
+  /** A duration is a number of seconds that is typed and shown with a unit (30d). */
+  kind: 'number' | 'duration' | 'text' | 'choice' | 'agents' | 'bool' | 'series'
   min?: number
   max?: number
   choices?: { value: string; label: string }[]
@@ -34,6 +37,10 @@ interface SettingDef {
   /** Refused to anyone but a global admin, on any node: its effect leaves the subtree. */
   adminOnly?: boolean
 }
+
+// Said beside every duration field, in text that stays visible: the format is
+// not guessable, and a placeholder would be gone once something is typed.
+const DURATION_FORMAT = 'e.g. 90s, 5m, 12h, 30d'
 
 // The bounds and choices here are the ones the server enforces. Stating them
 // twice is deliberate: a value the server will refuse should be refused while
@@ -52,7 +59,7 @@ const SETTINGS: SettingDef[] = [
       { value: 'irtt', label: 'irtt — UDP session; needs irtt server at the far end' },
     ],
   },
-  { key: 'interval_s', label: 'Interval', unit: 's', kind: 'number', min: 1 },
+  { key: 'interval_s', label: 'Interval', unit: DURATION_FORMAT, kind: 'duration', min: 1 },
   { key: 'pings_per_interval', label: 'Pings per interval', kind: 'number', min: 1 },
   {
     key: 'probe_mode',
@@ -118,12 +125,12 @@ const SETTINGS: SettingDef[] = [
   },
   { key: 'dscp', label: 'DSCP', kind: 'number', min: 0, max: 63, adminOnly: true },
   { key: 'agents', label: 'Agents', kind: 'agents' },
-  { key: 'trace_interval_s', label: 'Path discovery', unit: 's (0 = off)', kind: 'number', min: 0 },
+  { key: 'trace_interval_s', label: 'Path discovery', unit: DURATION_FORMAT + ' · 0 = off', kind: 'duration', min: 0 },
   {
     key: 'retention_s',
     label: 'Retention',
-    unit: 's (0 = forever)',
-    kind: 'number',
+    unit: DURATION_FORMAT + ' · 0 = forever',
+    kind: 'duration',
     min: 0,
     adminOnly: true,
     hint: 'How long to keep this target’s raw measurements. 0 keeps them forever, at full resolution. A positive value deletes whole intervals older than it — never averaging them away, so history before the horizon reads as absent.',
@@ -133,7 +140,7 @@ const SETTINGS: SettingDef[] = [
     label: 'Extra graphs',
     kind: 'series',
     types: SERIES_PROBE_TYPES,
-    hint: 'Which of the per-packet distributions measured beside the round trip are drawn. This changes what is shown, never what is kept — everything measured is stored regardless, so switching one on later shows its history rather than starting it from today. Only irtt targets measure any of these, and only where the far end returns timestamps.',
+    hint: 'Which of the per-packet distributions measured beside the round trip are drawn. This changes what is shown, never what is kept — everything measured is stored regardless, so switching one on later shows its history rather than starting it from today. irtt targets measure jitter per direction and the time the far end held a packet, where the far end returns timestamps; http and https targets measure where the time of a request went.',
   },
   {
     key: 'positional_loss',
@@ -172,10 +179,20 @@ function irttEndpoint(host: string, port: number): string {
   return host.includes(':') && !host.startsWith('[') ? `[${host}]:${port}` : `${host}:${port}`
 }
 
-export default function Admin({ isAdmin = false }: { isAdmin?: boolean }) {
+export default function Admin({
+  isAdmin = false,
+  initialId = null,
+  onOpenDetail,
+}: {
+  isAdmin?: boolean
+  // The node to open on instead of the root: set when the detail screen sends
+  // the user here to edit that target. Read once, on the first render.
+  initialId?: number | null
+  onOpenDetail: (id: number) => void
+}) {
   const [targets, setTargets] = useState<Target[]>([])
   const [agents, setAgents] = useState<AgentInfo[]>([])
-  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [selectedId, setSelectedId] = useState<number | null>(initialId)
   const [toml, setToml] = useState<'export' | 'import' | null>(null)
   const load = useCallback(async () => {
     const [list, enrolled] = await Promise.all([fetchTargets(), fetchAgents()])
@@ -199,6 +216,13 @@ export default function Admin({ isAdmin = false }: { isAdmin?: boolean }) {
   }, [busy])
 
   const ordered = orderedTargets(targets)
+  // A stable callback runs when the row first appears, not on every render, so
+  // later selections by hand do not pull the page back to this row.
+  // A block body: what scrollIntoView returns (a promise in current Chrome)
+  // must not become the ref callback's return value, which React keeps as a cleanup.
+  const scrollToInitial = useCallback((el: HTMLElement | null) => {
+    el?.scrollIntoView({ block: 'nearest' })
+  }, [])
 
   const selected = targets.find((t) => t.id === selectedId) ?? null
 
@@ -231,6 +255,7 @@ export default function Admin({ isAdmin = false }: { isAdmin?: boolean }) {
         {ordered.map(({ target, depth }) => (
           <li key={target.id}>
           <button
+            ref={target.id === initialId ? scrollToInitial : undefined}
             className={`tree-row${target.id === selectedId ? ' selected' : ''}`}
             aria-current={target.id === selectedId ? 'true' : undefined}
             style={{ paddingLeft: 8 + depth * 14 }}
@@ -265,6 +290,7 @@ export default function Admin({ isAdmin = false }: { isAdmin?: boolean }) {
             // controls only saves a refused request.
             busy={busy || !mayChange(selected, isAdmin)}
             isAdmin={isAdmin}
+            onOpenDetail={onOpenDetail}
             onPatch={(body, done) => run(() => updateTarget(selected.id, body), done)}
             onDelete={(recursive) =>
               run(() => deleteTarget(selected.id, recursive), `Target ${selected.path} deleted`).then((ok) => {
@@ -293,7 +319,7 @@ function validateSetting(
   next: number | string | boolean | null,
 ): string | null {
   if (next === null) return null
-  if (def.kind === 'number') {
+  if (def.kind === 'number' || def.kind === 'duration') {
     const v = Number(next)
     if (!Number.isInteger(v)) return 'must be a whole number'
     if (def.min !== undefined && v < def.min) return `must be at least ${def.min}`
@@ -316,7 +342,7 @@ function validateSetting(
     const span = proposed('pings_per_interval') * proposed('burst_gap_ms')
     const interval = proposed('interval_s') * 1000
     if (span >= interval) {
-      return `${proposed('pings_per_interval')} pings ${proposed('burst_gap_ms')}ms apart take ${span / 1000}s, which does not fit in a ${proposed('interval_s')}s interval`
+      return `${proposed('pings_per_interval')} pings ${proposed('burst_gap_ms')}ms apart take ${span / 1000}s, which does not fit in a ${fmtDuration(proposed('interval_s'))} interval`
     }
   }
   return null
@@ -327,12 +353,13 @@ interface DetailProps {
   agents: AgentInfo[]
   busy: boolean
   isAdmin: boolean
+  onOpenDetail: (id: number) => void
   onPatch: (body: Parameters<typeof updateTarget>[1], done: string) => Promise<boolean>
   onDelete: (recursive: boolean) => Promise<boolean>
   onAddChild: (body: TargetPatch) => Promise<string | null>
 }
 
-function TargetDetail({ target, agents, busy, isAdmin, onPatch, onDelete, onAddChild }: DetailProps) {
+function TargetDetail({ target, agents, busy, isAdmin, onOpenDetail, onPatch, onDelete, onAddChild }: DetailProps) {
   const isRoot = target.parent_id === null
   const [adding, setAdding] = useState<'target' | 'group' | null>(null)
   // The form replaces the button that opened it; give focus back when it closes.
@@ -346,10 +373,18 @@ function TargetDetail({ target, agents, busy, isAdmin, onPatch, onDelete, onAddC
 
   return (
     <>
-      <h2>
-        <code>{target.path}</code>
-        <span className="dim">{target.is_group ? 'group' : `${target.host} · ${target.address_family}`}</span>
-      </h2>
+      <div className="pane-head">
+        <h2>
+          <code>{target.path}</code>
+          <span className="dim">{target.is_group ? 'group' : `${target.host} · ${target.address_family}`}</span>
+        </h2>
+        {/* A group has no graphs; a disabled or hidden target still has a detail screen. */}
+        {target.host && (
+          <button className="pill" aria-label={`Graphs of ${target.path}`} onClick={() => onOpenDetail(target.id)}>
+            Graphs
+          </button>
+        )}
+      </div>
       {!target.writable && <p className="hint">You may read this part of the tree but not change it.</p>}
 
       <div className="fields">
@@ -415,6 +450,42 @@ function TargetDetail({ target, agents, busy, isAdmin, onPatch, onDelete, onAddC
         </label>
       </div>
 
+      {/* Above the settings, below what the node is: on the root, the first thing
+          anyone does here is add a child, and below twelve rows of settings that
+          sat off the screen. */}
+      <h3>Structure</h3>
+      <div className="actions">
+        {adding ? (
+          <AddChildForm
+            kind={adding}
+            inheritedType={String(target.settings.probe_type.effective || 'icmp')}
+            busy={busy}
+            onCancel={() => setAdding(null)}
+            onSubmit={async (body) => {
+              const err = await onAddChild(body)
+              if (!err) setAdding(null)
+              return err
+            }}
+          />
+        ) : (
+          <>
+            <button ref={addTarget} onClick={() => setAdding('target')} disabled={busy}>
+              Add target…
+            </button>
+            <button ref={addGroup} onClick={() => setAdding('group')} disabled={busy}>
+              Add group…
+            </button>
+          </>
+        )}
+        {!isRoot && (
+          <>
+            <ConfirmButton className="" busy={busy} label="Delete" subject={target.name} onConfirm={() => onDelete(false)} />
+            <ConfirmButton className="" busy={busy} label="Delete with descendants" subject={target.name} onConfirm={() => onDelete(true)} />
+          </>
+        )}
+      </div>
+      <p className="hint">Deleting a target never deletes its measurements.</p>
+
       <h3>Settings</h3>
       <p className="hint">
         Settings come from the group above unless you change them here. A change applies to
@@ -477,38 +548,6 @@ function TargetDetail({ target, agents, busy, isAdmin, onPatch, onDelete, onAddC
         />
       )}
 
-      <h3>Structure</h3>
-      <div className="actions">
-        {adding ? (
-          <AddChildForm
-            kind={adding}
-            inheritedType={String(target.settings.probe_type.effective || 'icmp')}
-            busy={busy}
-            onCancel={() => setAdding(null)}
-            onSubmit={async (body) => {
-              const err = await onAddChild(body)
-              if (!err) setAdding(null)
-              return err
-            }}
-          />
-        ) : (
-          <>
-            <button ref={addTarget} onClick={() => setAdding('target')} disabled={busy}>
-              Add target…
-            </button>
-            <button ref={addGroup} onClick={() => setAdding('group')} disabled={busy}>
-              Add group…
-            </button>
-          </>
-        )}
-        {!isRoot && (
-          <>
-            <ConfirmButton className="" busy={busy} label="Delete" subject={target.name} onConfirm={() => onDelete(false)} />
-            <ConfirmButton className="" busy={busy} label="Delete with descendants" subject={target.name} onConfirm={() => onDelete(true)} />
-          </>
-        )}
-      </div>
-      <p className="hint">Deleting a target never deletes its measurements.</p>
     </>
   )
 }
@@ -550,12 +589,13 @@ function SettingRow({
   // hide that the type's default applies. isUnset is the one authority on that
   // question (it reads the server's provenance), so the display and the "not
   // set anywhere" chip below cannot drift apart.
-  const shown = isUnset(value) ? '' : String(value.effective)
+  const shown = isUnset(value) ? '' : def.kind === 'duration' ? fmtDuration(Number(value.effective)) : String(value.effective)
   const [draft, setDraft] = useState(shown)
   const [problem, setProblem] = useState<string | null>(null)
   const id = useId()
   const label = { 'aria-labelledby': `${id}-l` }
-  const describedBy = [def.hint && `${id}-h`, problem && `${id}-e`].filter(Boolean).join(' ') || undefined
+  const duration = def.kind === 'duration'
+  const describedBy = [duration && def.unit && `${id}-u`, def.hint && `${id}-h`, problem && `${id}-e`].filter(Boolean).join(' ') || undefined
   const field = { ...label, 'aria-describedby': describedBy, 'aria-invalid': problem ? true : undefined }
   useEffect(() => {
     setDraft(shown)
@@ -574,15 +614,33 @@ function SettingRow({
   // value does not pin it here. Emptying a field set here hands it back to the
   // group above, the same as Reset.
   const commit = () => {
-    if (draft === shown) return
+    // Whatever is shown is valid, so an earlier complaint no longer fits it.
+    if (draft === shown) {
+      setProblem(null)
+      return
+    }
     // "60.0" for an inherited 60 is not a change; writing it would pin 60 here.
+    // The same for "300s" against an inherited 5m.
     if (def.kind === 'number' && draft.trim() !== '' && Number(draft) === Number(shown)) {
       setDraft(shown)
+      setProblem(null)
       return
     }
     if (draft.trim() === '') {
       if (isLocal) void onSet(null)
-      else setDraft(shown)
+      else {
+        setDraft(shown)
+        setProblem(null)
+      }
+      return
+    }
+    if (duration) {
+      const read = readDuration(draft, Number(value.effective))
+      if (typeof read === 'object') setProblem(read.error)
+      else if (read === 'unchanged') {
+        setDraft(shown)
+        setProblem(null)
+      } else set(read)
       return
     }
     set(def.kind === 'number' ? Number(draft) : draft)
@@ -643,12 +701,15 @@ function SettingRow({
               type={def.kind === 'number' ? 'number' : 'text'}
               min={def.min}
               max={def.max}
+              // Letters are part of the answer, so no numeric keypad; and no
+              // capital, correction or spellcheck on a "5m".
+              {...(duration && { inputMode: 'text', autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false, autoComplete: 'off' })}
               onChange={(e) => setDraft(e.target.value)}
               onBlur={commit}
               // Saves without leaving the field, so the keyboard stays where it was.
               onKeyDown={(e) => e.key === 'Enter' && commit()}
             />
-            {def.unit && <span className="unit">{def.unit}</span>}
+            {def.unit && <span id={`${id}-u`} className="unit">{def.unit}</span>}
           </>
         )}
         {def.hint && (
@@ -805,8 +866,16 @@ function AddChildForm({
   const effective = type || inheritedType
   const hasPort = PORT_TYPES.includes(effective)
   const typeChoices = SETTINGS.find((s) => s.key === 'probe_type')!.choices!
+  // The autofocus brings the Name field into view, not the Create button under it.
+  // A block body, on purpose: scrollIntoView returns a promise in current
+  // Chrome (measured: Chrome 156 gives "[object Promise]"), and an effect that returns it has React call it as its cleanup.
+  const formRef = useRef<HTMLFormElement>(null)
+  useEffect(() => {
+    formRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [])
   return (
     <form
+      ref={formRef}
       className="add-child"
       onChange={onChange}
       onSubmit={async (e) => {
@@ -927,7 +996,10 @@ function SeriesPicker({
     const next = new Set(chosen)
     if (on) next.add(name)
     else next.delete(name)
-    onChange(offered.filter((n) => next.has(n)).join(' '))
+    // Written from every known name, not only the ones offered here: a group
+    // can hold names for a child of another probe type, and a toggle on this
+    // node must not drop them.
+    onChange(SERIES_NAMES.filter((n) => next.has(n)).join(' '))
   }
   return (
     <div className="series-picker" role="group" aria-labelledby={labelledBy}>
