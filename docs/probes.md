@@ -515,7 +515,7 @@ IDs and the version are new for every probe, from the system's random source.
 - **Loss** is no accepted reply within `timeout_ms`. An ICMP port unreachable (nothing
   listening on the port) is loss with the probe error `connection refused`, not a send failure;
   a failed write is a send failure with its reason, as for `ntp`.
-- **What it tells you that `tcp` on 443 does not.** UDP 443 is queued, rate limited and
+- **What it tells you that `tcp` on 443 does not.** UDP 443 can be queued, rate limited and
   filtered differently from TCP 443. The two side by side show whether the path treats them
   alike ([Choosing a probe](choosing-a-probe.md)).
 
@@ -527,6 +527,14 @@ retransmitted Initial read as a 1020 ms sample instead of as loss. The Version N
 trip read 8.42 ms to cloudflare.com and 8.27 ms to www.google.com beside TCP connects of 9.1 and
 9.2 ms; 40 of 40 probes were answered, by a `golang.org/x/net/quic` server, Cloudflare and
 Google, with replies of 27, 27 and 35 octets.
+
+**Measured** on Linux, behind a router with `netem` delay, against a `golang.org/x/net/quic`
+server, with `icmp` to the same address as the reference: `quic` read 20.08 ms and 40.06 ms
+beside `icmp` at 20.05 ms and 40.04 ms, with the same spread within an interval (0.06 ms beside
+0.05 ms), and a `tcp` target to the same host 20.23 ms and 40.15 ms. With 10% loss one way it
+lost 11 of 100 where `icmp` lost 9. A burst of twenty packets 10 ms apart was answered 120 of
+120. To cloudflare.com and www.google.com, 110 of 110 each were answered, at 8.3 to 8.7 ms
+beside `tcp` targets at 6.6 to 7.8 ms. Every interval carried kernel stamps in both directions.
 
 **Load.** 1200 octets out and a few tens back per probe. The reply is smaller than the request,
 so the probe amplifies nothing. A default burst is twenty packets of 1200 octets.
