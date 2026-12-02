@@ -159,7 +159,7 @@ test('a server message that names API fields is said in the form\'s own words', 
     ['a grant needs a group name', 'Give the group this grant is for.'],
     // internal/tree/tree.go (bare, and wrapped in its node)
     ['duplicate sibling name "core" under target 3', 'A target named "core" already exists here. Choose another name.'],
-    ['target 8 (core): duplicate sibling name "core" under target 3', 'A target named "core" already exists here. Choose another name.'],
+    ['target 8 (core): duplicate sibling name "core" under target 3', 'Target core: A target named "core" already exists here. Choose another name.'],
     [
       'host and address_family must be set together (a node with neither is a group)',
       'Give the target both a host and an address family, or neither to make it a group.',
@@ -179,6 +179,41 @@ test('a server message that names API fields is said in the form\'s own words', 
     ['interval_s must be positive', 'Interval must be positive'],
   ]
   for (const [server, shown] of cases) assert.equal(formMessage(server), shown, server)
+})
+
+// The tree wraps what it finds on one node as "target <id> (<name>): " (internal/tree/tree.go,
+// Validate and validateTiming; limits.go, resolvedLimits). The node stays, named as the UI names it.
+test('a refusal behind the node wrapper keeps the node, by name, and still says the form\'s words', () => {
+  // Seen in the running app, root selected, Timeout 99999999 (internal/tree/tree.go).
+  assert.equal(
+    formMessage('target 1 (): timeout_ms must be at most 600000 (10 minutes)'),
+    'Target /: Timeout must be at most 600000 (10 minutes)',
+  )
+  // The wrapper on a named node, another than the one edited.
+  assert.equal(
+    formMessage('target 8 (core): interval_s must be between 1 and 86400, got 172800'),
+    'Target core: Interval must be between 1 and 86400 seconds, got 172800.',
+  )
+  assert.equal(
+    formMessage('target 8 (core): duplicate sibling name "core" under target 3'),
+    'Target core: A target named "core" already exists here. Choose another name.',
+  )
+  assert.equal(
+    formMessage('target 8 (x): host and address_family must be set together (a node with neither is a group)'),
+    'Target x: Give the target both a host and an address family, or neither to make it a group.',
+  )
+  // Not in the table: the node is renamed and the rest comes as it is.
+  assert.equal(
+    formMessage('target 8 (core): name "a/b" must not contain a slash'),
+    'Target core: name "a/b" must not contain a slash',
+  )
+  assert.equal(
+    formMessage('target 8 (core): timeout_ms 5000 is longer than the 2s interval'),
+    'Target core: Timeout 5000 is longer than the 2s interval',
+  )
+  // The field is still found from the raw text.
+  assert.equal(errorField('target', 'target 8 (a/b): name "a/b" must not contain a slash'), 'name')
+  assert.equal(errorField('target', 'target 8 (core): host "x y" contains \' \', which is not part of a DNS name'), 'host')
 })
 
 test('a message that reads well in the form, or is not known, is shown as it came', () => {

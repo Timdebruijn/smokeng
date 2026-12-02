@@ -233,11 +233,11 @@ const FORM_MESSAGES: [RegExp, (m: RegExpExecArray) => string][] = [
   [/^a grant needs a group name$/, () => 'Give the group this grant is for.'],
   // internal/tree/tree.go: the sibling's id means nothing on the form.
   [
-    /^(?:target \d+ \(.*\): )?duplicate sibling name (".*") under target \d+$/,
+    /^duplicate sibling name (".*") under target \d+$/,
     (m) => `A target named ${m[1]} already exists here. Choose another name.`,
   ],
   [
-    /^(?:target \d+ \(.*\): )?host and address_family must be set together/,
+    /^host and address_family must be set together/,
     () => 'Give the target both a host and an address family, or neither to make it a group.',
   ],
   // internal/tree/limits.go, checkDNSName
@@ -251,13 +251,31 @@ const FORM_MESSAGES: [RegExp, (m: RegExpExecArray) => string][] = [
   [LEADS_WITH_SETTING, (m) => `${SETTING_NAMES[m[1]][0]} ${m[2]}`],
 ]
 
+// The tree puts "target <id> (<name>): " in front of a refusal it finds while
+// checking one node: its own fields (Target.Validate, in internal/tree/tree.go,
+// which is where "timeout_ms must be at most 600000" comes from), the timing of
+// its resolved values and the load it puts on probing (internal/tree/limits.go,
+// resolvedLimits). A refusal of a changed field (CheckLimits: the bounds,
+// "must be between", the host and text checks) and the tree-wide ones come
+// without it. The node can be another than the one edited, so the wrapper stays,
+// but as the UI names nodes: by name, and the root, whose name is empty, as "/".
+// It holds the id and the name, not the path, so two nodes with the same name
+// under different parents read the same here; the path needs a server change.
+const NODE_WRAPPER = /^target \d+ \((.*)\): (.*)$/s
+
 /** What a form shows for a server message: the sentence for the form when the table has one, else the message as it came. */
 export function formMessage(message: string): string {
+  const wrapped = NODE_WRAPPER.exec(message)
+  const inner = wrapped ? wrapped[2] : message
+  let shown = inner
   for (const [re, say] of FORM_MESSAGES) {
-    const m = re.exec(message)
-    if (m) return say(m)
+    const m = re.exec(inner)
+    if (m) {
+      shown = say(m)
+      break
+    }
   }
-  return message
+  return wrapped ? `Target ${wrapped[1] || '/'}: ${shown}` : shown
 }
 
 // Durations in the settings are stored and sent as seconds; the units are only
