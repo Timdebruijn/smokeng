@@ -92,6 +92,18 @@ nothing could be sent at all, because the hostname gave no address or this host 
 that is drawn as a gap, like a missing interval, and left out of the loss figures. Loss under 0.1 % is shown as
 `<0.1%`, never as `0.0%`. What counts as lost for each probe type is in [Probes](probes.md).
 
+## With more contrast
+
+**Higher contrast** in the `Aa` menu, or a system that asks for more contrast, changes how a
+plot is drawn. The smoke loses its gradual fade: it is drawn in four flat steps, and the
+faintest of them stands out plainly against the background. A late reply on its own, which is
+a breath of colour in the plain rendering, is a solid mark here, a few pixels taller than the
+time it stands for. That holds while its column has up to a few hundred samples; in a column
+that pools more, one reply is too thin to draw in either rendering. What is lost is the fine
+difference between two densities that fall in the same step. The median line, the axis
+labels, the crosshair and the readout are drawn in the text colour, and the readout and,
+where they fit, the labels are larger.
+
 ## Path change marks
 
 If `trace_interval_s` is non-zero, smokeng periodically runs a TTL-limited traceroute and

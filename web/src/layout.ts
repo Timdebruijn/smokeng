@@ -252,3 +252,41 @@ export function lossColour(loss: number, dark: boolean): [number, number, number
   const [r2, g2, b2] = VIRIDIS[i + 1]
   return [r1 + f * (r2 - r1), g1 + f * (g2 - g1), b1 + f * (b2 - b1)]
 }
+
+/**
+ * The text colour when the reader asked for more contrast: --fg of that
+ * setting in styles.css, which a canvas cannot read from a worker. A test
+ * holds the two together.
+ */
+export const INK = { light: '#0a1118', dark: '#ffffff' }
+
+/** The smoke's colour per theme. */
+export const SMOKE: Record<'light' | 'dark', [number, number, number]> = {
+  light: [23, 80, 190],
+  dark: [125, 185, 255],
+}
+
+/**
+ * Alpha of the smoke when the reader asked for more contrast, from the alpha
+ * the plain curve gives. The plain curve fades into the card, so thin smoke is
+ * there and cannot be seen. Here any density worth drawing gets one of four
+ * flat steps, and the faintest of them is 3:1 against the card: the outliers a
+ * density plot exists to show stand as plain marks, at the cost of the fine
+ * gradations between them.
+ */
+export function contrastAlpha(a: number, dark: boolean): number {
+  if (!(a >= 0.01)) return 0
+  const floor = dark ? 0.5 : 0.62
+  return floor + ((1 - floor) * Math.min(3, Math.floor(a * 4))) / 3
+}
+
+/**
+ * How many equal parts the time axis is cut into, so that the labels at their
+ * ends keep `gap` between them: four where they fit, else two, else one. The
+ * first and the last label stand `inset` inside the plot rather than on its
+ * edge, so it is the part beside them that has to hold a label.
+ */
+export function timeParts(plotW: number, widest: number, gap: number, inset: number): number {
+  for (const parts of [4, 2]) if (plotW / parts - inset >= widest + gap) return parts
+  return 1
+}
