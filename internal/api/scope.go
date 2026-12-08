@@ -37,6 +37,15 @@ func Unrestricted(tr *tree.Tree) *Scope {
 // into permissions, so that adding a role or a grant kind cannot be done in
 // half the handlers.
 func (s *server) scopeFor(r *http.Request, tr *tree.Tree) (*Scope, error) {
+	// A token is checked first, and only ever present on an integration route
+	// (see requireSessionOrToken). It is a viewer and never more: not an editor
+	// on its subtree, and not staff, so Who names nobody to it.
+	if tok, ok := apiTokenFrom(r.Context()); ok {
+		if tok.TargetID == nil {
+			return &Scope{global: auth.RoleViewer, tr: tr}, nil
+		}
+		return &Scope{tr: tr, roots: map[int64]auth.Role{*tok.TargetID: auth.RoleViewer}}, nil
+	}
 	if s.auth == nil {
 		return Unrestricted(tr), nil
 	}

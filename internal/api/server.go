@@ -72,6 +72,11 @@ type Store interface {
 	ListGrants(ctx context.Context) ([]store.Grant, error)
 	UpsertGrant(ctx context.Context, g *store.Grant) error
 	DeleteGrant(ctx context.Context, id int64) error
+	MintAPIToken(ctx context.Context, name string, targetID *int64, caps []string, expiresAt *time.Time, createdBy string, now time.Time) (store.APIToken, error)
+	ListAPITokens(ctx context.Context) ([]store.APIToken, error)
+	RevokeAPIToken(ctx context.Context, id int64) error
+	LookupAPIToken(ctx context.Context, plaintext string, now time.Time) (store.APIToken, error)
+	TouchAPIToken(ctx context.Context, id int64, now time.Time) error
 	GetIRTTKey(ctx context.Context, endpoint string) (store.IRTTKey, bool, error)
 	PutIRTTKey(ctx context.Context, endpoint, key, by string, now time.Time) error
 	DeleteIRTTKey(ctx context.Context, endpoint string) error
@@ -244,6 +249,11 @@ func New(st Store, opts Options, webFS fs.FS) http.Handler {
 	rt.handle(classGlobalAdmin, "GET /api/v1/grants", s.handleGrants)
 	rt.handle(classGlobalAdmin, "POST /api/v1/grants", s.handleUpsertGrant)
 	rt.handle(classGlobalAdmin, "DELETE /api/v1/grants/{id}", s.handleDeleteGrant)
+	// Credentials for monitoring integrations. Admin only, and like enrolment
+	// tokens never reachable with one.
+	rt.handle(classGlobalAdmin, "GET /api/v1/api-tokens", s.handleListAPITokens)
+	rt.handle(classGlobalAdmin, "POST /api/v1/api-tokens", s.handleMintAPIToken)
+	rt.handle(classGlobalAdmin, "DELETE /api/v1/api-tokens/{id}", s.handleRevokeAPIToken)
 	// Signed agent endpoints (§9). These carry their own authentication, so
 	// they are deliberately outside the session middleware.
 	rt.handle(classAgentSigned, "POST /api/v1/ingest", s.handleIngest)

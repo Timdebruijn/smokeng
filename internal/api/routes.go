@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/timdebruijn/smokeng/internal/auth"
+	"github.com/timdebruijn/smokeng/internal/store"
 )
 
 // routeClass says what a route does about authorisation. Every route declares
@@ -34,6 +35,11 @@ const (
 	// classAgentSigned carries its own Ed25519 credential and is deliberately
 	// outside the session middleware entirely.
 	classAgentSigned routeClass = "agent-signed"
+	// classIntegrationRead is classScopedRead that a monitoring tool may also
+	// reach with an API token carrying the right capability. It is the only
+	// class that looks at the Authorization header; every other class ignores
+	// it, so a token cannot reach what it was not minted for.
+	classIntegrationRead routeClass = "integration-read"
 	// classMetricsPublic is /metrics when the operator has explicitly opened
 	// it for a scraper, which cannot present a session cookie.
 	classMetricsPublic routeClass = "metrics-public"
@@ -66,6 +72,8 @@ func (rt *router) handle(class routeClass, pattern string, h http.HandlerFunc) {
 		// The handler resolves and applies the scope itself; requiring a
 		// session here keeps an anonymous caller from reaching it at all.
 		h = rt.s.requireRole(auth.RoleViewer, h)
+	case classIntegrationRead:
+		h = rt.s.requireSessionOrToken(store.CapStatus, h)
 	case classPublic, classAgentSigned, classMetricsPublic:
 		// Deliberately unwrapped.
 	default:
