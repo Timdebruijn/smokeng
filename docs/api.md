@@ -351,11 +351,12 @@ so can a signed-in viewer, and both see only their scope.
 - **`key`** is `<target_id>:<agent_id>:<family>`, the identity of the series. Keep it as it is
   and hand it back verbatim where a later endpoint asks for one.
 - **`name`** is the path as the caller sees it. ` @<agent>` follows when the target is measured
-  from more than one agent, and ` v4` or ` v6` when it is measured over both families, so a
+  from more than one agent, and ` v4` or ` v6` when its `address_family` is `both`, so a
   name is unique per target and a plain target has a plain name.
 - **`series`** has every enabled host target the caller can see, for each enabled agent that
-  measures it and each family it is measured over. Groups, disabled targets and agents that are
-  disabled or not enrolled are absent. A
+  measures it and each family that agent measures it over: a remote agent measures a `both`
+  target over both families only once it has announced it can, and its default family until
+  then. Groups, disabled targets and agents that are disabled or not enrolled are absent. A
   `hidden` target is included: hidden only keeps it out of the graph list. Sorted by `name`, then
   `key`.
 - **`metrics`** come from the latest stored interval, computed as alert rules compute them
@@ -367,7 +368,9 @@ so can a signed-in viewer, and both see only their scope.
   without the series turning `warning` or `critical`; the state follows the rules.
 - **`rules`** is the number of enabled alert rules that apply to the series. `alerts` are the
   ones firing now, with `acked_by` when acknowledged; a token sees it as an empty string, as does
-  a viewer, and only whoever may change the node sees the name.
+  a viewer, and only whoever may change the node sees the name. `since` is absent when the
+  manager has no start time. A rule inherited from a node outside the caller's scope still
+  counts, but its `rule` is empty and its `rule_id` is 0, and the summary names only the metric.
 - **`url`** opens the target in the UI: `--external-url` plus `/?target=<id>`, or just the path
   when that flag is not set.
 - **`measured_at`** is the start of the latest interval; absent when there is none.
@@ -386,7 +389,8 @@ so can a signed-in viewer, and both see only their scope.
    at all its summary ends in `; no alert rules`.
 
 `summary` is one line of text for a person and is not part of what a tool should parse;
-`reason` and `state` are.
+`reason` and `state` are. An `unknown` series can still list firing `alerts`: they are the last
+thing known, and the state says that nothing newer has come in.
 
 ### Alert events
 

@@ -13,6 +13,7 @@ import (
 	"github.com/timdebruijn/smokeng/internal/ingest"
 	"github.com/timdebruijn/smokeng/internal/probe"
 	"github.com/timdebruijn/smokeng/internal/store"
+	"github.com/timdebruijn/smokeng/internal/tree"
 )
 
 // statusSchema is the version of the GET /api/v1/status contract. Fields are
@@ -84,6 +85,10 @@ type statusAlert struct {
 // hidden only keeps a target out of the graph list ("measured but not shown"),
 // and it is still probed and alerted on. Nothing here calls the session: a
 // token has none, and scopeFor already knows which of the two the caller is.
+//
+// ponytail: every call reads all rules and resolves them over the whole tree,
+// and decodes one interval per series; fine for hundreds of series polled each
+// minute. Cache the resolved rules on the manager if thousands ever poll.
 func (s *server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	sc, targets, ok := s.withScope(w, r)
 	if !ok {
@@ -147,14 +152,16 @@ func (s *server) handleStatus(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		notMeasured := probe.NotMeasured(res)
-		fams := n.Families()
 		for _, a := range measuring {
+			fams := familiesFrom(n, a)
 			for _, f := range fams {
 				name := path
 				if len(measuring) > 1 {
 					name += " @" + a.Name
 				}
-				if len(fams) > 1 {
+				// Said whenever the target is set to both families, even for an
+				// agent that measures one of them: "@old v4" says what it is.
+				if len(n.Families()) > 1 {
 					name += " " + f.String()
 				}
 				sr := &statusSeries{
@@ -208,6 +215,17 @@ func (s *server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"schema": statusSchema, "generated_at": now.Unix(), "series": out,
 	})
+}
+
+// familiesFrom is what the agent is told to measure the target over, as
+// assignedFamily tells it: both families only to an agent that announced it
+// can, else the target's default. Listing v6 for an agent that measures v4
+// alone would leave a series that never gets data, unknown forever.
+func familiesFrom(n *tree.Target, a store.AgentRecord) []tree.Family {
+	if a.ID == store.LocalAgentID || a.Features != nil && slices.Contains(strings.Split(*a.Features, ","), "both") {
+		return n.Families()
+	}
+	return []tree.Family{n.Family()}
 }
 
 func (sr *statusSeries) unknown(reason, detail, summary string) {
@@ -306,6 +324,14 @@ func alertsOf(sc *Scope, firing []alert.Alert) []statusAlert {
 		sa := statusAlert{
 			RuleID: a.Rule.ID, Rule: a.Rule.Name, Metric: string(a.Rule.Metric), Severity: sev,
 			Value: a.Value, Acked: a.Acked, Silenced: a.Silenced, short: shortCondition(a.Rule, a.Value),
+		}
+		// A rule inherited from a node above the caller's scope still fires on
+		// their series, and hiding it would report the series as fine. What the
+		// rule is called and where its threshold sits belong to that node, so
+		// they are left out, as handleFiringAlerts leaves the whole alert out.
+		if !sc.Visible(a.Rule.TargetID) {
+			sa.RuleID, sa.Rule = 0, ""
+			sa.short = fmt.Sprintf("%s (%s)", a.Rule.Metric, figure(a.Value))
 		}
 		if !a.Since.IsZero() {
 			sa.Since = a.Since.Unix()

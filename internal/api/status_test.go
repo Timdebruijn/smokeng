@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -406,14 +407,14 @@ func TestStatusNamesSayOnlyWhatIsAmbiguous(t *testing.T) {
 	got := getStatus(t, e.handler(Options{}), "")
 	want := []string{
 		"/agents @ams", "/agents @local",
-		"/all @ams v4", "/all @ams v6", "/all @local v4", "/all @local v6",
+		"/all @ams v4", "/all @local v4", "/all @local v6",
 		"/amsonly", "/fam v4", "/fam v6", "/one",
 	}
 	if g := got.names(); strings.Join(g, "|") != strings.Join(want, "|") {
 		t.Errorf("names =\n%v\nwant\n%v", g, want)
 	}
 	for _, s := range got.Series {
-		if s.Name == "/all @ams v6" && s.Key != num(s.TargetID)+":"+num(s.AgentID)+":v6" {
+		if s.Name == "/all @local v6" && s.Key != num(s.TargetID)+":"+num(s.AgentID)+":v6" {
 			t.Errorf("key = %q", s.Key)
 		}
 	}
@@ -554,5 +555,42 @@ func TestStatusFigure(t *testing.T) {
 		if got := figure(in); got != want {
 			t.Errorf("figure(%v) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// An agent that did not announce "both" measures a both-family target over its
+// default family only; listing v6 for it would be a series with no data, ever.
+func TestStatusFamiliesFollowWhatTheAgentMeasures(t *testing.T) {
+	e := newStatusEnv(t)
+	e.agent("old", new("quic"))
+	e.agent("new", new("quic,both"))
+	e.target("dual", "both", tree.Settings{Agents: new("local old new")})
+	var names []string
+	for _, s := range getStatus(t, e.handler(Options{}), "").Series {
+		names = append(names, s.Name)
+	}
+	want := []string{"/dual @local v4", "/dual @local v6", "/dual @new v4", "/dual @new v6", "/dual @old v4"}
+	if !slices.Equal(names, want) {
+		t.Errorf("names = %v, want %v", names, want)
+	}
+}
+
+// A rule on a node above the caller's scope fires on their series: the state
+// shows it, its name and threshold do not.
+func TestStatusHidesRulesFromAboveTheScope(t *testing.T) {
+	e := newStatusEnv(t)
+	tid := e.target("leaf", "v4", tree.Settings{})
+	e.rule(1, "root-loss-rule", alert.MetricLoss, 7, alert.SeverityCritical)
+	e.fire(tid, 0, tree.FamilyV4)
+	e.measure(tid, 0, tree.FamilyV4, 60, 10, 0, 0)
+	tok := mint(t, e.st, "leaf-only", &tid, []string{store.CapStatus}, nil)
+	h := e.handler(Options{Auth: &fakeAuth{}})
+	rec := tokReq(h, "GET", "/api/v1/status", tok.Plaintext, nil)
+	if body := rec.Body.String(); strings.Contains(body, "root-loss-rule") || strings.Contains(body, "> 7") {
+		t.Errorf("a scoped token saw a rule from above its scope: %s", body)
+	}
+	r := getStatus(t, h, tok.Plaintext)
+	if len(r.Series) != 1 || r.Series[0].State != "critical" || len(r.Series[0].Alerts) != 1 || r.Series[0].Alerts[0].RuleID != 0 {
+		t.Errorf("series = %+v", r.Series)
 	}
 }
