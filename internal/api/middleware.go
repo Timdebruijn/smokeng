@@ -15,6 +15,8 @@ import (
 
 type ctxKey int
 
+// apiTokenKey is set by requireSessionOrToken and nowhere else; scopeFor trusts
+// whatever it finds under it, so nothing else may put a token there.
 const apiTokenKey ctxKey = 1
 
 // apiTokenFrom returns the token that authenticated this request, if any.
@@ -38,13 +40,18 @@ func (s *server) requireSessionOrToken(capability string, next http.HandlerFunc)
 			session(w, r)
 			return
 		}
+		// Only a bearer value that looks like ours is a token. An authenticating
+		// proxy in front may pass its own bearer (a JWT) along with the session
+		// cookie; treating that as a failed token would lock every signed-in
+		// user out of these routes.
 		scheme, plain, _ := strings.Cut(h, " ")
-		if !strings.EqualFold(scheme, "Bearer") {
+		plain = strings.TrimSpace(plain)
+		if !strings.EqualFold(scheme, "Bearer") || !strings.HasPrefix(plain, store.APITokenPrefix) {
 			session(w, r)
 			return
 		}
 		now := time.Now()
-		tok, err := s.st.LookupAPIToken(r.Context(), strings.TrimSpace(plain), now)
+		tok, err := s.st.LookupAPIToken(r.Context(), plain, now)
 		if err == nil && !tok.HasCap(capability) {
 			err = fmt.Errorf("%w: %q lacks capability %q", store.ErrAPITokenInvalid, tok.Name, capability)
 		}

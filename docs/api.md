@@ -27,7 +27,8 @@ session. Send it as `Authorization: Bearer smka_...`.
 
 - **Where it works.** Only on routes of the `integration` class, which accept either a
   signed-in viewer or a token. Every other route ignores the header, so a token cannot read the
-  target tree, change anything or reach the admin routes. No route is in that class yet; once
+  target tree, change anything or reach the admin routes. Integration routes are read-only by
+  construction: the server refuses to register a change in that class. No route is in that class yet; once
   there are, the [route table](#routes) marks them `integration`.
 - **Scope.** A token is minted for one target and everything beneath it, or for the whole tree. It
   is a viewer there and never more, and it sees the tree the way a viewer of that subtree does.
@@ -36,6 +37,9 @@ session. Send it as `Authorization: Bearer smka_...`.
   one today is `status`.
 - **Refusals.** Unknown, expired, revoked and wrong-capability tokens all get the same
   `401 {"error": "rejected"}`; the reason is in the server log, with the caller's address.
+  Only a bearer value starting with `smka_` is taken for a token. Any other `Authorization`
+  header (a proxy's own bearer, for instance) is ignored and the session decides. A request
+  with a `smka_` token is judged on the token alone, even when it also carries a session.
 - **Last used.** `last_used_at` is written at most once a minute per token, so a poller does not
   cost a write per request.
 

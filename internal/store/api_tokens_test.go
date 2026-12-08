@@ -85,6 +85,7 @@ func TestAPITokenRefusals(t *testing.T) {
 	}{
 		"empty name":         {"  ", nil, []string{CapStatus}, nil, "needs a name"},
 		"long name":          {strings.Repeat("a", 65), nil, []string{CapStatus}, nil, "at most"},
+		"control character":  {"a\nb", nil, []string{CapStatus}, nil, "control characters"},
 		"no caps":            {"n", nil, nil, nil, "at least one capability"},
 		"unknown capability": {"n", nil, []string{"ack"}, nil, "unknown capability"},
 		"expiry in past":     {"n", nil, []string{CapStatus}, &past, "in the past"},

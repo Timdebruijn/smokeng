@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -163,7 +164,6 @@ func TestTokenRefusals(t *testing.T) {
 		"expired":          {integrationTestRoute, expiring.Plaintext},
 		"revoked":          {integrationTestRoute, revoked.Plaintext},
 		"wrong capability": {"/test/other-cap", good.Plaintext},
-		"enrolment prefix": {integrationTestRoute, "smk_whatever"},
 	} {
 		rec := tokReq(h, "GET", c.path, c.bearer, nil)
 		if rec.Code != http.StatusUnauthorized || strings.TrimSpace(rec.Body.String()) != `{"error":"rejected"}` {
@@ -206,6 +206,31 @@ func TestSessionStillWorksOnIntegrationRoute(t *testing.T) {
 	if rec := tokReq(admin, "GET", integrationTestRoute, "smka_bad", nil); rec.Code != http.StatusUnauthorized {
 		t.Errorf("bad token with a session = %d, want 401", rec.Code)
 	}
+	// A bearer that is not ours (a proxy's JWT, an enrolment token) is not a
+	// token at all: the session decides.
+	for _, other := range []string{"eyJhbGciOiJSUzI1NiJ9.e30.sig", "smk_whatever"} {
+		if _, body := visibleIDs(t, tokReq(admin, "GET", integrationTestRoute, other, nil)); body["admin"] != true {
+			t.Errorf("foreign bearer %q with an admin session: %v", other, body)
+		}
+	}
+	// A good token narrows an admin's session to the token's scope: the
+	// script gets what the token was minted for, whoever runs it.
+	tok := mint(t, f.st, "narrow", &f.groupA, []string{store.CapStatus}, nil)
+	ids, body := visibleIDs(t, tokReq(admin, "GET", integrationTestRoute, tok.Plaintext, nil))
+	if body["admin"] != false || slices.Contains(ids, f.groupB) {
+		t.Errorf("a token with an admin session is not narrowed to the token: %v %v", ids, body)
+	}
+}
+
+func TestIntegrationClassRefusesChanges(t *testing.T) {
+	f := twoCustomers(t)
+	srv := tokenServer(t, f, nil).(*handler).srv
+	defer func() {
+		if recover() == nil {
+			t.Error("a POST route registered as integration-read")
+		}
+	}()
+	srv.routes.handle(classIntegrationRead, "POST /test/change", func(http.ResponseWriter, *http.Request) {})
 }
 
 // Without authentication the class is as open as scoped-read, and a token is

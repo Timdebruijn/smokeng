@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // APITokenPrefix is distinct from the enrolment prefix so a log line or a
@@ -63,6 +64,10 @@ func (s *SQLite) MintAPIToken(ctx context.Context, name string, targetID *int64,
 	}
 	if len(name) > maxAPITokenNameLen {
 		return APIToken{}, fmt.Errorf("store: an API token name may be at most %d characters", maxAPITokenNameLen)
+	}
+	// The name ends up in log lines; a newline in it could forge one.
+	if strings.IndexFunc(name, unicode.IsControl) >= 0 {
+		return APIToken{}, fmt.Errorf("store: an API token name may not contain control characters")
 	}
 	if len(caps) == 0 {
 		return APIToken{}, fmt.Errorf("store: an API token needs at least one capability")

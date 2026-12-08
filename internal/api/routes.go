@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/timdebruijn/smokeng/internal/auth"
 	"github.com/timdebruijn/smokeng/internal/store"
@@ -73,6 +74,11 @@ func (rt *router) handle(class routeClass, pattern string, h http.HandlerFunc) {
 		// session here keeps an anonymous caller from reaching it at all.
 		h = rt.s.requireRole(auth.RoleViewer, h)
 	case classIntegrationRead:
+		// A token skips the origin check like any non-browser caller, so the
+		// class must never carry a change: refuse to register one.
+		if m, _, _ := strings.Cut(pattern, " "); m != http.MethodGet && m != http.MethodHead {
+			panic("api: integration-read route must be GET or HEAD: " + pattern)
+		}
 		h = rt.s.requireSessionOrToken(store.CapStatus, h)
 	case classPublic, classAgentSigned, classMetricsPublic:
 		// Deliberately unwrapped.
