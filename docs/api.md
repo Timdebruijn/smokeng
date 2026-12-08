@@ -8,16 +8,53 @@ pin the smokeng version you script against.
 
 ## Authentication
 
-**There are no API tokens and no bearer auth.** The only credential a user route accepts is the
-session cookie that OIDC login sets. No `Authorization` header is read anywhere.
+A user route accepts two credentials: the session cookie that OIDC login sets, and, on
+integration routes only, an [API token](#api-tokens). No other route reads the `Authorization`
+header.
 
 | Setup | What a script can do |
 | --- | --- |
-| OIDC on | Nothing without a session cookie. Use the CLI on the master host (`smokeng config import` / `export`, see [cli.md](cli.md)), or put an authenticating proxy in front. |
+| OIDC on | Nothing without a session cookie, except on integration routes with an API token. Use the CLI on the master host (`smokeng config import` / `export`, see [cli.md](cli.md)), or put an authenticating proxy in front. |
 | OIDC off | Everything, as admin, with no credentials. smokeng allows this only on loopback, and answers only to loopback host names (and the `--external-url` host) while it has no authentication. |
 
 Against an instance without OIDC, put `localhost` or `127.0.0.1` in the URL. Any other `Host`
 header gets a `403`.
+
+### API tokens
+
+An API token is the credential for a monitoring tool that polls smokeng and cannot hold a
+session. Send it as `Authorization: Bearer smka_...`.
+
+- **Where it works.** Only on routes of the `integration` class, which accept either a
+  signed-in viewer or a token. Every other route ignores the header, so a token cannot read the
+  target tree, change anything or reach the admin routes. Integration routes are read-only by
+  construction: the server refuses to register a change in that class. No route is in that class yet; once
+  there are, the [route table](#routes) marks them `integration`.
+- **Scope.** A token is minted for one target and everything beneath it, or for the whole tree. It
+  is a viewer there and never more, and it sees the tree the way a viewer of that subtree does.
+  Delete the target and the token stops working.
+- **Capabilities.** A token carries a list of capabilities, and a route asks for one. The only
+  one today is `status`.
+- **Refusals.** Unknown, expired, revoked and wrong-capability tokens all get the same
+  `401 {"error": "rejected"}`; the reason is in the server log, with the caller's address.
+  Only a bearer value starting with `smka_` is taken for a token. Any other `Authorization`
+  header (a proxy's own bearer, for instance) is ignored and the session decides. A request
+  with a `smka_` token is judged on the token alone, even when it also carries a session.
+- **Last used.** `last_used_at` is written at most once a minute per token, so a poller does not
+  cost a write per request.
+
+Tokens are managed by a global admin, which with OIDC on means an admin's session cookie. The
+plaintext is returned once, by the mint call; after that only the last four characters are
+shown, and the database holds a hash.
+
+```sh
+# mint (expires_at is optional, unix seconds; target_id omitted = whole tree)
+curl -X POST http://localhost:8080/api/v1/api-tokens \
+  -d '{"name":"monitoring","target_id":7,"caps":["status"],"expires_at":1893456000}'
+# list, then revoke
+curl http://localhost:8080/api/v1/api-tokens
+curl -X DELETE http://localhost:8080/api/v1/api-tokens/3
+```
 
 ### The origin check on changes
 
@@ -43,6 +80,8 @@ The class says who may call a route:
   [access-control.md](access-control.md). With OIDC off, everyone is admin.
 - **write**: needs editor on the node the change touches, or global admin.
 - **admin**: global admin only. A grant never reaches these.
+- **integration**: as **read**, and also reachable with an [API token](#api-tokens) that carries
+  the route's capability.
 - **signed**: the agent protocol, authenticated by the agent's key.
 
 | Method and path | Class | Purpose |
@@ -77,6 +116,9 @@ The class says who may call a route:
 | `GET /api/v1/agent-tokens` | admin | List enrolment tokens. |
 | `POST /api/v1/agent-tokens` | admin | Mint an enrolment token. |
 | `DELETE /api/v1/agent-tokens/{id}` | admin | Revoke one. |
+| `GET /api/v1/api-tokens` | admin | List API tokens: id, name, `target_id` and `target_path`, `caps`, `last4`, `created_at`, `created_by`, `expires_at`, `last_used_at`, `expired`. Never the token or its hash. |
+| `POST /api/v1/api-tokens` | admin | Body `{"name","caps":["status"],"target_id"?,"expires_at"?}`. `201` with the token in `token`; it is not shown again. |
+| `DELETE /api/v1/api-tokens/{id}` | admin | Revoke one. `204`. |
 | `GET /api/v1/irtt-keys/{endpoint}` | admin | Where an irtt endpoint's HMAC key comes from: `{"endpoint","source":"db"\|"keyfile"\|"none","key"}`. `key` is present only for `db`; a keyfile value is never returned. |
 | `PUT /api/v1/irtt-keys/{endpoint}` | admin | Body `{"key":"…"}` or `{"generate":true}` (32 random bytes, 43 characters of base64url). Answers like GET, with the key. `409` if the keyfile on the host holds that endpoint. |
 | `DELETE /api/v1/irtt-keys/{endpoint}` | admin | Remove the stored key. `204`. |
