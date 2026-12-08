@@ -46,6 +46,7 @@ func TestEveryRouteIsClassified(t *testing.T) {
 		"POST /api/v1/silences":                    classScopedWrite,
 		"DELETE /api/v1/silences/{id}":             classScopedWrite,
 		"GET /api/v1/alert-events":                 classScopedRead,
+		"GET /api/v1/status":                       classIntegrationRead,
 		"GET /api/v1/agents":                       classScopedRead,
 		"GET /api/v1/paths":                        classScopedRead,
 		"PATCH /api/v1/agents/{id}":                classGlobalAdmin,
