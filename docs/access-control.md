@@ -56,6 +56,11 @@ is scoped like a grant, to one node and its subtree or to the whole tree, but it
 viewer, it is not tied to a person, and it works only on the integration routes. It never
 confers anything listed under [What a grant never confers](#what-a-grant-never-confers).
 
+A global admin manages tokens on the Access tab, under the grants: a name, a scope (the whole tree
+or one node), the capability `status` and an optional expiry date, which works to the end of that
+day. The token is shown once, when it is created; the list afterwards shows only its last four
+characters, when it was last used and, if it has passed its expiry, that it has expired.
+
 ## Isolation is total
 
 A scoped user's subtree is presented as though it were the whole installation.

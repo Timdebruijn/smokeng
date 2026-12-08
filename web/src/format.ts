@@ -22,6 +22,11 @@ export function fmtTime(unixSeconds: number, seconds = true, locale?: string, ti
   })
 }
 
+/** The day only, in the reader's locale and time zone. */
+export function fmtDate(unixSeconds: number, locale?: string): string {
+  return new Date(unixSeconds * 1000).toLocaleDateString(locale ?? [], { dateStyle: 'medium' })
+}
+
 export function fmtDateTime(unixSeconds: number, opts: { seconds?: boolean; short?: boolean; locale?: string; timeZone?: string } = {}): string {
   const { seconds = true, short = false, locale, timeZone } = opts
   const d = new Date(unixSeconds * 1000)
@@ -210,6 +215,9 @@ const FIELD_ERRORS = {
   // knows which of the two it shows.
   silence: { end: /^(a silence needs an end after its start|silence must end after it starts)/ },
   grant: { group: /^a grant needs a group name/ },
+  apitoken: {
+    name: /^an API token (needs a name|name may|named ".*" already exists|with that name already exists)/,
+  },
   agent: {
     name: /^(".*" is not a usable agent name|an agent name is at most|agent name ".*" contains|an agent named ".*" already exists$|an agent with that name already exists$)/,
   },
