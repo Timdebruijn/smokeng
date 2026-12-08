@@ -967,3 +967,18 @@ export function targetMatches(t: Target, q: string): boolean {
 export function targetHint(t: Target): string {
   return t.title != null ? `${t.path} · ${t.host ?? ''}` : (t.host ?? '')
 }
+
+/**
+ * The end of a day typed into a date input ("2027-03-01"), in the reader's own
+ * time zone, as unix seconds: a token that "expires on the 1st" works through
+ * the 1st. A malformed or past day is refused with the sentence for the form.
+ */
+export function expiryFromDate(date: string, now = new Date()): { at: number } | { error: string } {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
+  if (!m) return { error: 'Enter the expiry as a date.' }
+  const end = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59, 59)
+  // new Date rolls 2027-02-31 over to March; that is not the day that was typed.
+  if (end.getMonth() !== Number(m[2]) - 1) return { error: 'That date does not exist.' }
+  if (end.getTime() <= now.getTime()) return { error: 'The expiry must be today or later.' }
+  return { at: Math.floor(end.getTime() / 1000) }
+}

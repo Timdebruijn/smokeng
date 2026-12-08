@@ -49,6 +49,18 @@ must equal what that claim contains, which is a GUID on Entra. Membership is fix
 login. Authorisation lives here, next to the tree it applies to, rather than in a
 provider-specific claim you would have to go and read during an incident.
 
+## API tokens
+
+A monitoring tool that polls smokeng uses an [API token](api.md#api-tokens), not a grant. A token
+is scoped like a grant, to one node and its subtree or to the whole tree, but it is always a
+viewer, it is not tied to a person, and it works only on the integration routes. It never
+confers anything listed under [What a grant never confers](#what-a-grant-never-confers).
+
+A global admin manages tokens on the Access tab, under the grants: a name, a scope (the whole tree
+or one node), the capability `status` and an optional expiry date, which works to the end of that
+day. The token is shown once, when it is created; the list afterwards shows only its last four
+characters, when it was last used and, if it has passed its expiry, that it has expired.
+
 ## Isolation is total
 
 A scoped user's subtree is presented as though it were the whole installation.

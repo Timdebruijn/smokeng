@@ -4,20 +4,58 @@ For people who script against smokeng: what authenticates a request, which route
 they return, and what the alert webhook sends.
 
 This is the API the web UI uses. Nothing promises it stays stable beyond what the UI needs, so
-pin the smokeng version you script against.
+pin the smokeng version you script against. The one exception is [Status](#status-stable), which
+is a contract.
 
 ## Authentication
 
-**There are no API tokens and no bearer auth.** The only credential a user route accepts is the
-session cookie that OIDC login sets. No `Authorization` header is read anywhere.
+A user route accepts two credentials: the session cookie that OIDC login sets, and, on
+integration routes only, an [API token](#api-tokens). No other route reads the `Authorization`
+header.
 
 | Setup | What a script can do |
 | --- | --- |
-| OIDC on | Nothing without a session cookie. Use the CLI on the master host (`smokeng config import` / `export`, see [cli.md](cli.md)), or put an authenticating proxy in front. |
+| OIDC on | Nothing without a session cookie, except on integration routes with an API token. Use the CLI on the master host (`smokeng config import` / `export`, see [cli.md](cli.md)), or put an authenticating proxy in front. |
 | OIDC off | Everything, as admin, with no credentials. smokeng allows this only on loopback, and answers only to loopback host names (and the `--external-url` host) while it has no authentication. |
 
 Against an instance without OIDC, put `localhost` or `127.0.0.1` in the URL. Any other `Host`
 header gets a `403`.
+
+### API tokens
+
+An API token is the credential for a monitoring tool that polls smokeng and cannot hold a
+session. Send it as `Authorization: Bearer smka_...`.
+
+- **Where it works.** Only on routes of the `integration` class, which accept either a
+  signed-in viewer or a token. Every other route ignores the header, so a token cannot read the
+  target tree, change anything or reach the admin routes. Integration routes are read-only by
+  construction: the server refuses to register a change in that class. The [route table](#routes)
+  marks them `integration`; today that is `GET /api/v1/status`.
+- **Scope.** A token is minted for one target and everything beneath it, or for the whole tree. It
+  is a viewer there and never more, and it sees the tree the way a viewer of that subtree does.
+  Delete the target and the token stops working.
+- **Capabilities.** A token carries a list of capabilities, and a route asks for one. The only
+  one today is `status`, which lets a token call `GET /api/v1/status`.
+- **Refusals.** Unknown, expired, revoked and wrong-capability tokens all get the same
+  `401 {"error": "rejected"}`; the reason is in the server log, with the caller's address.
+  Only a bearer value starting with `smka_` is taken for a token. Any other `Authorization`
+  header (a proxy's own bearer, for instance) is ignored and the session decides. A request
+  with a `smka_` token is judged on the token alone, even when it also carries a session.
+- **Last used.** `last_used_at` is written at most once a minute per token, so a poller does not
+  cost a write per request.
+
+Tokens are managed by a global admin, which with OIDC on means an admin's session cookie. The
+plaintext is returned once, by the mint call; after that only the last four characters are
+shown, and the database holds a hash.
+
+```sh
+# mint (expires_at is optional, unix seconds; target_id omitted = whole tree)
+curl -X POST http://localhost:8080/api/v1/api-tokens \
+  -d '{"name":"monitoring","target_id":7,"caps":["status"],"expires_at":1893456000}'
+# list, then revoke
+curl http://localhost:8080/api/v1/api-tokens
+curl -X DELETE http://localhost:8080/api/v1/api-tokens/3
+```
 
 ### The origin check on changes
 
@@ -43,6 +81,8 @@ The class says who may call a route:
   [access-control.md](access-control.md). With OIDC off, everyone is admin.
 - **write**: needs editor on the node the change touches, or global admin.
 - **admin**: global admin only. A grant never reaches these.
+- **integration**: as **read**, and also reachable with an [API token](#api-tokens) that carries
+  the route's capability.
 - **signed**: the agent protocol, authenticated by the agent's key.
 
 | Method and path | Class | Purpose |
@@ -64,6 +104,7 @@ The class says who may call a route:
 | `DELETE /api/v1/alert-rules/{id}` | write | Delete a rule. |
 | `GET /api/v1/alerts` | read | What is firing now. |
 | `POST /api/v1/alerts/ack` | write | Acknowledge a firing alert, or clear the acknowledgement. |
+| `GET /api/v1/status` | integration | One entry per measured series with a state, for a monitoring tool. A [stable contract](#status-stable). |
 | `GET /api/v1/alert-events` | read | Transition history (`?limit=N`, `?target_id=N`). |
 | `GET /api/v1/alert-baselines` | read | Captured golden references. |
 | `POST /api/v1/alert-rules/{id}/baseline` | write | Capture a golden reference. |
@@ -77,6 +118,9 @@ The class says who may call a route:
 | `GET /api/v1/agent-tokens` | admin | List enrolment tokens. |
 | `POST /api/v1/agent-tokens` | admin | Mint an enrolment token. |
 | `DELETE /api/v1/agent-tokens/{id}` | admin | Revoke one. |
+| `GET /api/v1/api-tokens` | admin | List API tokens: id, name, `target_id` and `target_path`, `caps`, `last4`, `created_at`, `created_by`, `expires_at`, `last_used_at`, `expired`. Never the token or its hash. |
+| `POST /api/v1/api-tokens` | admin | Body `{"name","caps":["status"],"target_id"?,"expires_at"?}`. `201` with the token in `token`; it is not shown again. |
+| `DELETE /api/v1/api-tokens/{id}` | admin | Revoke one. `204`. |
 | `GET /api/v1/irtt-keys/{endpoint}` | admin | Where an irtt endpoint's HMAC key comes from: `{"endpoint","source":"db"\|"keyfile"\|"none","key"}`. `key` is present only for `db`; a keyfile value is never returned. |
 | `PUT /api/v1/irtt-keys/{endpoint}` | admin | Body `{"key":"…"}` or `{"generate":true}` (32 random bytes, 43 characters of base64url). Answers like GET, with the key. `409` if the keyfile on the host holds that endpoint. |
 | `DELETE /api/v1/irtt-keys/{endpoint}` | admin | Remove the stored key. `204`. |
@@ -269,6 +313,84 @@ until it happens. `last_error` names the webhook by scheme and host only. To ack
 `{"rule_id": 2, "target_id": 7, "agent_id": 0}`; add `"ack": false` to clear it. An alert is
 per (rule, target, agent, family): `"family"` (`v4`, `v6` or `unknown`) picks the series and
 defaults to the target's current family. Any other value is a 400.
+
+### Status (stable)
+
+`GET /api/v1/status` is the list a monitoring tool turns into one service per series. It is the
+one part of this API that is a contract: fields are only ever added, and a change that removes or
+renames a field, or changes what one means, bumps `schema`. Treat a `schema` you do not know as an
+error rather than reading it. An [API token](#api-tokens) with the `status` capability can call it;
+so can a signed-in viewer, and both see only their scope.
+
+```json
+{
+  "schema": 1,
+  "generated_at": 1793040060,
+  "series": [
+    {
+      "key": "7:0:v4",
+      "name": "/Home/gateway",
+      "path": "/Home/gateway", "host": "192.168.1.1", "target_id": 7,
+      "agent": "local", "agent_id": 0, "family": "v4",
+      "probe_type": "icmp", "interval_s": 60,
+      "state": "critical",
+      "summary": "CRIT: loss > 5% (12%)",
+      "measured_at": 1793040000,
+      "metrics": {"median_ms": 12.3, "p95_ms": 14.1, "spread_ms": 3.2, "loss_pct": 12},
+      "rules": 2,
+      "alerts": [
+        {"rule_id": 2, "rule": "loss", "metric": "loss", "severity": "critical", "value": 12,
+         "since": 1793039700, "acked": false, "silenced": false}
+      ],
+      "url": "https://smoke.example.org/?target=7"
+    }
+  ]
+}
+```
+
+- **`key`** is `<target_id>:<agent_id>:<family>`, the identity of the series. Keep it as it is
+  and hand it back verbatim where a later endpoint asks for one.
+- **`name`** is the path as the caller sees it. ` @<agent>` follows when the target is measured
+  from more than one agent, and ` v4` or ` v6` when its `address_family` is `both`, so a
+  name is unique per target and a plain target has a plain name.
+- **`series`** has every enabled host target the caller can see, for each enabled agent that
+  measures it and each family that agent measures it over: a remote agent measures a `both`
+  target over both families only once it has announced it can, and its default family until
+  then. Groups, disabled targets and agents that are disabled or not enrolled are absent. A
+  `hidden` target is included: hidden only keeps it out of the graph list. Sorted by `name`, then
+  `key`.
+- **`metrics`** come from the latest stored interval, computed as alert rules compute them
+  (`median_ms`, `p95_ms`, `spread_ms`, `loss_pct`). A key is absent when it cannot be
+  computed or the interval cannot be trusted for it (loss after the kernel dropped replies, RTTs
+  after a clock step). They are absent as well for an `unknown` series.
+  `loss_pct` is the loss measured. Under `positional_loss = "exclude"` a loss rule reads an
+  interval with loss at fixed send positions as 0%, so `loss_pct` can be above a loss threshold
+  without the series turning `warning` or `critical`; the state follows the rules.
+- **`rules`** is the number of enabled alert rules that apply to the series. `alerts` are the
+  ones firing now, with `acked_by` when acknowledged; a token sees it as an empty string, as does
+  a viewer, and only whoever may change the node sees the name. `since` is absent when the
+  manager has no start time. A rule inherited from a node outside the caller's scope still
+  counts, but its `rule` is empty and its `rule_id` is 0, and the summary names only the metric.
+- **`url`** opens the target in the UI: `--external-url` plus `/?target=<id>`, or just the path
+  when that flag is not set.
+- **`measured_at`** is the start of the latest interval; absent when there is none.
+
+`state` is `ok`, `warning`, `critical` or `unknown`, decided in this order:
+
+1. `unknown` with `reason` `not_measured`: the settings cannot be probed (a tcp target without a
+   port, say) or the agent has not announced it can measure the probe type. `detail` says why.
+2. `unknown`, `no_data`: nothing has been stored for the series.
+3. `unknown`, `stale`: the latest interval ended more than two cadences ago. The cadence is
+   the interval, plus 15 s for a remote agent, which is how the Agents page judges it too.
+4. `unknown`, `no_probes_sent`: the latest interval sent nothing.
+5. Otherwise the worst severity among the alerts firing on the series that are not silenced:
+   `critical`, `warning`; an `info` alert leaves it `ok`. An acknowledged alert still counts, and
+   the summary says it is acknowledged. A series with no firing alert is `ok`; with no rules
+   at all its summary ends in `; no alert rules`.
+
+`summary` is one line of text for a person and is not part of what a tool should parse;
+`reason` and `state` are. An `unknown` series can still list firing `alerts`: they are the last
+thing known, and the state says that nothing newer has come in.
 
 ### Alert events
 

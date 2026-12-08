@@ -540,6 +540,25 @@ ALTER TABLE targets RENAME COLUMN address_family_v30 TO address_family;`,
 	// come out already sorted and the limit stops the read early. Building it is
 	// one pass over the table inside the start-up transaction.
 	`CREATE INDEX alert_events_target ON alert_events (target_id, ts DESC, id DESC)`,
+	// v35: API tokens, the credential a monitoring tool presents instead of a
+	// session. Only the SHA-256 of the token is kept. target_id is the subtree
+	// the token may read, NULL for the whole tree; the cascade is what makes a
+	// token stop working when its node is deleted, rather than silently widening
+	// to nothing or to everything.
+	`
+CREATE TABLE api_tokens (
+  id           INTEGER PRIMARY KEY,
+  name         TEXT NOT NULL UNIQUE,
+  token_hash   BLOB NOT NULL UNIQUE,
+  target_id    INTEGER REFERENCES targets(id) ON DELETE CASCADE,
+  caps         TEXT NOT NULL,
+  last4        TEXT NOT NULL,
+  created_at   INTEGER NOT NULL,
+  created_by   TEXT NOT NULL DEFAULT '',
+  expires_at   INTEGER,
+  last_used_at INTEGER
+);
+`,
 }
 
 func (s *SQLite) migrate() error {

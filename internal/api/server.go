@@ -58,6 +58,7 @@ type Store interface {
 	ListAlertEvents(ctx context.Context, limit int) ([]alert.Event, error)
 	ListAlertEventsFor(ctx context.Context, targetID int64, limit int) ([]alert.Event, error)
 	ListAgents(ctx context.Context) ([]store.AgentRecord, error)
+	LatestIntervals(ctx context.Context, keys []store.SeriesKey) (map[store.SeriesKey]store.Measurement, error)
 	TouchAgent(ctx context.Context, id, at int64, version string) error
 	SetAgentFeatures(ctx context.Context, id int64, features string) error
 	PathChanges(ctx context.Context, targetID, agentID int64, family tree.Family, from, to int64) ([]store.PathChange, error)
@@ -72,6 +73,11 @@ type Store interface {
 	ListGrants(ctx context.Context) ([]store.Grant, error)
 	UpsertGrant(ctx context.Context, g *store.Grant) error
 	DeleteGrant(ctx context.Context, id int64) error
+	MintAPIToken(ctx context.Context, name string, targetID *int64, caps []string, expiresAt *time.Time, createdBy string, now time.Time) (store.APIToken, error)
+	ListAPITokens(ctx context.Context) ([]store.APIToken, error)
+	RevokeAPIToken(ctx context.Context, id int64) error
+	LookupAPIToken(ctx context.Context, plaintext string, now time.Time) (store.APIToken, error)
+	TouchAPIToken(ctx context.Context, id int64, now time.Time) error
 	GetIRTTKey(ctx context.Context, endpoint string) (store.IRTTKey, bool, error)
 	PutIRTTKey(ctx context.Context, endpoint, key, by string, now time.Time) error
 	DeleteIRTTKey(ctx context.Context, endpoint string) error
@@ -222,6 +228,8 @@ func New(st Store, opts Options, webFS fs.FS) http.Handler {
 	rt.handle(classScopedWrite, "POST /api/v1/silences", s.handleCreateSilence)
 	rt.handle(classScopedWrite, "DELETE /api/v1/silences/{id}", s.handleDeleteSilence)
 	rt.handle(classScopedRead, "GET /api/v1/alert-events", s.handleAlertEvents)
+	// The one route monitoring tools poll; a stable contract (docs/api.md).
+	rt.handle(classIntegrationRead, "GET /api/v1/status", s.handleStatus)
 	rt.handle(classScopedRead, "GET /api/v1/agents", s.handleAgents)
 	rt.handle(classScopedRead, "GET /api/v1/paths", s.handlePaths)
 	rt.handle(classGlobalAdmin, "PATCH /api/v1/agents/{id}", s.handleUpdateAgent)
@@ -244,6 +252,11 @@ func New(st Store, opts Options, webFS fs.FS) http.Handler {
 	rt.handle(classGlobalAdmin, "GET /api/v1/grants", s.handleGrants)
 	rt.handle(classGlobalAdmin, "POST /api/v1/grants", s.handleUpsertGrant)
 	rt.handle(classGlobalAdmin, "DELETE /api/v1/grants/{id}", s.handleDeleteGrant)
+	// Credentials for monitoring integrations. Admin only, and like enrolment
+	// tokens never reachable with one.
+	rt.handle(classGlobalAdmin, "GET /api/v1/api-tokens", s.handleListAPITokens)
+	rt.handle(classGlobalAdmin, "POST /api/v1/api-tokens", s.handleMintAPIToken)
+	rt.handle(classGlobalAdmin, "DELETE /api/v1/api-tokens/{id}", s.handleRevokeAPIToken)
 	// Signed agent endpoints (§9). These carry their own authentication, so
 	// they are deliberately outside the session middleware.
 	rt.handle(classAgentSigned, "POST /api/v1/ingest", s.handleIngest)
