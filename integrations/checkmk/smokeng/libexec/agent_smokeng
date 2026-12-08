@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Checkmk special agent for smokeng: GET /api/v1/status, one JSON line per series.
+
+Standard library only, apart from the token option: under Checkmk the token arrives
+as --token-id (a password store reference) and is resolved with cmk.password_store.
+Run by hand, --token takes the plain value.
+"""
+
+import argparse
+import json
+import re
+import ssl
+import sys
+import urllib.error
+import urllib.request
+
+SCHEMA = 1
+
+
+class AgentError(Exception):
+    pass
+
+
+def _piggyback_host(series: dict, mode: str) -> str:
+    if mode == "host":
+        raw = series.get("host") or ""
+    elif mode == "name":
+        raw = (series.get("path") or "").rstrip("/").rsplit("/", 1)[-1]
+    else:
+        return ""
+    # A piggyback header is one line and ends at '>': keep the name boring.
+    return re.sub(r"[\s<>]+", "_", raw.strip())
+
+
+def render(status: dict, piggyback: str = "off") -> list[str]:
+    """Status JSON to agent output lines. Pure: no network, no clock."""
+    if status.get("schema") != SCHEMA:
+        raise AgentError(
+            f"unsupported status schema {status.get('schema')!r}, this plugin reads {SCHEMA}: "
+            "upgrade the smokeng Checkmk package"
+        )
+    series = status.get("series") or []
+    if not isinstance(series, list):
+        raise AgentError("malformed status: 'series' is not a list")
+    # "" is the host the agent runs for. Its section header is always there, even
+    # empty: without it Checkmk reports "missing monitoring data" for that host.
+    groups: dict[str, list[str]] = {"": []}
+    for s in series:
+        line = json.dumps(s, separators=(",", ":"), ensure_ascii=False)
+        groups.setdefault(_piggyback_host(s, piggyback), []).append(line)
+    out: list[str] = []
+    for host, lines in groups.items():
+        if host:
+            out.append(f"<<<<{host}>>>>")
+        out.append("<<<smokeng:sep(0)>>>")
+        out.extend(lines)
+        if host:
+            out.append("<<<<>>>>")
+    return out
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    # A redirect would carry the Authorization header to wherever it points.
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def fetch(url: str, token: str | None, timeout: float, verify: bool) -> dict:
+    ctx = ssl.create_default_context() if verify else ssl._create_unverified_context()
+    opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx), _NoRedirect)
+    req = urllib.request.Request(url.rstrip("/") + "/api/v1/status")
+    req.add_header("Accept", "application/json")
+    if token:
+        req.add_header("Authorization", f"Bearer {token}")
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            return json.load(resp)
+    except urllib.error.HTTPError as e:
+        if e.code == 401:
+            raise AgentError("token rejected (HTTP 401): check the token, its status capability and expiry")
+        raise AgentError(f"HTTP {e.code} from {req.full_url}")
+    except urllib.error.URLError as e:
+        raise AgentError(f"cannot reach {req.full_url}: {e.reason}")
+    except (TimeoutError, OSError) as e:
+        raise AgentError(f"cannot reach {req.full_url}: {e}")
+    except ValueError as e:
+        raise AgentError(f"{req.full_url} did not return JSON: {e}")
+
+
+def _parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(description="Checkmk special agent for smokeng")
+    p.add_argument("--url", required=True, help="base URL, e.g. https://smokeng.example.org")
+    p.add_argument("--timeout", type=float, default=10.0)
+    p.add_argument("--no-verify-tls", action="store_true", help="do not verify the certificate")
+    p.add_argument("--piggyback", choices=("off", "host", "name"), default="off")
+    try:
+        from cmk.password_store.v1_unstable import parser_add_secret_option
+    except ImportError:  # outside a Checkmk site
+        p.add_argument("--token", help="API token (smka_...)")
+    else:
+        parser_add_secret_option(p, long="--token", help="smokeng API token", required=False)
+    return p
+
+
+def _token(args: argparse.Namespace) -> str | None:
+    if getattr(args, "token", None) is None and getattr(args, "token_id", None) is None:
+        return None  # unauthenticated, e.g. a loopback instance
+    try:
+        from cmk.password_store.v1_unstable import resolve_secret_option
+    except ImportError:
+        return args.token
+    return resolve_secret_option(args, "token").reveal()
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    try:
+        status = fetch(args.url, _token(args), args.timeout, not args.no_verify_tls)
+        lines = render(status, args.piggyback)
+    except AgentError as e:
+        print(f"agent_smokeng: {e}", file=sys.stderr)
+        return 2
+    print("\n".join(lines))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
