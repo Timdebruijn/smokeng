@@ -1,8 +1,10 @@
 import contextlib
+import http.server
 import importlib.machinery
 import importlib.util
 import io
 import json
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -48,10 +50,70 @@ class Render(unittest.TestCase):
         self.assertEqual(out[0], "<<<smokeng:sep(0)>>>")
         self.assertTrue(out[1].startswith("{"))
 
+    def test_piggyback_host_is_a_plain_name(self):
+        for host, want in (("../etc", "_etc"), ("a/b c", "a_b_c"), ("gw.lan", "gw.lan"), ("..", "")):
+            self.assertEqual(agent._piggyback_host({"host": host}, "host"), want)
+
+    def test_malformed_refused(self):
+        for bad in ([], {"schema": 1, "series": [1]}, {"schema": 1, "series": {"a": 1}}):
+            with self.assertRaises(agent.AgentError):
+                agent.render(bad)
+
     def test_schema_refused(self):
         for bad in ({"schema": 2, "series": []}, {"series": []}):
             with self.assertRaises(agent.AgentError):
                 agent.render(bad)
+
+
+class _Handler(http.server.BaseHTTPRequestHandler):
+    seen: dict = {}
+
+    def do_GET(self):
+        _Handler.seen = dict(self.headers)
+        code, body, extra = {
+            "/ok/api/v1/status": (200, json.dumps(STATUS), {}),
+            "/denied/api/v1/status": (401, "{}", {}),
+            "/moved/api/v1/status": (302, "", {"Location": "/ok/api/v1/status"}),
+            "/junk/api/v1/status": (200, "<html>", {}),
+        }[self.path]
+        self.send_response(code)
+        for k, v in extra.items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(body.encode())
+
+    def log_message(self, *args):
+        pass
+
+
+class Fetch(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = http.server.HTTPServer(("127.0.0.1", 0), _Handler)
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        cls.base = f"http://127.0.0.1:{cls.srv.server_port}"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        cls.srv.server_close()
+
+    def test_sends_bearer(self):
+        self.assertEqual(agent.fetch(self.base + "/ok/", "smka_t", 5, True), STATUS)
+        self.assertEqual(_Handler.seen.get("Authorization"), "Bearer smka_t")
+
+    def test_401(self):
+        with self.assertRaisesRegex(agent.AgentError, "token rejected"):
+            agent.fetch(self.base + "/denied", "smka_t", 5, True)
+
+    def test_redirect_not_followed(self):
+        # Following it would send the bearer to wherever Location points.
+        with self.assertRaisesRegex(agent.AgentError, "HTTP 302"):
+            agent.fetch(self.base + "/moved", "smka_t", 5, True)
+
+    def test_not_json(self):
+        with self.assertRaisesRegex(agent.AgentError, "did not return JSON"):
+            agent.fetch(self.base + "/junk", None, 5, True)
 
 
 class Main(unittest.TestCase):

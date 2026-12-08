@@ -63,7 +63,10 @@ def plugin_files() -> list[tuple[str, bytes, int]]:
     base = SRC / PLUGIN_FAMILY
     out = []
     for p in sorted(base.rglob("*")):
-        if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc":
+        rel = p.relative_to(base).parts
+        # Only what the package needs: no caches, .DS_Store, editor swap or backup files.
+        if p.is_file() and not any(x.startswith(".") or x == "__pycache__" for x in rel) \
+                and not p.name.endswith(("~", ".pyc", ".swp", ".orig", ".bak")):
             mode = 0o755 if p.relative_to(base).parts[0] == "libexec" else 0o644
             out.append((f"{PLUGIN_FAMILY}/{p.relative_to(base).as_posix()}", p.read_bytes(), mode))
     if not out:

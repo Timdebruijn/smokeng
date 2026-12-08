@@ -13,7 +13,7 @@ with the state smokeng decided and the round trip and loss as metrics. It only r
 ## Requirements
 
 - Checkmk **2.5 or later**, Community (formerly Raw) and the commercial editions.
-- A smokeng release that has `/api/v1/status` and API tokens, and a Checkmk site that can reach it over HTTP(S).
+- smokeng v0.38.0 or later (it has `/api/v1/status` and API tokens), and a Checkmk site that can reach it over HTTP(S).
 
 ## Install
 
@@ -65,9 +65,10 @@ stays on the host with the rule.
 (`not_measured`, `no_data`, `stale`, `no_probes_sent`). The order smokeng decides in is in
 [the API reference](api.md#status-stable). An acknowledged alert still counts there; acknowledge it in smokeng.
 
-The item is the series name. **Renaming a target (or moving it in the tree) creates a new service** and the
-old one goes stale; run discovery and remove the vanished one. A series that disappears from smokeng gives no
-result, which Checkmk shows as a vanished service in the normal way.
+The item is the series name, so **anything that changes the name creates a new service**: renaming or moving
+the target, giving it a second agent (the name gains ` @agent`), switching it to both address families (it gains
+` v4` / ` v6`), or giving the token another scope (names are relative to the scope). The old service goes
+UNKNOWN ("Item not found in monitoring data") and loses its history; run discovery and remove it.
 
 ## Troubleshooting
 

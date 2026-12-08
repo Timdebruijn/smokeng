@@ -7,6 +7,7 @@ Run by hand, --token takes the plain value.
 """
 
 import argparse
+import http.client
 import json
 import re
 import ssl
@@ -28,20 +29,22 @@ def _piggyback_host(series: dict, mode: str) -> str:
         raw = (series.get("path") or "").rstrip("/").rsplit("/", 1)[-1]
     else:
         return ""
-    # A piggyback header is one line and ends at '>': keep the name boring.
-    return re.sub(r"[\s<>]+", "_", raw.strip())
+    # It names a Checkmk host and a piggyback directory: only host name characters.
+    return re.sub(r"[^\w.\-]+", "_", raw.strip()).strip(".")
 
 
 def render(status: dict, piggyback: str = "off") -> list[str]:
     """Status JSON to agent output lines. Pure: no network, no clock."""
+    if not isinstance(status, dict):
+        raise AgentError("malformed status: not a JSON object")
     if status.get("schema") != SCHEMA:
         raise AgentError(
             f"unsupported status schema {status.get('schema')!r}, this plugin reads {SCHEMA}: "
             "upgrade the smokeng Checkmk package"
         )
     series = status.get("series") or []
-    if not isinstance(series, list):
-        raise AgentError("malformed status: 'series' is not a list")
+    if not isinstance(series, list) or not all(isinstance(s, dict) for s in series):
+        raise AgentError("malformed status: 'series' is not a list of objects")
     # "" is the host the agent runs for. Its section header is always there, even
     # empty: without it Checkmk reports "missing monitoring data" for that host.
     groups: dict[str, list[str]] = {"": []}
@@ -66,7 +69,10 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def fetch(url: str, token: str | None, timeout: float, verify: bool) -> dict:
-    ctx = ssl.create_default_context() if verify else ssl._create_unverified_context()
+    ctx = ssl.create_default_context()
+    if not verify:
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
     opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx), _NoRedirect)
     req = urllib.request.Request(url.rstrip("/") + "/api/v1/status")
     req.add_header("Accept", "application/json")
@@ -76,12 +82,13 @@ def fetch(url: str, token: str | None, timeout: float, verify: bool) -> dict:
         with opener.open(req, timeout=timeout) as resp:
             return json.load(resp)
     except urllib.error.HTTPError as e:
+        e.close()
         if e.code == 401:
             raise AgentError("token rejected (HTTP 401): check the token, its status capability and expiry")
         raise AgentError(f"HTTP {e.code} from {req.full_url}")
     except urllib.error.URLError as e:
         raise AgentError(f"cannot reach {req.full_url}: {e.reason}")
-    except (TimeoutError, OSError) as e:
+    except (OSError, http.client.HTTPException) as e:
         raise AgentError(f"cannot reach {req.full_url}: {e}")
     except ValueError as e:
         raise AgentError(f"{req.full_url} did not return JSON: {e}")
