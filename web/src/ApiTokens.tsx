@@ -90,7 +90,9 @@ export default function ApiTokens({ targets }: { targets: Target[] }) {
         />
       ) : (
         <div className="pill-row">
-          <button ref={addButton} className="pill accent" disabled={busy} onClick={() => setAdding(true)}>
+          {/* Not while a token is on show: a second mint would replace it before
+              it was saved, and nothing can show it again. */}
+          <button ref={addButton} className="pill accent" disabled={busy || minted !== null} onClick={() => setAdding(true)}>
             Add an API token…
           </button>
         </div>
@@ -115,7 +117,11 @@ function TokenRow({ token, busy, onRevoke }: { token: ApiToken; busy: boolean; o
       <td>{token.name}</td>
       <td>{token.target_id === null ? 'Whole tree' : <code>{token.target_path || '/'}</code>}</td>
       <td className="mono">{token.caps.join(', ')}</td>
-      <td className="mono dim">…{token.last4}</td>
+      <td className="mono dim">
+        <span className="visually-hidden">ends in </span>
+        <span aria-hidden="true">…</span>
+        {token.last4}
+      </td>
       <td className="dim">
         created {fmtDate(token.created_at)}
         {token.created_by && ` by ${token.created_by}`}
@@ -157,6 +163,9 @@ function MintForm({
   const [scope, setScope] = useState('')
   const [caps, setCaps] = useState<string[]>(CAPABILITIES.map((c) => c.value))
   const [expiry, setExpiry] = useState('')
+  // A date input reports '' for a half-typed date; without this check that
+  // would mint a token that never expires.
+  const expiryInput = useRef<HTMLInputElement>(null)
   const { error, setError, errorProps, describedBy, onChange, field } = useFormError('apitoken')
   const now = new Date()
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
@@ -169,6 +178,7 @@ function MintForm({
         e.preventDefault()
         setError(null)
         let expires_at: number | undefined
+        if (expiryInput.current?.validity.badInput) return setError('Enter the expiry as a whole date, or clear it.')
         if (expiry) {
           const r = expiryFromDate(expiry)
           if ('error' in r) return setError(r.error)
@@ -219,7 +229,7 @@ function MintForm({
       </div>
       <label className="field">
         <span>Expires <span className="note">(optional)</span></span>
-        <input type="date" value={expiry} min={today} onChange={(e) => setExpiry(e.target.value)} />
+        <input ref={expiryInput} type="date" value={expiry} min={today} onChange={(e) => setExpiry(e.target.value)} />
       </label>
       <p className="hint">
         An expiry date works to the end of that day, in your time zone. Leave it empty for a token

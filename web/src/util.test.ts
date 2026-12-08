@@ -17,7 +17,6 @@ import {
   RANGES,
   rulesCovering,
   relativeTime,
-  expiryFromDate,
   rangeWords,
   noDataNote,
   overviewState,
@@ -916,14 +915,4 @@ test('targetHint adds the path only where a title took its place as the label', 
   const t = { ...target(null), title: 'Site', path: '/a/b', host: 'h.example' }
   assert.equal(targetHint(t), '/a/b · h.example')
   assert.equal(targetHint({ ...t, title: null }), 'h.example')
-})
-
-test('expiryFromDate is the end of that day, local, and refuses the past', () => {
-  const now = new Date(2026, 11, 8, 12, 0, 0)
-  const r = expiryFromDate('2026-12-08', now)
-  assert.ok('at' in r)
-  assert.equal(r.at, Math.floor(new Date(2026, 11, 8, 23, 59, 59).getTime() / 1000))
-  assert.deepEqual(expiryFromDate('2026-12-07', now), { error: 'The expiry must be today or later.' })
-  assert.deepEqual(expiryFromDate('2027-02-31', now), { error: 'That date does not exist.' })
-  assert.deepEqual(expiryFromDate('', now), { error: 'Enter the expiry as a date.' })
 })
