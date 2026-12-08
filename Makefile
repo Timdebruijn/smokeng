@@ -6,7 +6,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 # runtime rather than hidden.
 PLATFORMS := linux/amd64 linux/arm64 linux/arm darwin/arm64
 
-.PHONY: all build web test check notices dist clean
+.PHONY: all build web test check notices mkp dist clean
 
 all: web build
 
@@ -43,6 +43,10 @@ check:
 notices:
 	@./scripts/notices.sh THIRD-PARTY-NOTICES
 
+# The Checkmk extension package (docs/checkmk.md). Stdlib Python, no Checkmk needed.
+mkp:
+	@python3 -I scripts/mkp.py --version "$(VERSION)" --out dist
+
 # Release binaries. Static and CGO-free, so one file drops onto any host.
 dist: web
 	@rm -rf dist && mkdir -p dist
@@ -52,6 +56,7 @@ dist: web
 		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch \
 			go build -trimpath -ldflags "$(LDFLAGS)" -o dist/smokeng-$$os-$$arch ./cmd/smokeng || exit 1; \
 	done
+	@python3 -I scripts/mkp.py --version "$(VERSION)" --out dist
 	@./scripts/notices.sh dist/THIRD-PARTY-NOTICES
 	@cp LICENSE dist/
 	@cd dist && shasum -a 256 smokeng-* LICENSE THIRD-PARTY-NOTICES > SHA256SUMS

@@ -246,7 +246,7 @@ series per year, with shape alerting, self-flagged measurements and subtree tena
 Start at the [documentation index](docs/README.md). The most used pages:
 [Getting started](docs/getting-started.md) · [Proving a problem](docs/proving-a-problem.md) ·
 [Reading the graphs](docs/reading-graphs.md) · [Troubleshooting](docs/troubleshooting.md) ·
-[Operations](docs/operations.md) · Why it's built this way: [DESIGN.md](DESIGN.md)
+[Operations](docs/operations.md) · [Checkmk](docs/checkmk.md) · Why it's built this way: [DESIGN.md](DESIGN.md)
 
 ## Build from source
 

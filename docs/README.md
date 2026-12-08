@@ -13,6 +13,7 @@ not a line — and keeps every sample of every interval, at the resolution it wa
 | Fix something that is not working | [Troubleshooting](troubleshooting.md) |
 | Run it in production | [Operations](operations.md), [Authentication](authentication.md), the [Ansible role](../deploy/ansible/README.md) |
 | Automate it or wire it into a platform | [Configuration](configuration.md) (config as code), [CLI](cli.md), [API](api.md) |
+| Monitor smokeng from Checkmk | [Checkmk](checkmk.md) |
 | Move from SmokePing | [Migrating from SmokePing](migrating-from-smokeping.md) |
 
 ## All pages
@@ -37,6 +38,7 @@ not a line — and keeps every sample of every interval, at the resolution it wa
 **Reference**
 - [CLI](cli.md): every command and flag
 - [API](api.md): routes, the auth model, the webhook payload
+- [Checkmk](checkmk.md): one service per series from the status API, as an extension package
 - [Testing accessibility by hand](accessibility-testing.md): seven tasks for a keyboard, screen reader and zoom round
 
 [DESIGN.md](../DESIGN.md) explains *why* smokeng is built this way. It is the reference for

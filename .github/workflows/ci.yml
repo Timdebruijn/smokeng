@@ -63,6 +63,9 @@ jobs:
 
       - run: go vet ./...
 
+      # The Checkmk package: stdlib Python and a stub of the Checkmk API, a second or two.
+      - run: python3 -B -m unittest discover -s integrations/checkmk/tests
+
       # The Linux-only tests are the ones that matter most — kernel
       # timestamping, drop counting, ICMP errors and path discovery all live
       # there — and they need unprivileged ICMP sockets to run rather than
