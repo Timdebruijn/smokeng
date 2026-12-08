@@ -8,6 +8,7 @@ import {
   type Target,
 } from './api'
 import { ConfirmButton, useAction, useFormError, ErrorText } from './shared'
+import ApiTokens from './ApiTokens'
 import { orderedTargets } from './util'
 
 const ROLES: { value: Grant['role']; label: string }[] = [
@@ -146,6 +147,8 @@ export default function Grants({
             </div>
           ))}
       </section>
+
+      {!readOnly && <ApiTokens targets={targets} />}
     </>
   )
 }

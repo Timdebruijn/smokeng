@@ -897,6 +897,45 @@ export function deleteAgentToken(id: number): Promise<unknown> {
   return mutate(`/api/v1/agent-tokens/${id}`, 'DELETE')
 }
 
+/** A credential for a monitoring integration; admin-only. */
+export interface ApiToken {
+  id: number
+  name: string
+  target_id: number | null
+  /** Absent for the whole tree. */
+  target_path?: string
+  caps: string[]
+  last4: string
+  created_at: number
+  created_by: string
+  expires_at: number | null
+  last_used_at: number | null
+  expired: boolean
+}
+
+export async function fetchApiTokens(): Promise<ApiToken[]> {
+  return (await get<{ tokens: ApiToken[] }>('/api/v1/api-tokens', 'API tokens')).tokens ?? []
+}
+
+/** The plaintext `token` is returned only in this response — it is never shown again. */
+export interface NewApiToken extends ApiToken {
+  token: string
+}
+
+export function createApiToken(body: {
+  name: string
+  caps: string[]
+  target_id?: number
+  /** Unix seconds. */
+  expires_at?: number
+}): Promise<NewApiToken> {
+  return mutate('/api/v1/api-tokens', 'POST', body) as Promise<NewApiToken>
+}
+
+export function deleteApiToken(id: number): Promise<unknown> {
+  return mutate(`/api/v1/api-tokens/${id}`, 'DELETE')
+}
+
 /**
  * Requests for the same window that are already in flight, so the detail page
  * asks once instead of once per plot.
