@@ -58,6 +58,7 @@ type Store interface {
 	ListAlertEvents(ctx context.Context, limit int) ([]alert.Event, error)
 	ListAlertEventsFor(ctx context.Context, targetID int64, limit int) ([]alert.Event, error)
 	ListAgents(ctx context.Context) ([]store.AgentRecord, error)
+	LatestIntervals(ctx context.Context, keys []store.SeriesKey) (map[store.SeriesKey]store.Measurement, error)
 	TouchAgent(ctx context.Context, id, at int64, version string) error
 	SetAgentFeatures(ctx context.Context, id int64, features string) error
 	PathChanges(ctx context.Context, targetID, agentID int64, family tree.Family, from, to int64) ([]store.PathChange, error)
@@ -227,6 +228,8 @@ func New(st Store, opts Options, webFS fs.FS) http.Handler {
 	rt.handle(classScopedWrite, "POST /api/v1/silences", s.handleCreateSilence)
 	rt.handle(classScopedWrite, "DELETE /api/v1/silences/{id}", s.handleDeleteSilence)
 	rt.handle(classScopedRead, "GET /api/v1/alert-events", s.handleAlertEvents)
+	// The one route monitoring tools poll; a stable contract (docs/api.md).
+	rt.handle(classIntegrationRead, "GET /api/v1/status", s.handleStatus)
 	rt.handle(classScopedRead, "GET /api/v1/agents", s.handleAgents)
 	rt.handle(classScopedRead, "GET /api/v1/paths", s.handlePaths)
 	rt.handle(classGlobalAdmin, "PATCH /api/v1/agents/{id}", s.handleUpdateAgent)
