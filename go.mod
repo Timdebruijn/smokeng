@@ -1,6 +1,6 @@
 module github.com/timdebruijn/smokeng
 
-go 1.27.4
+go 1.27.5
 
 require (
 	codeberg.org/miekg/dns v0.6.153
