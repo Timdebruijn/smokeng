@@ -230,6 +230,7 @@ func New(st Store, opts Options, webFS fs.FS) http.Handler {
 	rt.handle(classScopedRead, "GET /api/v1/alert-events", s.handleAlertEvents)
 	// The one route monitoring tools poll; a stable contract (docs/api.md).
 	rt.handle(classIntegrationRead, "GET /api/v1/status", s.handleStatus)
+	rt.handle(classIntegrationAck, "POST /api/v1/status/ack", s.handleStatusAck)
 	rt.handle(classScopedRead, "GET /api/v1/agents", s.handleAgents)
 	rt.handle(classScopedRead, "GET /api/v1/paths", s.handlePaths)
 	rt.handle(classGlobalAdmin, "PATCH /api/v1/agents/{id}", s.handleUpdateAgent)

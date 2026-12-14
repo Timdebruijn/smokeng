@@ -26,16 +26,17 @@ header gets a `403`.
 An API token is the credential for a monitoring tool that polls smokeng and cannot hold a
 session. Send it as `Authorization: Bearer smka_...`.
 
-- **Where it works.** Only on routes of the `integration` class, which accept either a
-  signed-in viewer or a token. Every other route ignores the header, so a token cannot read the
-  target tree, change anything or reach the admin routes. Integration routes are read-only by
-  construction: the server refuses to register a change in that class. The [route table](#routes)
-  marks them `integration`; today that is `GET /api/v1/status`.
+- **Where it works.** Only on routes of the `integration` class: `GET /api/v1/status` and
+  `POST /api/v1/status/ack`. Every other route ignores the header, so a token cannot read the
+  target tree, change anything else or reach the admin routes. The one change a token can make is
+  an acknowledgement: the server refuses to register a change as a read integration route, and
+  the ack route needs its own capability.
 - **Scope.** A token is minted for one target and everything beneath it, or for the whole tree. It
   is a viewer there and never more, and it sees the tree the way a viewer of that subtree does.
   Delete the target and the token stops working.
-- **Capabilities.** A token carries a list of capabilities, and a route asks for one. The only
-  one today is `status`, which lets a token call `GET /api/v1/status`.
+- **Capabilities.** A token carries a list of capabilities, and a route asks for one. `status`
+  lets it call `GET /api/v1/status`; `ack` lets it call `POST /api/v1/status/ack`. A tool that
+  reads and passes on acknowledgements needs both; give `ack` only to one that does.
 - **Refusals.** Unknown, expired, revoked and wrong-capability tokens all get the same
   `401 {"error": "rejected"}`; the reason is in the server log, with the caller's address.
   Only a bearer value starting with `smka_` is taken for a token. Any other `Authorization`
@@ -81,8 +82,8 @@ The class says who may call a route:
   [access-control.md](access-control.md). With OIDC off, everyone is admin.
 - **write**: needs editor on the node the change touches, or global admin.
 - **admin**: global admin only. A grant never reaches these.
-- **integration**: as **read**, and also reachable with an [API token](#api-tokens) that carries
-  the route's capability.
+- **integration**: as **read** (or **write** for the ack), and also reachable with an
+  [API token](#api-tokens) that carries the route's capability.
 - **signed**: the agent protocol, authenticated by the agent's key.
 
 | Method and path | Class | Purpose |
@@ -105,6 +106,7 @@ The class says who may call a route:
 | `GET /api/v1/alerts` | read | What is firing now. |
 | `POST /api/v1/alerts/ack` | write | Acknowledge a firing alert, or clear the acknowledgement. |
 | `GET /api/v1/status` | integration | One entry per measured series with a state, for a monitoring tool. A [stable contract](#status-stable). |
+| `POST /api/v1/status/ack` | integration | Acknowledge every firing alert on one series, by its status key. See [Acknowledging a series](#acknowledging-a-series). |
 | `GET /api/v1/alert-events` | read | Transition history (`?limit=N`, `?target_id=N`). |
 | `GET /api/v1/alert-baselines` | read | Captured golden references. |
 | `POST /api/v1/alert-rules/{id}/baseline` | write | Capture a golden reference. |
@@ -391,6 +393,29 @@ so can a signed-in viewer, and both see only their scope.
 `summary` is one line of text for a person and is not part of what a tool should parse;
 `reason` and `state` are. An `unknown` series can still list firing `alerts`: they are the last
 thing known, and the state says that nothing newer has come in.
+
+#### Acknowledging a series
+
+`POST /api/v1/status/ack` is how a monitoring tool passes on an acknowledgement made there. It
+takes the series `key` exactly as `GET /api/v1/status` gives it and acknowledges every alert
+firing on that series. It is part of the same contract.
+
+```sh
+curl -m8 -H "Authorization: Bearer smka_..." -H "Content-Type: application/json" \
+  -d '{"key": "4:0:v4", "by": "tim"}' https://smokeng.example.org/api/v1/status/ack
+# {"acked": 2, "firing": 2}
+```
+
+- `by` (optional, at most 128 characters) is who acknowledged it in the tool. With a token the
+  acknowledgement is recorded as `<token name>: <by>`, or the token name alone, so it never passes
+  for one made in smokeng. With a session `by` is ignored and the session's own name is recorded.
+- It only acknowledges. An alert that is already acknowledged keeps its acker, and clearing one
+  is done in smokeng. Silenced alerts are acknowledged too.
+- `firing` is how many alerts fire on the series, `acked` how many this call acknowledged. A
+  series with nothing firing answers `0` and `0`: the alert may have resolved meanwhile.
+- A token needs the `ack` capability and the series in its scope; a session needs editor on the
+  target, as `POST /api/v1/alerts/ack` does. A key outside the caller's scope or naming no
+  target is `404`, a malformed key `400`.
 
 ### Alert events
 

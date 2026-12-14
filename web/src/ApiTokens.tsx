@@ -12,7 +12,10 @@ import { fmtDate } from './format'
 import { expiryFromDate, orderedTargets, relativeTime } from './util'
 
 /** What a token may be allowed to do. A later capability is one more entry. */
-const CAPABILITIES: { value: string; label: string }[] = [{ value: 'status', label: 'status — read the status endpoint' }]
+const CAPABILITIES: { value: string; label: string }[] = [
+  { value: 'status', label: 'status — read the status endpoint' },
+  { value: 'ack', label: 'ack — acknowledge firing alerts in its scope' },
+]
 
 /** Global admins only: the caller renders this for nobody else. The targets
  * are the caller's, already loaded for the grant form. */
@@ -43,8 +46,8 @@ export default function ApiTokens({ targets }: { targets: Target[] }) {
       <p className="hint">
         An API token lets a monitoring integration read smokeng without signing in. It is a viewer
         on one target and everything beneath it, or on the whole tree, and it can do only what its
-        capabilities say. Only the last four characters are kept visible: the token itself is shown
-        once, when it is created.
+        capabilities say: with ack it can also acknowledge firing alerts there. Only the last four
+        characters are kept visible: the token itself is shown once, when it is created.
       </p>
       {error && <ErrorText>{error}</ErrorText>}
       {tokens.length === 0 ? (
@@ -161,7 +164,8 @@ function MintForm({
   const [name, setName] = useState('')
   // '' is the whole tree.
   const [scope, setScope] = useState('')
-  const [caps, setCaps] = useState<string[]>(CAPABILITIES.map((c) => c.value))
+  // Reading only, until someone ticks more: ack is a change.
+  const [caps, setCaps] = useState<string[]>(['status'])
   const [expiry, setExpiry] = useState('')
   // A date input reports '' for a half-typed date; without this check that
   // would mint a token that never expires.
