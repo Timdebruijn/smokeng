@@ -39,7 +39,8 @@ func Unrestricted(tr *tree.Tree) *Scope {
 func (s *server) scopeFor(r *http.Request, tr *tree.Tree) (*Scope, error) {
 	// A token is checked first, and only ever present on an integration route
 	// (see requireSessionOrToken). It is a viewer and never more: not an editor
-	// on its subtree, and not staff, so Who names nobody to it.
+	// on its subtree, and not staff, so Who names nobody to it. The ack it may
+	// carry is checked by that one handler, not granted here.
 	if tok, ok := apiTokenFrom(r.Context()); ok {
 		if tok.TargetID == nil {
 			return &Scope{global: auth.RoleViewer, tr: tr}, nil

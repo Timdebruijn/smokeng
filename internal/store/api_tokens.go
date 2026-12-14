@@ -17,12 +17,17 @@ import (
 // secret scanner can tell a long-lived read credential from a one-shot one.
 const APITokenPrefix = "smka_"
 
-// CapStatus lets a token read the status endpoint. A capability is a word in
-// APITokenCaps; adding one is adding it there.
-const CapStatus = "status"
+// A capability is a word in APITokenCaps; adding one is adding it there.
+const (
+	// CapStatus lets a token read the status endpoint.
+	CapStatus = "status"
+	// CapAck lets a token acknowledge the firing alerts of a series in its
+	// scope, and nothing else: the one change a token can make.
+	CapAck = "ack"
+)
 
 // APITokenCaps is every capability a token may carry.
-var APITokenCaps = []string{CapStatus}
+var APITokenCaps = []string{CapStatus, CapAck}
 
 const maxAPITokenNameLen = 64
 

@@ -37,10 +37,15 @@ const (
 	// outside the session middleware entirely.
 	classAgentSigned routeClass = "agent-signed"
 	// classIntegrationRead is classScopedRead that a monitoring tool may also
-	// reach with an API token carrying the right capability. It is the only
-	// class that looks at the Authorization header; every other class ignores
-	// it, so a token cannot reach what it was not minted for.
+	// reach with an API token carrying the right capability. The integration
+	// classes are the only ones that look at the Authorization header; every
+	// other class ignores it, so a token cannot reach what it was not minted for.
 	classIntegrationRead routeClass = "integration-read"
+	// classIntegrationAck is the one change a token can make: acknowledging
+	// alerts, with a token that carries the ack capability. Reached with a
+	// session instead, the handler asks for editor on the node like any
+	// scoped write.
+	classIntegrationAck routeClass = "integration-ack"
 	// classMetricsPublic is /metrics when the operator has explicitly opened
 	// it for a scraper, which cannot present a session cookie.
 	classMetricsPublic routeClass = "metrics-public"
@@ -80,6 +85,13 @@ func (rt *router) handle(class routeClass, pattern string, h http.HandlerFunc) {
 			panic("api: integration-read route must be GET or HEAD: " + pattern)
 		}
 		h = rt.s.requireSessionOrToken(store.CapStatus, h)
+	case classIntegrationAck:
+		// Only POST. The origin check still guards the session path: a browser
+		// says where a request came from, and a token is no browser's.
+		if m, _, _ := strings.Cut(pattern, " "); m != http.MethodPost {
+			panic("api: integration-ack route must be POST: " + pattern)
+		}
+		h = rt.s.requireSessionOrToken(store.CapAck, h)
 	case classPublic, classAgentSigned, classMetricsPublic:
 		// Deliberately unwrapped.
 	default:

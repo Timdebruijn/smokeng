@@ -25,8 +25,8 @@ func apiTokenFrom(ctx context.Context) (store.APIToken, bool) {
 	return t, ok
 }
 
-// requireSessionOrToken serves classIntegrationRead: a bearer token with the
-// capability, or else a session exactly as for a scoped read. A request that
+// requireSessionOrToken serves the integration classes: a bearer token with the
+// capability, or else a session exactly as for a scoped route. A request that
 // presents a bearer token is judged on the token alone; falling back to the
 // session when it fails would let a stale token in a script look like a
 // mysterious success or failure depending on a browser cookie.
