@@ -406,16 +406,18 @@ curl -m8 -H "Authorization: Bearer smka_..." -H "Content-Type: application/json"
 # {"acked": 2, "firing": 2}
 ```
 
-- `by` (optional, at most 128 characters) is who acknowledged it in the tool. With a token the
+- `by` (optional, at most 128 bytes, no control, format or line separator characters) is who
+  acknowledged it in the tool. With a token the
   acknowledgement is recorded as `<token name>: <by>`, or the token name alone, so it never passes
   for one made in smokeng. With a session `by` is ignored and the session's own name is recorded.
-- It only acknowledges. An alert that is already acknowledged keeps its acker, and clearing one
-  is done in smokeng. Silenced alerts are acknowledged too.
+- It only acknowledges, all alerts of the series in one step. An alert that is already
+  acknowledged keeps its acker, and clearing one is done in smokeng. Silenced alerts are
+  acknowledged too. Each acknowledgement by a token is also logged with the token's name.
 - `firing` is how many alerts fire on the series, `acked` how many this call acknowledged. A
   series with nothing firing answers `0` and `0`: the alert may have resolved meanwhile.
 - A token needs the `ack` capability and the series in its scope; a session needs editor on the
-  target, as `POST /api/v1/alerts/ack` does. A key outside the caller's scope or naming no
-  target is `404`, a malformed key `400`.
+  target, as `POST /api/v1/alerts/ack` does. A key outside the caller's scope, naming no
+  target or a disabled one is `404`, a malformed key `400`.
 
 ### Alert events
 

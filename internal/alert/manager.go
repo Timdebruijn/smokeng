@@ -421,6 +421,53 @@ func (m *Manager) Acknowledge(ctx context.Context, ruleID, targetID, agentID int
 	return true, nil
 }
 
+// AckSeries acknowledges every alert firing on one series that is not
+// acknowledged yet, in one step: what it sees and what it changes are the same
+// states under one lock, so an alert someone acknowledged meanwhile keeps its
+// acker, and an episode that began meanwhile is not acknowledged unseen. It
+// reports how many alerts fire on the series and how many it acknowledged.
+// The changes are saved together; if saving fails none of them stays.
+func (m *Manager) AckSeries(ctx context.Context, targetID, agentID int64, family tree.Family, by string) (firing, acked int, err error) {
+	m.mu.Lock()
+	now := time.Now().Unix()
+	var changed []State
+	var mine []*State
+	for key, st := range m.states {
+		if key.targetID != targetID || key.agentID != agentID || key.family != family || !st.Firing {
+			continue
+		}
+		// What Firing reports, and no more: a rule that is gone or no longer
+		// reaches the target is not an alert anyone sees.
+		if _, ok := m.rules[key.ruleID]; !ok {
+			continue
+		}
+		if _, ok := m.byTarget[st.TargetID]; !ok {
+			continue
+		}
+		firing++
+		if st.Acked() {
+			continue
+		}
+		st.AckedSince, st.AckedAt, st.AckedBy = st.Since, now, by
+		changed = append(changed, *st)
+		mine = append(mine, st)
+	}
+	m.mu.Unlock()
+
+	if err := m.st.SaveAlertStates(ctx, changed); err != nil {
+		m.mu.Lock()
+		for _, st := range mine {
+			// Undo only what is still this call's own acknowledgement.
+			if st.AckedAt == now && st.AckedBy == by && st.AckedSince == st.Since {
+				st.AckedSince, st.AckedAt, st.AckedBy = 0, 0, ""
+			}
+		}
+		m.mu.Unlock()
+		return firing, 0, err
+	}
+	return firing, len(changed), nil
+}
+
 func (m *Manager) deliver(ctx context.Context, alerts []Alert) {
 	if len(alerts) == 0 {
 		return

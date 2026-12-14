@@ -134,8 +134,10 @@ func TestStatusAckRefusals(t *testing.T) {
 		{"no such target", "POST", "/api/v1/status/ack", ackOnly.Plaintext, map[string]string{"key": "9999:0:v4"}, http.StatusNotFound},
 		{"a group is not a series", "POST", "/api/v1/status/ack", ackOnly.Plaintext, map[string]string{"key": key(a.f.groupA)}, http.StatusNotFound},
 		{"malformed key", "POST", "/api/v1/status/ack", ackOnly.Plaintext, map[string]string{"key": "7:0"}, http.StatusBadRequest},
-		{"unknown family", "POST", "/api/v1/status/ack", ackOnly.Plaintext, map[string]string{"key": key(a.f.hstB)[:len(key(a.f.hstB))-2] + "unknown"}, http.StatusBadRequest},
+		{"unknown family", "POST", "/api/v1/status/ack", ackOnly.Plaintext, map[string]string{"key": strconv.FormatInt(a.f.hstB, 10) + ":0:unknown"}, http.StatusBadRequest},
 		{"control character in by", "POST", "/api/v1/status/ack", ackOnly.Plaintext, map[string]string{"key": key(a.f.hstB), "by": "tim\nforged"}, http.StatusBadRequest},
+		{"bidi override in by", "POST", "/api/v1/status/ack", ackOnly.Plaintext, map[string]string{"key": key(a.f.hstB), "by": "tim\u202emoc"}, http.StatusBadRequest},
+		{"line separator in by", "POST", "/api/v1/status/ack", ackOnly.Plaintext, map[string]string{"key": key(a.f.hstB), "by": "tim\u2028forged"}, http.StatusBadRequest},
 	} {
 		if rec := tokReq(h, c.method, c.path, c.bearer, c.body); rec.Code != c.want {
 			t.Errorf("%s: %s %s = %d, want %d: %s", c.name, c.method, c.path, rec.Code, c.want, rec.Body)
@@ -187,4 +189,97 @@ func TestIntegrationAckClassIsPostOnly(t *testing.T) {
 		}
 	}()
 	srv.routes.handle(classIntegrationAck, "GET /test/ack", func(http.ResponseWriter, *http.Request) {})
+}
+
+// The guard lives in the manager, not in the handler's view of it: an alert
+// a person acknowledged keeps its acker, whoever asks for the series after.
+func TestAckSeriesKeepsAnEarlierAcker(t *testing.T) {
+	a := newAckEnv(t)
+	ctx := context.Background()
+	first := a.firing(a.f.hstA)[0]
+	if _, err := a.mgr.Acknowledge(ctx, first.Rule.ID, a.f.hstA, 0, tree.FamilyV4, true, "ops@example.test"); err != nil {
+		t.Fatal(err)
+	}
+	firing, acked, err := a.mgr.AckSeries(ctx, a.f.hstA, 0, tree.FamilyV4, "checkmk: tim")
+	if err != nil || firing != 2 || acked != 1 {
+		t.Fatalf("AckSeries = %d, %d, %v; want 2, 1", firing, acked, err)
+	}
+	for _, al := range a.firing(a.f.hstA) {
+		want := "checkmk: tim"
+		if al.Rule.ID == first.Rule.ID {
+			want = "ops@example.test"
+		}
+		if al.AckedBy != want {
+			t.Errorf("rule %q acked by %q, want %q", al.Rule.Name, al.AckedBy, want)
+		}
+	}
+}
+
+// A remote agent's series is its own key: acknowledging it leaves the local
+// agent's alerts on the same target alone, and the other way round.
+func TestStatusAckRemoteAgentSeries(t *testing.T) {
+	a := newAckEnv(t)
+	ctx := context.Background()
+	e := &statusEnv{t: t, st: a.f.st, mgr: a.mgr, now: time.Now().Unix()}
+	ams := e.agent("ams", nil)
+	targets, err := a.f.st.ListTargets(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tg := range targets {
+		if tg.ID == a.f.hstA {
+			tg.Settings.Agents = new("local ams")
+			if err := a.f.st.UpsertTarget(ctx, &tg); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := a.mgr.Reload(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for i := int64(3); i >= 1; i-- {
+		a.mgr.Observe(ctx, []alert.Input{{TargetID: a.f.hstA, AgentID: ams, Family: tree.FamilyV4, TS: e.now - 60*i, Sent: 10, LossTrusted: true, RTTTrusted: true}})
+	}
+	tok := mint(t, a.f.st, "checkmk", nil, []string{store.CapAck}, nil)
+	remote := strconv.FormatInt(a.f.hstA, 10) + ":" + strconv.FormatInt(ams, 10) + ":v4"
+	if firing, acked := ackResult(t, tokReq(a.handler(nil), "POST", "/api/v1/status/ack", tok.Plaintext,
+		map[string]string{"key": remote})); firing != 2 || acked != 2 {
+		t.Fatalf("remote series: firing %d acked %d, want 2 and 2", firing, acked)
+	}
+	for _, al := range a.firing(a.f.hstA) {
+		if al.Acked != (al.AgentID == ams) {
+			t.Errorf("agent %d rule %q acked %v", al.AgentID, al.Rule.Name, al.Acked)
+		}
+	}
+}
+
+// A bad token is not rescued by a session sent with it, on the ack route too.
+func TestStatusAckBadTokenWithSession(t *testing.T) {
+	a := newAckEnv(t)
+	admin := &auth.Session{Subject: "a", Role: auth.RoleAdmin, Expires: 1 << 40}
+	if rec := tokReq(a.handler(admin), "POST", "/api/v1/status/ack", "smka_bad", map[string]string{"key": key(a.f.hstA)}); rec.Code != http.StatusUnauthorized {
+		t.Errorf("bad token with an admin session = %d, want 401", rec.Code)
+	}
+}
+
+// A disabled target has no series in GET /api/v1/status, so no key to ack.
+func TestStatusAckDisabledTarget(t *testing.T) {
+	a := newAckEnv(t)
+	ctx := context.Background()
+	targets, err := a.f.st.ListTargets(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tg := range targets {
+		if tg.ID == a.f.hstB {
+			tg.Enabled = false
+			if err := a.f.st.UpsertTarget(ctx, &tg); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	tok := mint(t, a.f.st, "checkmk", nil, []string{store.CapAck}, nil)
+	if rec := tokReq(a.handler(nil), "POST", "/api/v1/status/ack", tok.Plaintext, map[string]string{"key": key(a.f.hstB)}); rec.Code != http.StatusNotFound {
+		t.Errorf("disabled target = %d, want 404: %s", rec.Code, rec.Body)
+	}
 }

@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -35,8 +36,8 @@ func (s *server) handleStatusAck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	by := strings.TrimSpace(body.By)
-	if len(by) > maxAckByLen || strings.IndexFunc(by, unicode.IsControl) >= 0 {
-		badRequest(w, fmt.Errorf("by: at most %d characters and no control characters", maxAckByLen))
+	if len(by) > maxAckByLen || strings.IndexFunc(by, unsafeInName) >= 0 {
+		badRequest(w, fmt.Errorf("by: at most %d characters, and no control, format or line separator characters", maxAckByLen))
 		return
 	}
 
@@ -45,7 +46,8 @@ func (s *server) handleStatusAck(w http.ResponseWriter, r *http.Request) {
 		ok    bool
 		acker string
 	)
-	if tok, isTok := apiTokenFrom(r.Context()); isTok {
+	tok, isTok := apiTokenFrom(r.Context())
+	if isTok {
 		// The middleware checked the capability; the scope is the token's own.
 		// Outside it the series is answered as absent, as for a read.
 		if sc, ok = s.requireVisible(w, r, targetID); !ok {
@@ -64,30 +66,30 @@ func (s *server) handleStatusAck(w http.ResponseWriter, r *http.Request) {
 	}
 	// A whole-tree scope reaches every id, including ones that name nothing:
 	// a mistyped key is told so rather than acknowledging nothing in silence.
-	if n, found := sc.tr.Get(targetID); !found || n.Host == nil {
+	// A disabled target has no series in GET /api/v1/status, so no key either.
+	if n, found := sc.tr.Get(targetID); !found || n.Host == nil || !n.Enabled {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such target"})
 		return
 	}
 
-	firing, acked := 0, 0
-	for _, a := range s.alerts.Firing() {
-		if a.TargetID != targetID || a.AgentID != agentID || a.Family != family {
-			continue
-		}
-		firing++
-		if a.Acked {
-			continue
-		}
-		changed, err := s.alerts.Acknowledge(r.Context(), a.Rule.ID, targetID, agentID, family, true, acker)
-		if err != nil {
-			internalError(w, err)
-			return
-		}
-		if changed {
-			acked++
-		}
+	firing, acked, err := s.alerts.AckSeries(r.Context(), targetID, agentID, family, acker)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	if isTok && acked > 0 {
+		// The record of the change is acked_by, which a viewer cannot read;
+		// the log says which token made it and from where.
+		log.Printf("api-token: %q acknowledged %d alert(s) on %s from %s", tok.Name, acked, body.Key, s.clientIP(r))
 	}
 	writeJSON(w, http.StatusOK, map[string]int{"firing": firing, "acked": acked})
+}
+
+// unsafeInName refuses what could forge a line or reorder text where the name
+// is shown: control characters, format characters such as bidi overrides, and
+// the Unicode line and paragraph separators.
+func unsafeInName(r rune) bool {
+	return unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp)
 }
 
 // parseSeriesKey reads the "target:agent:family" key of GET /api/v1/status.

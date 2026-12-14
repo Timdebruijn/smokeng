@@ -33,6 +33,9 @@ type AlertView interface {
 	// Acknowledge marks a firing alert seen (or clears it), returning whether a
 	// firing alert existed to change.
 	Acknowledge(ctx context.Context, ruleID, targetID, agentID int64, family tree.Family, ack bool, by string) (bool, error)
+	// AckSeries acknowledges, in one step, every alert firing on a series that
+	// is not acknowledged yet.
+	AckSeries(ctx context.Context, targetID, agentID int64, family tree.Family, by string) (firing, acked int, err error)
 	// Silences: suppress delivery and attention for matching alerts over a time
 	// window, applied at once rather than at the next reload.
 	ListSilences() []alert.Silence
