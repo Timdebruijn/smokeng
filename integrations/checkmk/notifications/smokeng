@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+# smokeng: pass acknowledgements on
+"""Checkmk notification script: an acknowledgement of a smokeng service in Checkmk
+acknowledges the alerts firing on that series in smokeng (POST /api/v1/status/ack).
+
+Every other notification is ignored, so the rule may match more than it needs to.
+The series key comes from the service label smokeng/key, set at discovery. Standard
+library only, apart from reading the token, which Checkmk's own helper resolves from
+the password store. Exit codes are Checkmk's: 0 done, 1 try again later, 2 give up.
+"""
+
+import http.client
+import json
+import os
+import ssl
+import sys
+import unicodedata
+import urllib.error
+import urllib.request
+
+OK, RETRY, GIVE_UP = 0, 1, 2
+LABEL = "NOTIFY_SERVICELABEL_smokeng/key"
+SERVICE_PREFIX = "smokeng "
+MAX_BY = 128  # bytes; smokeng refuses longer
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    # A redirect would carry the Authorization header to wherever it points.
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def clean_by(name: str) -> str:
+    """The acker as smokeng accepts it: no control, format or separator characters, at
+    most MAX_BY bytes, cut on a character boundary."""
+    name = "".join(c for c in name if unicodedata.category(c) not in ("Cc", "Cf", "Zl", "Zp")).strip()
+    while len(name.encode()) > MAX_BY:
+        name = name[:-1]
+    return name
+
+
+def decide(env: dict) -> tuple[int | None, str, str]:
+    """What to do with a notification: (None, key, by) to acknowledge, or an exit code and
+    a reason to stop with. Pure: reads env only."""
+    if env.get("NOTIFY_NOTIFICATIONTYPE") != "ACKNOWLEDGEMENT" or env.get("NOTIFY_WHAT") != "SERVICE":
+        return OK, "", "not a service acknowledgement, nothing to do"
+    key = env.get(LABEL, "").strip()
+    if not key:
+        if env.get("NOTIFY_SERVICEDESC", "").startswith(SERVICE_PREFIX):
+            return GIVE_UP, "", (f"{env.get('NOTIFY_SERVICEDESC')} has no smokeng/key label: "
+                                 "run service discovery on its host")
+        return OK, "", "not a smokeng service, nothing to do"
+    by = clean_by(env.get("NOTIFY_SERVICEACKAUTHOR") or env.get("NOTIFY_NOTIFICATIONAUTHOR") or "")
+    return None, key, by
+
+
+def post(url: str, token: str, key: str, by: str, timeout: float, verify: bool) -> tuple[int, str]:
+    ctx = ssl.create_default_context()
+    if not verify:
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+    opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx), _NoRedirect)
+    req = urllib.request.Request(url.rstrip("/") + "/api/v1/status/ack", method="POST",
+                                 data=json.dumps({"key": key, "by": by}).encode())
+    req.add_header("Content-Type", "application/json")
+    req.add_header("Authorization", f"Bearer {token}")
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            body = json.load(resp)
+            return OK, f"acknowledged {body.get('acked')} of {body.get('firing')} firing alert(s) on {key}"
+    except urllib.error.HTTPError as e:
+        e.close()
+        # A refusal or a redirect will not change by itself; a server error or a busy one may.
+        if 300 <= e.code < 400:
+            return GIVE_UP, f"smokeng redirected (HTTP {e.code}): set the URL it redirects to, https perhaps"
+        if e.code in (400, 401, 403, 404):
+            hint = {401: ": check the token and its ack capability", 404: ": the series is gone or outside the token's scope"}
+            return GIVE_UP, f"smokeng refused the acknowledgement of {key} (HTTP {e.code}){hint.get(e.code, '')}"
+        return RETRY, f"smokeng answered HTTP {e.code} for {key}"
+    except (OSError, http.client.HTTPException) as e:
+        return RETRY, f"cannot reach smokeng: {e}"
+    except ValueError as e:
+        return OK, f"acknowledged {key}, but the answer was not JSON: {e}"
+
+
+def _token() -> str:
+    from cmk.notification_plugins.utils import get_password_from_env_or_context
+
+    return get_password_from_env_or_context("NOTIFY_PARAMETER_TOKEN")
+
+
+def main(env: dict | None = None, token=_token) -> int:
+    env = dict(os.environ) if env is None else env
+    code, key, detail = decide(env)  # detail: the acker, or why there is nothing to do
+    if code is not None:
+        print(f"smokeng: {detail}", file=sys.stderr if code else sys.stdout)
+        return code
+    url = env.get("NOTIFY_PARAMETER_URL", "").strip()
+    if not url:
+        print("smokeng: the notification rule has no smokeng URL", file=sys.stderr)
+        return GIVE_UP
+    try:
+        timeout = float(env.get("NOTIFY_PARAMETER_TIMEOUT") or 10)
+    except ValueError:
+        timeout = 10.0
+    verify = env.get("NOTIFY_PARAMETER_VERIFY_TLS", "True") != "False"
+    code, msg = post(url, token(), key, detail, timeout, verify)
+    print(f"smokeng: {msg}", file=sys.stderr if code else sys.stdout)
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

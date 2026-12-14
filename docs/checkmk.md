@@ -1,8 +1,10 @@
 # Checkmk
 
 The Checkmk package gives an existing Checkmk site one service per smokeng series: `smokeng /Home/gateway`,
-with the state smokeng decided and the round trip and loss as metrics. It only reads
-([`GET /api/v1/status`](api.md#status-stable)); it changes nothing in smokeng.
+with the state smokeng decided and the round trip and loss as metrics. It reads
+[`GET /api/v1/status`](api.md#status-stable). The one thing it can change in smokeng, if you set it up, is
+an acknowledgement: [acknowledge a service in Checkmk](#acknowledgements) and smokeng acknowledges the
+alerts firing on that series.
 
 - **State** is smokeng's: it follows the alert rules, so tune thresholds in smokeng, not in Checkmk.
 - **Summary** is smokeng's one-line text; the service details list the probe type, agent, when the
@@ -14,6 +16,7 @@ with the state smokeng decided and the round trip and loss as metrics. It only r
 
 - Checkmk **2.5 or later**, Community (formerly Raw) and the commercial editions.
 - smokeng v0.38.0 or later (it has `/api/v1/status` and API tokens), and a Checkmk site that can reach it over HTTP(S).
+  Passing acknowledgements on needs v0.39.0 or later.
 
 ## Install
 
@@ -63,12 +66,35 @@ stays on the host with the rule.
 
 `ok`, `warning`, `critical` map to OK, WARN, CRIT. `unknown` is UNKNOWN, with the reason in the details
 (`not_measured`, `no_data`, `stale`, `no_probes_sent`). The order smokeng decides in is in
-[the API reference](api.md#status-stable). An acknowledged alert still counts there; acknowledge it in smokeng.
+[the API reference](api.md#status-stable). An acknowledged alert still counts there.
 
 The item is the series name, so **anything that changes the name creates a new service**: renaming or moving
 the target, giving it a second agent (the name gains ` @agent`), switching it to both address families (it gains
 ` v4` / ` v6`), or giving the token another scope (names are relative to the scope). The old service goes
 UNKNOWN ("Item not found in monitoring data") and loses its history; run discovery and remove it.
+
+## Acknowledgements
+
+With a notification rule, acknowledging a smokeng service in Checkmk acknowledges the alerts firing on
+that series in smokeng, recorded as `<token name>: <Checkmk user>`. It goes one way only: an acknowledgement
+made in smokeng does not reach Checkmk, and removing one in Checkmk does not clear it in smokeng.
+
+1. Give the token the `ack` capability as well as `status` (Access tab; `ack` is not ticked by default),
+   or create a second token with `ack` alone. Name it after the tool, for example `checkmk`: the name is
+   what smokeng shows as the acknowledger.
+2. After upgrading the package, run service discovery once on the hosts with smokeng services. Discovery
+   gives each service the label `smokeng/key`, which says which series it is.
+3. Under Setup > Events > Notifications, add a rule:
+   - **Notification method**: "smokeng: pass acknowledgements on", with the smokeng URL, the token
+     (from the password store), TLS verification and a timeout.
+   - **Contact selection**: one user, for example yourself. The method runs once per contact, so with
+     several it sends the same acknowledgement several times; smokeng keeps the first.
+   - **Conditions**: check type `smokeng`, and as service event type only "Acknowledgement of problem".
+     The method ignores every other notification, so a wider rule does no harm, but it does no good either.
+
+The method exits as Checkmk expects: done, try again later (smokeng unreachable or answering 5xx), or give
+up (the token is refused, the series is gone or outside the token's scope, or the service has no
+`smokeng/key` label yet). Its line in `var/log/notify.log` says which.
 
 ## Troubleshooting
 
@@ -86,3 +112,6 @@ cmk -vv --detect-plugins=smokeng smokeng
   against `/api/v1/status` from the Checkmk server.
 - Services missing after discovery: the section is only read from the host with the rule (or the piggyback
   host); check the piggyback host exists in Checkmk.
+- An acknowledgement does not reach smokeng: look for `smokeng:` in `var/log/notify.log`. "has no smokeng/key
+  label" means discovery has not run since the upgrade; "HTTP 401" a token without `ack`; "HTTP 404" a
+  series outside the token's scope or gone.

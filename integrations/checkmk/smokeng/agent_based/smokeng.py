@@ -11,6 +11,7 @@ from cmk.agent_based.v2 import (
     Metric,
     Result,
     Service,
+    ServiceLabel,
     State,
     StringTable,
 )
@@ -35,8 +36,12 @@ agent_section_smokeng = AgentSection(name="smokeng", parse_function=parse_smoken
 
 
 def discover_smokeng(section: Mapping[str, Mapping[str, Any]]) -> DiscoveryResult:
-    for name in section:
-        yield Service(item=name)
+    for name, series in section.items():
+        # The key is what smokeng's ack endpoint takes; the notification
+        # method reads it back from this label.
+        key = series.get("key")
+        labels = [ServiceLabel("smokeng/key", key)] if isinstance(key, str) and key else []
+        yield Service(item=name, labels=labels)
 
 
 def _when(ts: Any) -> str:

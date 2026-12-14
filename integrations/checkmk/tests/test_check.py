@@ -13,11 +13,13 @@ def _stub():
 
     Result = namedtuple("Result", "state summary details")
     Metric = namedtuple("Metric", "name value boundaries", defaults=(None,))
-    Service = namedtuple("Service", "item")
+    Service = namedtuple("Service", "item labels", defaults=(None,))
+    ServiceLabel = namedtuple("ServiceLabel", "name value")
     Plugin = lambda **kw: types.SimpleNamespace(**kw)  # noqa: E731
     v2 = types.ModuleType("cmk.agent_based.v2")
     v2.__dict__.update(AgentSection=Plugin, CheckPlugin=Plugin, CheckResult=object, DiscoveryResult=object,
-                       StringTable=list, State=State, Result=Result, Metric=Metric, Service=Service)
+                       StringTable=list, State=State, Result=Result, Metric=Metric, Service=Service,
+                       ServiceLabel=ServiceLabel)
     for name, mod in (("cmk", types.ModuleType("cmk")), ("cmk.agent_based", types.ModuleType("cmk.agent_based")),
                       ("cmk.agent_based.v2", v2)):
         sys.modules.setdefault(name, mod)
@@ -43,6 +45,13 @@ class Check(unittest.TestCase):
         sec = smokeng.parse_smokeng([row(), row(name="/b")[:1]])
         self.assertEqual([s.item for s in smokeng.discover_smokeng(sec)], ["/a", "/b"])
         self.assertEqual(smokeng.check_plugin_smokeng.service_name, "smokeng %s")
+
+    def test_discovery_labels_the_key(self):
+        # The notification method reads the series key back from this label.
+        sec = smokeng.parse_smokeng([row(key="4:0:v4"), row(name="/b")[:1]])
+        labels = {s.item: s.labels for s in smokeng.discover_smokeng(sec)}
+        self.assertEqual(labels["/a"], [v2.ServiceLabel("smokeng/key", "4:0:v4")])
+        self.assertEqual(labels["/b"], [])  # no key, no label
 
     def test_state_map_and_metrics(self):
         for state, want in (("ok", 0), ("warning", 1), ("critical", 2), ("unknown", 3), ("weird", 3)):
