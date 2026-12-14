@@ -33,7 +33,8 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 def clean_by(name: str) -> str:
     """The acker as smokeng accepts it: no control, format or separator characters, at
     most MAX_BY bytes, cut on a character boundary."""
-    name = "".join(c for c in name if unicodedata.category(c) not in ("Cc", "Cf", "Zl", "Zp")).strip()
+    # Cs: lone surrogates, from environment bytes that were not UTF-8.
+    name = "".join(c for c in name if unicodedata.category(c) not in ("Cc", "Cf", "Cs", "Zl", "Zp")).strip()
     while len(name.encode()) > MAX_BY:
         name = name[:-1]
     return name
@@ -66,21 +67,25 @@ def post(url: str, token: str, key: str, by: str, timeout: float, verify: bool) 
     req.add_header("Authorization", f"Bearer {token}")
     try:
         with opener.open(req, timeout=timeout) as resp:
-            body = json.load(resp)
-            return OK, f"acknowledged {body.get('acked')} of {body.get('firing')} firing alert(s) on {key}"
+            raw = resp.read()
     except urllib.error.HTTPError as e:
         e.close()
-        # A refusal or a redirect will not change by itself; a server error or a busy one may.
+        # A refusal or a redirect will not change by itself; a server error, a timeout or a busy one may.
         if 300 <= e.code < 400:
             return GIVE_UP, f"smokeng redirected (HTTP {e.code}): set the URL it redirects to, https perhaps"
-        if e.code in (400, 401, 403, 404):
-            hint = {401: ": check the token and its ack capability", 404: ": the series is gone or outside the token's scope"}
+        if 400 <= e.code < 500 and e.code not in (408, 429):
+            hint = {401: ": check the token and its ack capability",
+                    404: ": the series is gone, outside the token's scope, or smokeng is older than v0.39.0"}
             return GIVE_UP, f"smokeng refused the acknowledgement of {key} (HTTP {e.code}){hint.get(e.code, '')}"
         return RETRY, f"smokeng answered HTTP {e.code} for {key}"
     except (OSError, http.client.HTTPException) as e:
         return RETRY, f"cannot reach smokeng: {e}"
-    except ValueError as e:
-        return OK, f"acknowledged {key}, but the answer was not JSON: {e}"
+    try:
+        body = json.loads(raw)
+        return OK, f"acknowledged {body['acked']} of {body['firing']} firing alert(s) on {key}"
+    except (ValueError, TypeError, KeyError):
+        # Something answered 200 that is not smokeng's ack endpoint: a login page, a proxy, a wrong path.
+        return GIVE_UP, f"the answer from {url} is not smokeng's: check the URL"
 
 
 def _token() -> str:
@@ -96,15 +101,22 @@ def main(env: dict | None = None, token=_token) -> int:
         print(f"smokeng: {detail}", file=sys.stderr if code else sys.stdout)
         return code
     url = env.get("NOTIFY_PARAMETER_URL", "").strip()
-    if not url:
-        print("smokeng: the notification rule has no smokeng URL", file=sys.stderr)
+    if not url.startswith(("http://", "https://")):
+        print(f"smokeng: the rule's smokeng URL {url!r} does not start with http:// or https://", file=sys.stderr)
         return GIVE_UP
     try:
         timeout = float(env.get("NOTIFY_PARAMETER_TIMEOUT") or 10)
     except ValueError:
         timeout = 10.0
+    if not 0 < timeout <= 600:  # also nan
+        timeout = 10.0
     verify = env.get("NOTIFY_PARAMETER_VERIFY_TLS", "True") != "False"
-    code, msg = post(url, token(), key, detail, timeout, verify)
+    try:
+        secret = token()
+    except Exception as e:  # a removed password store entry, say: no retry will find it
+        print(f"smokeng: cannot read the token from the rule: {e.__class__.__name__}", file=sys.stderr)
+        return GIVE_UP
+    code, msg = post(url, secret, key, detail, timeout, verify)
     print(f"smokeng: {msg}", file=sys.stderr if code else sys.stdout)
     return code
 

@@ -82,19 +82,25 @@ made in smokeng does not reach Checkmk, and removing one in Checkmk does not cle
 1. Give the token the `ack` capability as well as `status` (Access tab; `ack` is not ticked by default),
    or create a second token with `ack` alone. Name it after the tool, for example `checkmk`: the name is
    what smokeng shows as the acknowledger.
-2. After upgrading the package, run service discovery once on the hosts with smokeng services. Discovery
-   gives each service the label `smokeng/key`, which says which series it is.
+2. After upgrading the package, open the service discovery of each host with smokeng services, choose
+   **Accept all** and activate the changes. That gives each service the label `smokeng/key`, which says
+   which series it is; notifications only see it once the changes are active. Discovery that only adds new
+   services (`cmk -I`) leaves the labels of existing ones as they were.
 3. Under Setup > Events > Notifications, add a rule:
    - **Notification method**: "smokeng: pass acknowledgements on", with the smokeng URL, the token
-     (from the password store), TLS verification and a timeout.
-   - **Contact selection**: one user, for example yourself. The method runs once per contact, so with
-     several it sends the same acknowledgement several times; smokeng keeps the first.
+     (from the password store), TLS verification and a timeout. Use `https://`: over `http://` the token
+     travels in clear text.
+   - **Contact selection**: one user with notifications enabled, for example yourself. The method runs
+     once per contact, so with several it sends the same acknowledgement several times; smokeng keeps
+     the first.
    - **Conditions**: check type `smokeng`, and as service event type only "Acknowledgement of problem".
      The method ignores every other notification, so a wider rule does no harm, but it does no good either.
+     With more than one smokeng reporting to the site, make a rule per smokeng and limit each to its hosts:
+     the label holds smokeng's own ids, which mean nothing to another smokeng.
 
-The method exits as Checkmk expects: done, try again later (smokeng unreachable or answering 5xx), or give
-up (the token is refused, the series is gone or outside the token's scope, or the service has no
-`smokeng/key` label yet). Its line in `var/log/notify.log` says which.
+The method exits as Checkmk expects: done; try again later (smokeng unreachable, timing out, busy or
+answering 5xx); or give up (any other refusal, a redirect, an answer that is not smokeng's, an unreadable
+token, or a service without the `smokeng/key` label). Its line in `var/log/notify.log` says which.
 
 ## Troubleshooting
 
@@ -113,5 +119,6 @@ cmk -vv --detect-plugins=smokeng smokeng
 - Services missing after discovery: the section is only read from the host with the rule (or the piggyback
   host); check the piggyback host exists in Checkmk.
 - An acknowledgement does not reach smokeng: look for `smokeng:` in `var/log/notify.log`. "has no smokeng/key
-  label" means discovery has not run since the upgrade; "HTTP 401" a token without `ack`; "HTTP 404" a
-  series outside the token's scope or gone.
+  label" means discovery has not been accepted since the upgrade; "HTTP 401" a token without `ack`;
+  "HTTP 404" a series outside the token's scope or gone, a smokeng older than v0.39.0, or a label from
+  before the target was recreated (Accept all in the discovery refreshes it).

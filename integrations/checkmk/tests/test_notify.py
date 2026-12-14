@@ -4,6 +4,7 @@ import importlib.machinery
 import importlib.util
 import io
 import json
+import socket
 import threading
 import unittest
 from pathlib import Path
@@ -40,7 +41,8 @@ class Decide(unittest.TestCase):
         self.assertIn("service discovery", why)
 
     def test_by_is_what_smokeng_accepts(self):
-        self.assertEqual(notify.clean_by("tim‮moc\nx "), "timmocx")
+        self.assertEqual(notify.clean_by("tim\u202emoc\nx\u2028\u2029\udcff"), "timmocx")
+        self.assertEqual(notify.clean_by("a" * 129), "a" * 128)
         long = "é" * 100  # 200 bytes
         cut = notify.clean_by(long)
         self.assertLessEqual(len(cut.encode()), notify.MAX_BY)
@@ -57,6 +59,11 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             "/ok/api/v1/status/ack": (200, '{"acked": 2, "firing": 2}', {}),
             "/denied/api/v1/status/ack": (401, '{"error": "rejected"}', {}),
             "/busy/api/v1/status/ack": (503, "", {}),
+            "/gone/api/v1/status/ack": (404, "", {}),
+            "/old/api/v1/status/ack": (405, "", {}),
+            "/slow/api/v1/status/ack": (429, "", {}),
+            "/login/api/v1/status/ack": (200, "<html>sign in</html>", {}),
+            "/list/api/v1/status/ack": (200, "[]", {}),
             "/moved/api/v1/status/ack": (308, "", {"Location": "/ok/api/v1/status/ack"}),
         }[self.path]
         self.send_response(code)
@@ -97,17 +104,30 @@ class Post(unittest.TestCase):
                                          "body": {"key": "4:0:v4", "by": "tim"}})
 
     def test_exit_codes(self):
-        for path, want in (("/denied", notify.GIVE_UP), ("/busy", notify.RETRY), ("/moved", notify.GIVE_UP)):
+        for path, want in (("/denied", notify.GIVE_UP), ("/gone", notify.GIVE_UP), ("/old", notify.GIVE_UP),
+                           ("/moved", notify.GIVE_UP), ("/login", notify.GIVE_UP), ("/list", notify.GIVE_UP),
+                           ("/busy", notify.RETRY), ("/slow", notify.RETRY)):
             self.assertEqual(self.run_main(path)[0], want, path)
-        # Nothing listens there: try again later.
-        self.assertEqual(notify.post("http://127.0.0.1:9", "t", "k", "", 2, True)[0], notify.RETRY)
+        # Nothing listens there (a port just closed): try again later.
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+        s.close()
+        self.assertEqual(notify.post(f"http://127.0.0.1:{port}", "t", "k", "", 2, True)[0], notify.RETRY)
 
     def test_no_url_gives_up_and_ignored_sends_nothing(self):
         _Handler.seen = {}
-        code, _ = self.run_main("/ok", NOTIFY_PARAMETER_URL="")
-        self.assertEqual(code, notify.GIVE_UP)
+        for url in ("", "smokeng.example.org"):
+            self.assertEqual(self.run_main("/ok", NOTIFY_PARAMETER_URL=url)[0], notify.GIVE_UP, url)
         code, _ = self.run_main("/ok", NOTIFY_NOTIFICATIONTYPE="RECOVERY")
         self.assertEqual((code, _Handler.seen), (notify.OK, {}))
+
+    def test_token_unreadable_gives_up(self):
+        def broken():
+            raise KeyError("NOTIFY_PARAMETER_TOKEN_1")
+        env = ack(NOTIFY_PARAMETER_URL=self.base + "/ok")
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(notify.main(env, token=broken), notify.GIVE_UP)
 
 
 if __name__ == "__main__":

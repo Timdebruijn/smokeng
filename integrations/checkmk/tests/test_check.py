@@ -52,6 +52,9 @@ class Check(unittest.TestCase):
         labels = {s.item: s.labels for s in smokeng.discover_smokeng(sec)}
         self.assertEqual(labels["/a"], [v2.ServiceLabel("smokeng/key", "4:0:v4")])
         self.assertEqual(labels["/b"], [])  # no key, no label
+        for bad in (4, ""):
+            sec = smokeng.parse_smokeng([row(key=bad)])
+            self.assertEqual([s.labels for s in smokeng.discover_smokeng(sec)], [[]], bad)
 
     def test_state_map_and_metrics(self):
         for state, want in (("ok", 0), ("warning", 1), ("critical", 2), ("unknown", 3), ("weird", 3)):
