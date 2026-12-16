@@ -27,7 +27,7 @@ class Mkp(unittest.TestCase):
         data = mkp.build("0.38.0")
         self.assertEqual(data, mkp.build("0.38.0"))  # reproducible
         outer = tarfile.open(fileobj=io.BytesIO(data), mode="r:gz")
-        self.assertEqual(sorted(outer.getnames()), ["cmk_addons_plugins.tar", "info", "info.json"])
+        self.assertEqual(sorted(outer.getnames()), ["cmk_addons_plugins.tar", "info", "info.json", "notifications.tar"])
         info = ast.literal_eval(outer.extractfile("info").read().decode())
         self.assertEqual(info, json.load(outer.extractfile("info.json")))
         self.assertEqual((info["name"], info["version"], info["version.min_required"], info["version.packaged"],
@@ -41,6 +41,11 @@ class Mkp(unittest.TestCase):
             self.assertIn(want, inner.getnames())
         self.assertEqual(stat.S_IMODE(inner.getmember("smokeng/libexec/agent_smokeng").mode), 0o755)
         self.assertEqual(inner.getmember("smokeng/graphing/smokeng.py").mtime, mkp.MTIME)
+        # The notification script sits at the top of its part, as Checkmk looks for it there.
+        notify = tarfile.open(fileobj=outer.extractfile("notifications.tar"))
+        self.assertEqual(notify.getnames(), ["smokeng"])
+        self.assertEqual(info["files"]["notifications"], ["smokeng"])
+        self.assertEqual(stat.S_IMODE(notify.getmember("smokeng").mode), 0o755)
 
     def test_stray_files_left_out(self):
         with tempfile.TemporaryDirectory() as d:
@@ -59,9 +64,13 @@ class Mkp(unittest.TestCase):
         for p in base.rglob("*.py"):
             compile(p.read_text(), str(p), "exec")
         # One name ties the rule, the server-side call and libexec/agent_<name> together.
-        for rel in ("rulesets/special_agent.py", "server_side_calls/special_agent.py"):
+        for rel in ("rulesets/special_agent.py", "server_side_calls/special_agent.py", "rulesets/notification.py"):
             self.assertIn('\n    name="smokeng",', (base / rel).read_text())
         self.assertTrue((base / "libexec" / "agent_smokeng").exists())
+        # The notification rule's name is the script's file name.
+        script = base.parent / "notifications" / "smokeng"
+        self.assertTrue(script.exists())
+        compile(script.read_text(), str(script), "exec")
 
     def test_cli_writes_named_file(self):
         with tempfile.TemporaryDirectory() as d:
