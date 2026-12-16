@@ -88,7 +88,8 @@ func probeDoH(ctx context.Context, col *collector, idx int, addr netip.Addr, spe
 
 	// Built by hand: dnshttp.NewRequest appends /dns-query to the URL itself,
 	// so it cannot carry a path the target configured.
-	req, err := http.NewRequestWithContext(rctx, http.MethodPost, url, bytes.NewReader(m.Data))
+	// m.Data starts with the 2-octet TCP length, which RFC 8484 does not send.
+	req, err := http.NewRequestWithContext(rctx, http.MethodPost, url, bytes.NewReader(m.Data[dns.MsgPrefixSize:]))
 	if err != nil {
 		col.markSendFailed(idx, store.SendReasonSocket)
 		if idx == 0 {

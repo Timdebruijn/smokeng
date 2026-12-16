@@ -38,7 +38,7 @@ func newDoHServer(t *testing.T, h1Only bool, h http.HandlerFunc) *dohServer {
 		body, _ := io.ReadAll(r.Body)
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		q := &dns.Msg{}
-		q.Data = body
+		q.Data = append(make([]byte, dns.MsgPrefixSize), body...)
 		if q.Unpack() != nil {
 			q = nil
 		}
@@ -79,7 +79,7 @@ func dohSpec(t *testing.T, s *dohServer) TargetSpec {
 func dohAnswer(w http.ResponseWriter, r *http.Request, rcode uint16, id *uint16) {
 	body, _ := io.ReadAll(r.Body)
 	m := &dns.Msg{}
-	m.Data = body
+	m.Data = append(make([]byte, dns.MsgPrefixSize), body...)
 	if err := m.Unpack(); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -94,7 +94,7 @@ func dohAnswer(w http.ResponseWriter, r *http.Request, rcode uint16, id *uint16)
 		return
 	}
 	w.Header().Set("Content-Type", "application/dns-message")
-	w.Write(m.Data)
+	w.Write(m.Data[dns.MsgPrefixSize:])
 }
 
 func noerror(w http.ResponseWriter, r *http.Request) { dohAnswer(w, r, dns.RcodeSuccess, nil) }
