@@ -33,6 +33,9 @@ type AlertView interface {
 	// Acknowledge marks a firing alert seen (or clears it), returning whether a
 	// firing alert existed to change.
 	Acknowledge(ctx context.Context, ruleID, targetID, agentID int64, family tree.Family, ack bool, by string) (bool, error)
+	// AckSeries acknowledges, in one step, every alert firing on a series that
+	// is not acknowledged yet.
+	AckSeries(ctx context.Context, targetID, agentID int64, family tree.Family, by string) (firing, acked int, err error)
 	// Silences: suppress delivery and attention for matching alerts over a time
 	// window, applied at once rather than at the next reload.
 	ListSilences() []alert.Silence
@@ -230,6 +233,7 @@ func New(st Store, opts Options, webFS fs.FS) http.Handler {
 	rt.handle(classScopedRead, "GET /api/v1/alert-events", s.handleAlertEvents)
 	// The one route monitoring tools poll; a stable contract (docs/api.md).
 	rt.handle(classIntegrationRead, "GET /api/v1/status", s.handleStatus)
+	rt.handle(classIntegrationAck, "POST /api/v1/status/ack", s.handleStatusAck)
 	rt.handle(classScopedRead, "GET /api/v1/agents", s.handleAgents)
 	rt.handle(classScopedRead, "GET /api/v1/paths", s.handlePaths)
 	rt.handle(classGlobalAdmin, "PATCH /api/v1/agents/{id}", s.handleUpdateAgent)

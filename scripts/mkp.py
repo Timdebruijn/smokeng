@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "integrations" / "checkmk"
 PLUGIN_FAMILY = "smokeng"
 PART = "cmk_addons_plugins"  # installs to local/lib/python3/cmk_addons/plugins/
+NOTIFY_PART = "notifications"  # installs to local/share/check_mk/notifications/
 MTIME = 1_700_000_000
 GITHUB = "https://github.com/Timdebruijn/smokeng"
 
@@ -59,29 +60,39 @@ def _tar(entries: list[tuple[str, bytes, int]]) -> bytes:
     return buf.getvalue()
 
 
-def plugin_files() -> list[tuple[str, bytes, int]]:
-    base = SRC / PLUGIN_FAMILY
+def _files(base: Path, prefix: str, executable) -> list[tuple[str, bytes, int]]:
     out = []
     for p in sorted(base.rglob("*")):
         rel = p.relative_to(base).parts
         # Only what the package needs: no caches, .DS_Store, editor swap or backup files.
         if p.is_file() and not any(x.startswith(".") or x == "__pycache__" for x in rel) \
                 and not p.name.endswith(("~", ".pyc", ".swp", ".orig", ".bak")):
-            mode = 0o755 if p.relative_to(base).parts[0] == "libexec" else 0o644
-            out.append((f"{PLUGIN_FAMILY}/{p.relative_to(base).as_posix()}", p.read_bytes(), mode))
+            mode = 0o755 if executable(rel) else 0o644
+            out.append((prefix + p.relative_to(base).as_posix(), p.read_bytes(), mode))
     if not out:
         sys.exit(f"mkp.py: no files under {base}")
     return out
 
 
+def plugin_files() -> list[tuple[str, bytes, int]]:
+    return _files(SRC / PLUGIN_FAMILY, f"{PLUGIN_FAMILY}/", lambda rel: rel[0] == "libexec")
+
+
+def notification_files() -> list[tuple[str, bytes, int]]:
+    """Notification scripts: Checkmk runs them, so every one is executable."""
+    return _files(SRC / NOTIFY_PART, "", lambda rel: True)
+
+
 def build(version: str, packaged: str = "2.5.0") -> bytes:
     files = plugin_files()
+    notify = notification_files()
     info = {
         "author": "smokeng",
         "description": "One Checkmk service per smokeng series, with state from smokeng's alerts "
-                       "and round trip and loss as metrics. Read-only.",
+                       "and round trip and loss as metrics. A notification method passes "
+                       "acknowledgements made in Checkmk on to smokeng.",
         "download_url": GITHUB,
-        "files": {PART: [n for n, _, _ in files]},
+        "files": {PART: [n for n, _, _ in files], NOTIFY_PART: [n for n, _, _ in notify]},
         "name": "smokeng",
         "title": "smokeng latency monitor",
         "version": version,
@@ -93,6 +104,7 @@ def build(version: str, packaged: str = "2.5.0") -> bytes:
         ("info", (pprint.pformat(info) + "\n").encode(), 0o644),
         ("info.json", json.dumps(info).encode(), 0o644),
         (f"{PART}.tar", _tar(files), 0o644),
+        (f"{NOTIFY_PART}.tar", _tar(notify), 0o644),
     ]
     raw = _tar(members)
     # gzip with a fixed mtime and no file name, so the bytes depend on the content alone

@@ -48,7 +48,8 @@ func probeDNS(ctx context.Context, col *collector, idx int, addr netip.Addr, spe
 		return
 	}
 
-	res, err := dnsRoundTrip(ctx, m.Data, m.ID, addr, port, spec)
+	// m.Data starts with the 2-octet TCP length; over UDP only the message goes.
+	res, err := dnsRoundTrip(ctx, m.Data[dns.MsgPrefixSize:], m.ID, addr, port, spec)
 	if !res.Sent {
 		// The query never reached the wire — the socket would not open or
 		// connect, or the write itself failed (a firewall REJECT on OUTPUT,
