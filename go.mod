@@ -6,7 +6,7 @@ require (
 	codeberg.org/miekg/dns v0.6.158
 	github.com/apache/arrow-go/v18 v18.9.0
 	github.com/coreos/go-oidc/v3 v3.22.0
-	github.com/google/flatbuffers v25.12.19+incompatible
+	github.com/google/flatbuffers v26.12.11+incompatible
 	github.com/heistp/irtt v0.9.2
 	github.com/pelletier/go-toml/v2 v2.4.3
 	golang.org/x/net v0.65.0
@@ -26,7 +26,7 @@ require (
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/ncruces/go-strftime v1.2.2 // indirect
 	github.com/ogier/pflag v0.0.2-0.20160129220114-45c278ab3607 // indirect
-	github.com/pierrec/lz4/v4 v4.1.35 // indirect
+	github.com/pierrec/lz4/v4 v4.2.0 // indirect
 	github.com/pkg/profile v1.7.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/zeebo/xxh3 v1.2.1 // indirect
