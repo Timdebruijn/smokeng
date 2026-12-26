@@ -66,7 +66,7 @@ jobs:
       # A fixed version, so the scanner itself does not change under the run.
       # Dependabot does not track `go run pkg@version`; bump it with the Go
       # version (it is checked against the standard library of that release).
-      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
   npm:
     needs: changes
